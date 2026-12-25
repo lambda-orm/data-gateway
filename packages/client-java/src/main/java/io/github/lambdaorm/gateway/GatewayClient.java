@@ -29,7 +29,7 @@ import java.util.function.Consumer;
  */
 public final class GatewayClient implements AutoCloseable {
 	/** The version of this client. */
-	public static final String VERSION = "0.10.0";
+	public static final String VERSION = "0.11.0";
 
 	/** The notification of an ExecuteQueued of this connection that ended. */
 	public static final String QUEUE_COMPLETED = "queue.completed";
@@ -191,6 +191,30 @@ public final class GatewayClient implements AutoCloseable {
 	 */
 	public JsonNode execute(String query) {
 		return execute(query, null, null);
+	}
+
+	/**
+	 * Runs a query and gives its rows one at a time, in the thread that calls: a large result is not in memory at once as
+	 * JSON (over http(s)://; on the other transports, each row is let go once it is given). The answer is complete before
+	 * the first row, so an error of the gateway or of the connection comes before any of them. To have the rows while the
+	 * gateway still reads them, {@link #stream}.
+	 *
+	 * @param query the expression of λORM
+	 * @param data its variables, or null
+	 * @param options the options of the query, or null
+	 * @param each what to do with each row
+	 * @return null when the result was a list; else the result (what an update answers)
+	 */
+	public JsonNode forEachRow(String query, Object data, QueryOptions options, Consumer<JsonNode> each) {
+		return rows(args("query", query, "data", data, "options", withStage(options)), each);
+	}
+
+	JsonNode rows(ObjectNode args, Consumer<JsonNode> each) {
+		try {
+			return channel.rows("execute", args, each);
+		} catch (GatewayException e) {
+			throw e.at(target.transport, "execute");
+		}
 	}
 
 	/**

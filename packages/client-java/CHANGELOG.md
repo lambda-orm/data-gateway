@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0 (2026-12-25)
+
+- **`forEachRow`** of the client and of a transaction: runs a query and gives its rows one at a time, without the whole result in
+  memory as JSON. The answer is complete before the first row.
+
 ## 0.10.0 (2026-12-25)
 
 - **`bulkDelete` of a repository answers the number of rows deleted** (`long`), as `delete` does, and it takes the relations to delete too. It works from the gateway

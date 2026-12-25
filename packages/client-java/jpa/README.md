@@ -17,7 +17,7 @@ One artifact for each version of Jakarta Persistence; the same code inside, the 
 <dependency>
   <groupId>io.github.lambda-orm</groupId>
   <artifactId>data-gateway-jpa-3.2</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 
@@ -279,7 +279,8 @@ interactive one):
     the rows of an inner join: its variable in a condition of `WHERE` that rejects nulls (a comparison, `LIKE`, `IN`,
     `BETWEEN`) joined to the others by `AND`, and the id of its entity (its key, no join). A parameter (`:name`, `?1`) is converted as the attribute it is compared with (an enum, a converter).
   - The page: by its number when the first result is at the start of one; else from the start, the first rows
-    dropped. `getSingleResult` reads two rows at most. The hints `lambdaorm.gateway.view` and `lambdaorm.gateway.stage`;
+    dropped. `getSingleResult` reads two rows at most. The hints `lambdaorm.gateway.view`, `lambdaorm.gateway.stage`
+    and `lambdaorm.gateway.readOnly` (**Large reads**, below);
     the optimistic lock modes.
   - Subqueries (`EXISTS`, `[NOT] IN (SELECT …)`, `ALL`, `ANY`/`SOME`, a subquery as a value, correlated), `SIZE`,
     `IS [NOT] EMPTY`, `[NOT] MEMBER OF`, `TREAT`, `TYPE`, `CASE`, `NULLIF`, `LOCATE`, `CURRENT_TIME`, `EXTRACT`, `TRIM`
@@ -311,6 +312,16 @@ interactive one):
     changes nothing, and neither does it in a `merge`. Another entity can be set without reading it.
   - One that is a part of the id (`@Id` on a relation) is always read. `@ManyToOne` and `@OneToOne` are `EAGER` when they
     don't say `fetch`: those are read as always.
+- **Large reads**: the hint `lambdaorm.gateway.readOnly` (`true`) of a query (`setHint`, `@QueryHint`; a JPQL, a Criteria
+  or a native query with entities) gives entities only to read. They are of the context (one object for each row, their
+  collections `LAZY` read when they are used), but it keeps no copy of their state:
+  - **Their changes are not written**, nor those of their collections, and the commit doesn't look at them. `em.refresh(e)`
+    makes one writable: refresh it first, then change it. A `merge` or a lock of one is an error that says so (a `merge` of
+    a detached copy refreshes it, and is written); `remove` deletes it.
+  - An entity that was already in the context stays as it was, writable. One read with the hint stays only to read when
+    `find` or another query gives it again.
+  - 100 000 rows of 16 columns, with 2 cores and 1 GB of heap: 2.4 s, 1.7 to 1.9 s with the hint, 1.5 to 1.7 s with
+    `lazyToOne`, and 1.15 s with both, which also fit in 256 MB. For values, `SELECT NEW` is still the lightest.
 - **Native queries are of λORM** (`createNativeQuery`; `@Query(nativeQuery = true)` of Spring Data): the native
   language of this gateway; their variables by name (a position n is the variable `pn`), their page, entities
   (`resultClass`, managed), a `Tuple` or a `Map` by their properties, values. A text of SQL is an
@@ -365,7 +376,7 @@ The starter of each version (Boot 3: JPA 3.1; Boot 4: JPA 3.2) brings the provid
 <dependency>
   <groupId>io.github.lambda-orm</groupId>
   <artifactId>data-gateway-jpa-spring-boot-4-starter</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
 </dependency>
 ```
 

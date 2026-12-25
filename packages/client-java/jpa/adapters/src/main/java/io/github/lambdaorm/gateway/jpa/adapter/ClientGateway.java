@@ -13,6 +13,7 @@ import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** The port {@link Gateway} on a connection of the Java client: REST, WebSocket or MCP, as its url says */
@@ -135,6 +136,11 @@ public final class ClientGateway implements Gateway {
 			}
 
 			@Override
+			public JsonNode rows(String query, Map<String, ?> data, Consumer<JsonNode> each) {
+				return call(() -> tx.forEachRow(query, data, each));
+			}
+
+			@Override
 			public JsonNode script(String script, ObjectNode data) {
 				return call(() -> tx.executeScript(script, data));
 			}
@@ -157,28 +163,27 @@ public final class ClientGateway implements Gateway {
 		};
 	}
 
+	private static QueryOptions options(Scope scope) {
+		if (scope == null || scope.stage() == null && scope.view() == null) return null;
+		QueryOptions options = new QueryOptions();
+		if (scope.stage() != null) options.stage(scope.stage());
+		if (scope.view() != null) options.view(scope.view());
+		return options;
+	}
+
 	@Override
 	public JsonNode query(String query, Map<String, ?> data, Scope scope) {
-		QueryOptions options = null;
-		if (scope != null && (scope.stage() != null || scope.view() != null)) {
-			options = new QueryOptions();
-			if (scope.stage() != null) options.stage(scope.stage());
-			if (scope.view() != null) options.view(scope.view());
-		}
-		QueryOptions o = options;
-		return call(() -> client.execute(query, data, o));
+		return call(() -> client.execute(query, data, options(scope)));
+	}
+
+	@Override
+	public JsonNode rows(String query, Map<String, ?> data, Scope scope, Consumer<JsonNode> each) {
+		return call(() -> client.forEachRow(query, data, options(scope), each));
 	}
 
 	@Override
 	public JsonNode call(String name, JsonNode parameters, Scope scope) {
-		QueryOptions options = null;
-		if (scope != null && (scope.stage() != null || scope.view() != null)) {
-			options = new QueryOptions();
-			if (scope.stage() != null) options.stage(scope.stage());
-			if (scope.view() != null) options.view(scope.view());
-		}
-		QueryOptions o = options;
-		return call(() -> client.callProcedure(name, parameters, o));
+		return call(() -> client.callProcedure(name, parameters, options(scope)));
 	}
 
 	@Override

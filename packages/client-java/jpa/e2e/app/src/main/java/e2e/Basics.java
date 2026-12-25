@@ -129,6 +129,7 @@ final class Basics {
 		} catch (jakarta.persistence.PersistenceException e) {
 			check(e.getClass().getSimpleName().equals("LazyInitializationException"), "LAZY: a closed EntityManager: " + e.getClass().getSimpleName());
 		}
+		readOnly(emf);
 		lazyToOne(emf.getProperties().get("lambdaorm.gateway.url"));
 		seed.getTransaction().begin();
 		seed.remove(seed.find(Country.class, "URY"));
@@ -139,6 +140,39 @@ final class Basics {
 		em.remove(em.find(Country.class, "ARG"));
 		em.getTransaction().commit();
 		check(client.execute("Countries").size() == 0, "the country and its states, deleted");
+	}
+
+	/** lambdaorm.gateway.readOnly: the changes of the entities of a query are not written, until a refresh */
+	private static void readOnly(EntityManagerFactory emf) {
+		EntityManager em = emf.createEntityManager();
+		Country uruguay = em.createQuery("SELECT c FROM Countries c WHERE c.iso3 = 'URY'", Country.class)
+			.setHint("lambdaorm.gateway.readOnly", true).getSingleResult();
+		check(em.contains(uruguay) && uruguay.states.size() == 1, "readOnly: of the context, and its collection LAZY read when used");
+		em.getTransaction().begin();
+		uruguay.name = "Uruguay!";
+		em.getTransaction().commit();
+		String kept = emf.createEntityManager().find(Country.class, "URY").name;
+		em.getTransaction().begin();
+		try {
+			em.merge(uruguay);
+			check(false, "readOnly: a merge of an entity that is not written");
+		} catch (RuntimeException e) {
+			check("Uruguay".equals(kept) && e.getMessage().contains("refresh"), "readOnly: its changes are not written, and a merge says it: " + e.getMessage());
+		}
+		if (em.getTransaction().getRollbackOnly()) {
+			em.getTransaction().rollback();
+			em.getTransaction().begin();
+			uruguay = em.createQuery("SELECT c FROM Countries c WHERE c.iso3 = 'URY'", Country.class)
+				.setHint("lambdaorm.gateway.readOnly", "true").getSingleResult();
+		}
+		em.refresh(uruguay);
+		uruguay.name = "Uruguay!";
+		em.getTransaction().commit();
+		check("Uruguay!".equals(emf.createEntityManager().find(Country.class, "URY").name), "readOnly: after a refresh, its changes are written");
+		em.getTransaction().begin();
+		uruguay.name = "Uruguay";
+		em.getTransaction().commit();
+		em.close();
 	}
 
 	/** lambdaorm.gateway.lazyToOne: the country of a state (LAZY) isn't read with it, and an update keeps its key */

@@ -1,11 +1,13 @@
 package io.github.lambdaorm.gateway.jpa.core.application.port;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity;
 import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * The port of the core to the gateway: its domain, and the queries and scripts of λORM it runs. An adapter gives it on
@@ -67,6 +69,18 @@ public interface Gateway {
 		JsonNode query(String query, Map<String, ?> data);
 
 		/**
+		 * A query whose rows are given one at a time, so that a large result is not in memory at once as JSON.
+		 *
+		 * @param query a query of λORM
+		 * @param data its variables
+		 * @param each what to do with each row; an error of the query comes before any of them
+		 * @return null when its result was a list; else its result
+		 */
+		default JsonNode rows(String query, Map<String, ?> data, Consumer<JsonNode> each) {
+			return each(query(query, data), each);
+		}
+
+		/**
 		 * @param script a script of λORM
 		 * @param data its variables
 		 * @return the value of its last statement
@@ -99,6 +113,26 @@ public interface Gateway {
 	 * @return its result
 	 */
 	JsonNode query(String query, Map<String, ?> data, Scope scope);
+
+	/**
+	 * A query whose rows are given one at a time, so that a large result is not in memory at once as JSON.
+	 *
+	 * @param query a query of λORM
+	 * @param data its variables
+	 * @param scope its stage and view
+	 * @param each what to do with each row; an error of the query comes before any of them
+	 * @return null when its result was a list; else its result
+	 */
+	default JsonNode rows(String query, Map<String, ?> data, Scope scope, Consumer<JsonNode> each) {
+		return each(query(query, data, scope), each);
+	}
+
+	/** The rows of a result already read, each one let go once it is given */
+	private static JsonNode each(JsonNode result, Consumer<JsonNode> each) {
+		if (!(result instanceof ArrayNode rows)) return result;
+		for (int i = 0; i < rows.size(); i++) each.accept(rows.set(i, (JsonNode) null));
+		return null;
+	}
 
 	/**
 	 * @param script a script of λORM: the gateway runs it in one transaction

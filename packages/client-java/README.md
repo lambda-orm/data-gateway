@@ -8,11 +8,11 @@ result, and the same error the same code, whichever you use. The same API as the
 <dependency>
   <groupId>io.github.lambda-orm</groupId>
   <artifactId>data-gateway-client</artifactId>
-  <version>0.10.0</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
-or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.10.0")`. Java 17 or later; HTTP and
+or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.11.0")`. Java 17 or later; HTTP and
 WebSocket by `java.net.http`, JSON by [Jackson](https://github.com/FasterXML/jackson-databind) (its only dependency).
 
 ```java
@@ -66,6 +66,7 @@ The operations block until the gateway answers (or the timeout): with virtual th
 | | |
 | --- | --- |
 | `execute(query, data, options)` → `JsonNode`, `execute(…, Product.class)`, `execute(…, new TypeReference<List<Product>>() {})` | runs a query: its rows, or what an insert, update or delete answers |
+| `forEachRow(query, data, options, row -> …)` | runs a query and gives its rows one at a time, once the answer is complete: a large result is not in memory at once as JSON; it returns null, or the result when it is not a list |
 | `stream(query, data, options)` → `RowStream` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): `nextBatch()` / `nextBatch(type)` give its rows a batch at a time as the gateway reads them, `QueryOptions.batchSize(n)` rows each; `close()` (try-with-resources) before its end stops the read in the gateway |
 | `executeScript(script, data, options)`, `executeScript(…, type)` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
 | `executeQueued(query, topic, data, chunk, options)` | queues a query to run in the background |

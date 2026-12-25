@@ -58,6 +58,8 @@ final class PersistenceContext {
 		Map<String, List<JsonNode>> elements = Map.of();
 		/** a lock of the transaction on it: 0 none, 1 its version checked at the commit (OPTIMISTIC), 2 also increased (OPTIMISTIC_FORCE_INCREMENT) */
 		int lock;
+		/** read by a query of only reading: neither its row nor its snapshot are kept, and nothing of it is written */
+		boolean readOnly;
 
 		Managed(EntityType type, Object entity, State state) {
 			this.type = type;
@@ -253,6 +255,10 @@ final class PersistenceContext {
 			if (type.generated(a) && type.unset(a, value) && m.state == State.NEW) return new Reference(m, property);
 			return a.json(entity);
 		}
+		if (m.readOnly && m.row == null) {
+			throw new PersistenceError(PersistenceError.Kind.STATE, type.name() + "." + property + " is needed for a write, and " + type.name()
+				+ " was read with readOnly, without it: refresh the entity first");
+		}
 		JsonNode fromRow = m.row == null ? null : m.row.get(property);
 		return fromRow == null ? NullNode.getInstance() : fromRow;
 	}
@@ -308,7 +314,7 @@ final class PersistenceContext {
 	Map<Managed, Map<String, Object>> parents() {
 		Map<Managed, Map<String, Object>> parents = new IdentityHashMap<>();
 		for (Managed p : order) {
-			if (p.state == State.REMOVED) continue;
+			if (p.state == State.REMOVED || p.readOnly) continue;
 			for (Relation r : p.type.relations()) {
 				if (!r.holdsChildren()) continue;
 				int position = 0;
@@ -373,6 +379,22 @@ final class PersistenceContext {
 		key(m);
 	}
 
+	/** After a read of only reading: known by its key, without a snapshot (its row goes when the result has used it) */
+	void settleReadOnly(Managed m) {
+		for (Relation r : m.type.relations()) {
+			if (r.lazyOne() && r.get(m.entity) != null) m.loaded().add(r.name());
+		}
+		m.readOnly = true;
+		key(m);
+	}
+
+	/** An entity of only reading that is written now (removed): its state is the one of its fields */
+	void writable(Managed m) {
+		if (!m.readOnly) return;
+		m.readOnly = false;
+		m.snapshot = written(m, Map.of()).data();
+	}
+
 	/** The properties of an entity in a row: the same row when it has nothing else */
 	static ObjectNode ownProperties(EntityType type, ObjectNode row) {
 		boolean all = true;
@@ -386,6 +408,7 @@ final class PersistenceContext {
 	}
 
 	boolean changed(Managed m, Map<Managed, Map<String, Object>> parents) {
+		if (m.readOnly) return false;
 		Written w = written(m, parents);
 		return !w.references().isEmpty() || !Objects.equals(w.data(), m.snapshot);
 	}
@@ -402,7 +425,7 @@ final class PersistenceContext {
 	void cascadePersist(Consumer<Object> persist, java.util.function.BiPredicate<EntityType, JsonNode> stored) {
 		for (int i = 0; i < order.size(); i++) {
 			Managed m = order.get(i);
-			if (m.state == State.REMOVED) continue;
+			if (m.state == State.REMOVED || m.readOnly) continue;
 			for (Relation r : m.type.relations()) {
 				if (!r.ofEntities()) continue;
 				for (Object target : r.targets(m.entity)) {
@@ -428,7 +451,7 @@ final class PersistenceContext {
 	List<Managed> orphans() {
 		List<Managed> orphans = new ArrayList<>();
 		for (Managed m : order) {
-			if (m.state != State.MANAGED) continue;
+			if (m.state != State.MANAGED || m.readOnly) continue;
 			for (Relation r : m.type.relations()) {
 				if (!r.many() || !r.orphanRemoval() || r.link() != null || !r.ofEntities()) continue;
 				List<Object> before = m.children.get(r.name());
