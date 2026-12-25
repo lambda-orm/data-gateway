@@ -1,3 +1,4 @@
 *
 !dist
 !server/server.mjs
+!server/performance.mjs
