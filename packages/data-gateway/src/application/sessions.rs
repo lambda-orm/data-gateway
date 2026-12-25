@@ -22,6 +22,8 @@ use crate::domain::error::{GatewayError, GatewayResult};
 
 /// lastSeenAt is written at most this often per session
 const TOUCH_EVERY_MS: i64 = 60_000;
+/// what a connection is doing is written at most this often, as the IDE tells its own
+const ACTIVITY_EVERY_MS: i64 = 10_000;
 /// an ended session is kept this long (for its 401 with the reason)
 const KEEP_ENDED_MS: i64 = 24 * 3_600_000;
 /// session.expiring: this long before the end of its lifetime
@@ -151,7 +153,7 @@ pub struct SessionService {
     connected: Mutex<HashMap<String, usize>>,
     /// the connections seen by this replica (REST, WebSocket, MCP with a credential, not a session of management):
     /// by what tells one from another, its session and when it was last written (`seen`)
-    seen: Mutex<HashMap<String, Seen>>,
+    seen: Arc<Mutex<HashMap<String, Seen>>>,
     /// a session that can't be used any more (logout, revoked, limit): its WebSocket of events closes (in this
     /// replica; the others see it in their check)
     pub ended: broadcast::Sender<(String, GatewayError)>,
@@ -177,6 +179,14 @@ fn random_token() -> String {
     format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
 }
 
+/// Whether a session is there and was not revoked. A store that doesn't answer doesn't end it
+async fn is_live(store: &dyn SessionStore, id: &str) -> bool {
+    match store.by_id(id).await {
+        Ok(session) => session.is_some_and(|s| s.revoked_at.is_none()),
+        Err(_) => true,
+    }
+}
+
 /// A connection seen: its session, when it was last written to the store and what it was doing then
 #[derive(Clone, Debug)]
 struct Seen {
@@ -184,6 +194,9 @@ struct Seen {
     written_at: i64,
     expires_at: i64,
     activity: Option<Value>,
+    activity_at: i64,
+    /// its last activity is about to be written
+    writing: bool,
 }
 
 /// What a session is doing, as it is kept: its schema and its tab (the IDE) or what it called (a connection), 200
@@ -215,7 +228,7 @@ impl SessionService {
             store,
             replica: uuid::Uuid::new_v4().simple().to_string(),
             connected: Mutex::new(HashMap::new()),
-            seen: Mutex::new(HashMap::new()),
+            seen: Arc::default(),
             ended: broadcast::channel(64).0,
             anonymous: true,
         }
@@ -420,8 +433,8 @@ impl SessionService {
     /// A request of a connection that is not a session of management (REST, WebSocket, MCP, with its credential each
     /// time): it is listed among the sessions, with its user, its roles, its transport and its client, while it is
     /// active (docs/DATA_GATEWAY_SESSIONS_PLAN.md §7). One connection = the same credential, key, transport, client and
-    /// IP; written at most once a minute; a new one after the idle timeout. Its token is random and never given: it
-    /// can't be used to enter management. Returns its id (for `connected` of a socket).
+    /// IP; written at most once a minute, and what it is doing at most every 10 s, without the request waiting for it; a
+    /// new one after the idle timeout. Its token is random and never given: it can't be used to enter management. Returns its id (for `connected` of a socket).
     pub async fn seen(
         &self,
         principal: &Principal,
@@ -441,37 +454,43 @@ impl SessionService {
         ]
         .join("\u{0}");
         let activity = activity.map(|a| clean_activity(&a));
-        let known = self.seen.lock().expect("sessions").get(&fingerprint).cloned();
-        if let Some(known) = known {
-            let idle = now - known.written_at >= self.settings.idle_timeout_ms as i64;
-            if !idle && now < known.expires_at {
-                let changed = activity.is_some() && activity != known.activity;
-                if now - known.written_at < TOUCH_EVERY_MS && !changed {
-                    return Some(known.id);
-                }
-                // revoked from the administration: a new one
-                let alive = matches!(self.store.by_id(&known.id).await, Ok(Some(s)) if s.revoked_at.is_none());
-                if alive {
-                    let _ = self.store.touch(&known.id, now, None).await;
-                    if let Some(a) = activity.as_ref().filter(|_| changed) {
-                        let _ = self.store.set_activity(&known.id, a).await;
+        let (known, idle, due) = {
+            let mut seen = self.seen.lock().expect("sessions");
+            match seen.get_mut(&fingerprint) {
+                None => (None, false, false),
+                Some(known) => {
+                    let idle =
+                        now - known.written_at >= self.settings.idle_timeout_ms as i64 || now >= known.expires_at;
+                    let due = now - known.written_at >= TOUCH_EVERY_MS;
+                    if !idle {
+                        if due {
+                            // this request writes it: the others that come meanwhile don't
+                            known.written_at = now;
+                        }
+                        if activity.is_some() && activity != known.activity {
+                            known.activity.clone_from(&activity);
+                            if !known.writing {
+                                known.writing = true;
+                                let wait = (known.activity_at + ACTIVITY_EVERY_MS - now).clamp(0, ACTIVITY_EVERY_MS);
+                                self.write_activity(fingerprint.clone(), known.id.clone(), wait as u64);
+                            }
+                        }
                     }
-                    let id = known.id.clone();
-                    self.seen.lock().expect("sessions").insert(
-                        fingerprint,
-                        Seen {
-                            id: known.id,
-                            written_at: now,
-                            expires_at: known.expires_at,
-                            activity: activity.or(known.activity),
-                        },
-                    );
-                    return Some(id);
+                    (Some(known.id.clone()), idle, due)
                 }
-            } else {
-                // ended: kept as ended (purged later), and a new one
-                let _ = self.store.revoke(&known.id, "expired:idle", now).await;
             }
+        };
+        if let Some(id) = known {
+            if idle {
+                // ended: kept as ended (purged later), and a new one
+                let _ = self.store.revoke(&id, "expired:idle", now).await;
+            } else if !due {
+                return Some(id);
+            } else if is_live(self.store.as_ref(), &id).await {
+                let _ = self.store.touch(&id, now, None).await;
+                return Some(id);
+            }
+            // revoked from the administration: a new one
         }
         let mut client = client;
         if let Value::Object(map) = &mut client {
@@ -510,9 +529,37 @@ impl SessionService {
                 written_at: now,
                 expires_at: session.expires_at,
                 activity,
+                activity_at: now,
+                writing: false,
             },
         );
         Some(id)
+    }
+
+    /// Writes what a connection is doing after `wait` ms: the last it did by then, not each thing it did meanwhile
+    fn write_activity(&self, fingerprint: String, id: String, wait: u64) {
+        let (seen, store) = (Arc::clone(&self.seen), Arc::clone(&self.store));
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+            let live = is_live(store.as_ref(), &id).await;
+            let last = {
+                let mut seen = seen.lock().expect("sessions");
+                let Some(known) = seen.get_mut(&fingerprint).filter(|k| k.id == id) else {
+                    return;
+                };
+                if !live {
+                    // revoked from the administration: its next request is a new one
+                    seen.remove(&fingerprint);
+                    return;
+                }
+                known.writing = false;
+                known.activity_at = now_ms();
+                known.activity.clone()
+            };
+            if let Some(activity) = last {
+                let _ = store.set_activity(&id, &activity).await;
+            }
+        });
     }
 
     /// The sessions connected now: with a socket here, or seen by any replica lately
@@ -675,6 +722,19 @@ impl SessionService {
             .into_iter()
             .filter(|s| self.end_of(s, now).is_none() || (is_connection(s) && connected.contains(&s.id)))
             .collect();
+        // what the connections of this replica do now, not written yet
+        let doing: HashMap<String, Value> = {
+            let seen = self.seen.lock().expect("sessions");
+            let pending = seen.values().filter(|s| s.writing);
+            pending
+                .filter_map(|s| Some((s.id.clone(), s.activity.clone()?)))
+                .collect()
+        };
+        for session in &mut live {
+            if let Some(activity) = doing.get(&session.id) {
+                session.activity = Some(activity.clone());
+            }
+        }
         live.sort_by(|a, b| {
             a.credential
                 .cmp(&b.credential)
@@ -1094,6 +1154,31 @@ transports: { http: { port: 1 } }
         let far = crate::application::schemas::ms_of_iso("9999-12-31T00:00:00.000Z").unwrap();
         store.purge(far).await.unwrap();
         sessions_on(Arc::new(store)).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_a_connection_does_is_written_now_and_then_without_waiting() {
+        let catalog = catalog();
+        let store: Arc<dyn SessionStore> = Arc::new(MemorySessionStore::default());
+        let service = SessionService::new(settings(0), Arc::clone(&store));
+        let ana = principal(&catalog, "ana");
+        let does = |what: &str| service.seen(&ana, json!({}), None, Some(json!({ "schema": "shop", "tab": what })));
+        let written = async |id: &str| store.by_id(id).await.unwrap().unwrap().activity.unwrap()["tab"].clone();
+        let id = does("first").await.unwrap();
+        assert_eq!(written(&id).await, "first");
+        // one query after another: nothing is written by the request
+        for i in 0..50 {
+            assert_eq!(does(&format!("query{i}")).await.as_deref(), Some(id.as_str()));
+        }
+        assert_eq!(written(&id).await, "first");
+        // the last one, though no other request comes
+        tokio::time::sleep(std::time::Duration::from_millis(ACTIVITY_EVERY_MS as u64 + 10)).await;
+        assert_eq!(written(&id).await, "query49");
+        // revoked from the administration: the connection is another one
+        store.revoke(&id, "root", now_ms()).await.unwrap();
+        does("again").await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(ACTIVITY_EVERY_MS as u64 + 10)).await;
+        assert_ne!(does("again").await.unwrap(), id);
     }
 
     #[tokio::test]
