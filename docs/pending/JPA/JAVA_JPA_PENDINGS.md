@@ -2,7 +2,7 @@
 
 Escrito el 2026-12-25, con el gateway 9.38.7, el cliente de Java 0.10.0 y los proveedores de JPA 0.2.3.
 
-**Estado:** los puntos 1 y 5 están hechos, sin publicar (rama `feat/jpa-lazy-to-one`). Faltan el 2, el 3 y el 4.
+**Estado:** los puntos 1 y 5 están hechos, en la 0.3.0. Faltan el 2, el 3 y el 4.
 
 | `flat.100k.execute`, el mismo día | Tiempo (mediana) |
 |---|--:|

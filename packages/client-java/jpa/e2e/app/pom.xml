@@ -11,7 +11,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <exec.mainClass>e2e.Main</exec.mainClass>
     <jpa>3.1</jpa>
-    <provider>0.2.3</provider>
+    <provider>0.3.0</provider>
   </properties>
   <dependencies>
     <dependency>
