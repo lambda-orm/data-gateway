@@ -215,6 +215,8 @@ fn main() -> ExitCode {
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
+        // a deep expression takes stack (λORM limits it); it is virtual memory until it is used
+        .thread_stack_size(8 << 20)
         .build()
         .expect("the tokio runtime");
     let code = runtime.block_on(run(config, schemas));

@@ -15,7 +15,8 @@
 		"name": "error invalid: a query that is not well written",
 		"steps": [
 			{ "operation": "execute", "args": { "query": "Categories.sort((a, b) => a.id - b.id)" }, "expect": { "error": { "code": "invalid", "name": "SintaxisError" } } },
-			{ "operation": "execute", "args": { "query": "Categories.filter(p => p.id == )" }, "expect": { "error": { "code": "invalid", "name": "SintaxisError" } } }
+			{ "operation": "execute", "args": { "query": "Categories.filter(p => p.id == )" }, "expect": { "error": { "code": "invalid", "name": "SintaxisError" } } },
+			{ "operation": "execute", "args": { "query": "Categories.filter(p => p.id == 1" }, "expect": { "error": { "code": "invalid", "name": "SintaxisError" } } }
 		]
 	},
 	{
