@@ -9,7 +9,7 @@
 #   scripts/ci-local.sh clients [<image>] the conformance suite (packages/conformance) on its five transports, with the
 #                                         reference runner and the clients (Node, Go, Rust, C#, Java, Python), against the
 #                                         gateway in Rust from source (packages/data-gateway), or against <image> (e.g.
-#                                         flaviorita/data-gateway:9.38.2); the tables with the CLI of λORM in Rust.
+#                                         flaviorita/data-gateway:9.39.0); the tables with the CLI of λORM in Rust.
 #                                         C# and Java run in Docker when dotnet or mvn is not installed
 #   scripts/ci-local.sh oidc              the tokens of a real Keycloak (packages/conformance/oidc) on the five
 #                                         transports of the gateway in Rust from source: roles, the view by a claim, a

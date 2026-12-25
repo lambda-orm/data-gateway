@@ -15,7 +15,7 @@ conformance/run.ts`), Go (`packages/client-go`, `go run ./conformance`), Rust (`
 
 ```sh
 scripts/ci-local.sh clients                                  # against the gateway in Rust from source
-scripts/ci-local.sh clients flaviorita/data-gateway:9.38.2   # against an image
+scripts/ci-local.sh clients flaviorita/data-gateway:9.39.0   # against an image
 ```
 
 or by hand, from this folder:
