@@ -1,4 +1,4 @@
-# The TCK of Jakarta Persistence 3.2 on the provider 0.1.0
+# The TCK of Jakarta Persistence 3.2 on the provider 0.2.3
 
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
@@ -51,7 +51,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 
 | Tests | Reason | One of them |
 | ---: | --- | --- |
-| 14 | the schema generation: jakarta.persistence.schema-generation.create-script-source is SQL of the client, which the gateway doesn't run | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
+| 15 | the schema generation: jakarta.persistence.schema-generation.create-script-source is SQL of the client, which the gateway doesn't run | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
 | 6 | Setup failed: | `ee.jakarta.tck.persistence.se.cache.xml.all.Client#containsTest` |
 | 4 | the transaction was marked for rollback | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringStringArrayTest` |
 | 3 | queryTest32 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest32` |
@@ -88,9 +88,9 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 1 | tupleGetStringClassIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client3#tupleGetStringClassIllegalArgumentExceptionTest` |
 | 1 | evictTest1 failed | `ee.jakarta.tck.persistence.core.cache.basicTests.Client#evictTest1` |
 | 1 | evictTest2 failed | `ee.jakarta.tck.persistence.core.cache.basicTests.Client#evictTest2` |
-| 1 | the schema generation, the gateway: property fkMgr not found in employee | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.orderColumn.Client#orderColumnTest` |
 | 1 | executeTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#executeTest` |
 | 1 | getSingleResultOrNullWithNullTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#getSingleResultOrNullWithNullTest` |
+| 1 | xmlOverridesSqlResultSetMappingAnnotationTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#xmlOverridesSqlResultSetMappingAnnotationTest` |
 
 ## What blocks the association of the classes
 
