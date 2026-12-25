@@ -3,6 +3,8 @@
 //! receiver (http/json) that keeps what reaches /v1/traces, /v1/metrics and /v1/logs. Each test starts a gateway of
 //! its own, configured only by the `OTEL_*` variables.
 
+mod common;
+
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -12,6 +14,8 @@ use std::time::{Duration, Instant};
 
 use futures::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
+
+use common::{all_open, free_port};
 
 const TRACEPARENT: &str = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 const TRACE_ID: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -151,10 +155,6 @@ fn text<'a>(span: &'a Value, key: &str) -> Option<&'a str> {
     attribute(span, key)?["stringValue"].as_str()
 }
 
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
-
 /// A gateway of its own: its folder, its ports and its process
 struct Gateway {
     dir: PathBuf,
@@ -250,6 +250,7 @@ impl Gateway {
         loop {
             if let Ok(r) = reqwest::get(gateway.url("/notes/health")).await
                 && r.status().is_success()
+                && all_open(&[gateway.ws, gateway.mcp])
             {
                 break;
             }
@@ -320,12 +321,12 @@ async fn a_request_with_a_traceparent_is_a_span_under_it_with_lambdaorms_below()
         .await;
 
     let spans = receiver
-        .wait("the span of the select", |r| {
+        .wait("the spans of the two requests", |r| {
+            // the one of a request ends after those below it: it can come in the next export
             let spans = r.spans();
-            spans
-                .iter()
-                .any(|s| s["name"].as_str().is_some_and(|n| n.starts_with("SELECT")))
-                .then_some(spans)
+            let count =
+                |found: fn(&str) -> bool| spans.iter().filter(|s| s["name"].as_str().is_some_and(found)).count();
+            (count(|n| n == "POST /{schema}/execute") == 2 && count(|n| n.starts_with("SELECT")) == 1).then_some(spans)
         })
         .await;
     let servers: Vec<&Value> = spans.iter().filter(|s| s["name"] == "POST /{schema}/execute").collect();
