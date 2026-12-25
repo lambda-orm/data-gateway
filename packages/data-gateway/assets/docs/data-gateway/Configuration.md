@@ -392,7 +392,7 @@ to upload and read.
 | `runtime.restart.initialDelayMs` / `maxDelayMs` | `1000` / `300000` | **not available yet**; growing wait between restarts |
 | `runtime.env.isolate` / `passthrough` | `true` / `[]` | **not available yet** |
 | `server.timeout` | `120000` | per HTTP request, WebSocket message and MCP tool call; above it, `504` |
-| `server.maxConcurrent` | `64` | simultaneous operations per schema; above it `429`; `0` = no limit |
+| `server.maxConcurrent` | `64` | not available yet: simultaneous operations per schema; above it `429`; `0` = no limit |
 | `server.maxStreams` | `0` | **not available yet**; (8.3.0) reads in streaming open at once in each worker of a schema; above it `429 TooManyRequestsError` with `Retry-After` at once, counted in `data_gateway_throttled_total`; `0` = no limit. Each stream holds a connection of the pool while it lasts: set it below the `max` of the pool. Also per schema |
 | `server.requestBodySize` | `14MB` | |
 | `server.maxResponseBytes` | `256MB` | **not available yet**; above it, `413`; `0` = no limit. Since 8.2.0 checked while the result is serialized, row by row |
