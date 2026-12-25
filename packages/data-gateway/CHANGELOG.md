@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 
 - **Deleting a row that others reference is a `409` with the category `foreign_key` on SQL Server too**: it was a `500`.
 - What a dialect doesn't have is a `400`, not a `500`.
+- A request that fails unexpectedly answers a `500` with its message, on every transport: the connection was cut, and a
+  message of a WebSocket had no answer.
 
 ### 9.38.6 (2026-12-25)
 
