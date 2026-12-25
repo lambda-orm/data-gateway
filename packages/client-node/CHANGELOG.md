@@ -1,5 +1,11 @@
 # @lambdaorm/data-gateway-client-node
 
+## 0.13.0
+
+### Minor Changes
+
+- 05d9185: `bulkDelete` of a repository answers the number of rows deleted (`Promise<number>`), as `delete` does. It works from the gateway 9.38.7; before, it was always an error.
+
 ## 0.12.0
 
 ### Minor Changes
