@@ -422,6 +422,24 @@ WHERE c1.CategoryID IN (?)
 ]
 ```
 
+## Pagination inside an include is not supported
+
+`page`, `first` and `last` can't be used on an included relation. One statement reads the related records of all the main
+records, so the page would be of all of them together, and not of those of each one.
+
+```typescript
+// not supported: the 2 dearest orders of each customer
+Customers.include(p => p.orders.sort(q => desc(q.freight)).page(1, 2).map(q => q))
+```
+
+What can be used:
+
+- `page` on the main entity: `Customers.include(p => p.orders).sort(p => p.id).page(1, 10)` reads 10 customers with all
+  their orders.
+- `filter`, `map`, `having` and `sort` on the included relation, to bring fewer records or only their totals.
+- A query of its own for the page of the records of one main record:
+  `Orders.filter(p => p.customerId == customerId).sort(p => desc(p.freight)).page(1, 2)`.
+
 ## Relations in another source
 
 The related entity can be in another source (another database or schema) of the stage. Since each include runs as a separate statement, `include` works across sources at any depth:
