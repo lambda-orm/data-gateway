@@ -13,7 +13,8 @@ module.exports = {
 	extraResources: [
 		{ from: '../ide/dist', to: 'ide' },
 		{ from: '../ide/server/server.mjs', to: 'server/server.mjs' },
-		{ from: '../ide/server/performance.mjs', to: 'server/performance.mjs' }
+		{ from: '../ide/server/performance.mjs', to: 'server/performance.mjs' },
+		{ from: '../ide/server/tracing.mjs', to: 'server/tracing.mjs' }
 	],
 	linux: {
 		target: ['AppImage', 'deb'],

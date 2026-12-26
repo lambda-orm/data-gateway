@@ -1,5 +1,11 @@
 # Changelog
 
+### 1.41.0 (2026-12-26)
+
+- **The IDE sends its traces**: a span for each request its backend takes to a gateway, so a trace has the IDE, the gateway
+  and its databases. By the standard `OTEL_*` variables, as the gateway (`OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318`);
+  without them nothing is sent. It has the method, the gateway, the path and the status: never the query nor the credentials.
+
 ### 1.40.1 (2026-12-26)
 
 - **Save to file runs without asking for a file**: the file goes to the downloads of the browser. In some Linux desktops the

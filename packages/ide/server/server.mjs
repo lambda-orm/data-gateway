@@ -10,6 +10,8 @@
 // (docs/FILES_AND_PANELS.md). The identity provider of a connection goes through the proxy: add it to the targets.
 // DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY (500): the calls at once of a performance test, which this backend runs
 // ({IDE}/perf/{base64url of the URL}, performance.mjs); 0: none are run.
+// OTEL_EXPORTER_OTLP_ENDPOINT and the other OTEL_* variables: where the spans of its requests to the gateways go
+// (tracing.mjs); without it, none are sent.
 // PORT (8080), HOST (0.0.0.0), DATA_GATEWAY_IDE_DIST (./dist next to this folder).
 import http from 'node:http'
 import https from 'node:https'
@@ -17,6 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { performanceHandler } from './performance.mjs'
+import { tracerOf } from './tracing.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -74,19 +77,27 @@ const sendJson = (res, status, body) => {
 
 const log = (method, url, status) => console.log(`[data-gateway-ide] ${method} ${url.origin}${url.pathname} ${status}`)
 
+const traced = ({ traceparent }) => traceparent ? { traceparent } : {}
+
 /** A request to a gateway: method, body and headers (without the browser's own), streamed both ways */
-const proxy = (req, res, allowed) => {
+const proxy = (req, res, allowed, tracer) => {
 	const target = targetOf(req.url, allowed)
 	if (!target.url) return sendJson(res, target.status, { error: target.error, message: target.message })
 	const { url } = target
 	const client = url.protocol === 'https:' ? https : http
-	const upstream = client.request(url, { method: req.method, headers: { ...without(req.headers, DROPPED_REQUEST), host: url.host, 'x-forwarded-for': forwardedFor(req) } }, (answer) => {
+	const span = tracer.start({ method: req.method, url, traceparent: req.headers.traceparent })
+	const upstream = client.request(url, { method: req.method, headers: { ...without(req.headers, DROPPED_REQUEST), host: url.host, 'x-forwarded-for': forwardedFor(req), ...traced(span) } }, (answer) => {
 		log(req.method, url, answer.statusCode)
+		const end = () => span.end({ status: answer.statusCode })
+		// a stream of events lasts as long as the page: its span is how long it takes to begin
+		if (answer.headers['content-type']?.startsWith('text/event-stream')) end()
+		else answer.on('close', end)
 		res.writeHead(answer.statusCode ?? 502, answer.statusMessage, without(answer.headers, DROPPED_RESPONSE))
 		answer.pipe(res)
 	})
 	upstream.on('error', (error) => {
 		log(req.method, url, 502)
+		span.end({ error: error.code ?? error.name })
 		if (res.headersSent) return res.destroy(error)
 		sendJson(res, 502, { error: 'BadGatewayError', message: `the IDE can't reach ${url.origin}: ${error.code ?? error.message}` })
 	})
@@ -107,7 +118,7 @@ const performanceTest = (req, res, allowed, handler) => {
 }
 
 /** The upgrade of a WebSocket: the same request to the gateway (its subprotocols carry the credential), then the bytes */
-const upgrade = (req, socket, head, allowed) => {
+const upgrade = (req, socket, head, allowed, tracer) => {
 	const refuse = (status, body) => {
 		socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n${JSON.stringify(body)}`)
 	}
@@ -115,10 +126,12 @@ const upgrade = (req, socket, head, allowed) => {
 	if (!target.url) return refuse(target.status, { error: target.error, message: target.message })
 	const { url } = target
 	const client = url.protocol === 'https:' ? https : http
-	const headers = { ...without(req.headers, DROPPED_REQUEST), host: url.host, 'x-forwarded-for': forwardedFor(req), connection: 'Upgrade', upgrade: req.headers.upgrade ?? 'websocket' }
+	const span = tracer.start({ method: req.method, url, traceparent: req.headers.traceparent })
+	const headers = { ...without(req.headers, DROPPED_REQUEST), host: url.host, 'x-forwarded-for': forwardedFor(req), connection: 'Upgrade', upgrade: req.headers.upgrade ?? 'websocket', ...traced(span) }
 	const upstream = client.request(url, { method: req.method, headers })
 	upstream.on('upgrade', (answer, gatewaySocket, gatewayHead) => {
 		log('WS', url, 101)
+		span.end({ status: 101 })
 		const lines = [`HTTP/1.1 101 ${answer.statusMessage ?? 'Switching Protocols'}`]
 		for (let i = 0; i < answer.rawHeaders.length; i += 2) {
 			if (answer.rawHeaders[i].toLowerCase() !== 'set-cookie') lines.push(`${answer.rawHeaders[i]}: ${answer.rawHeaders[i + 1]}`)
@@ -137,6 +150,7 @@ const upgrade = (req, socket, head, allowed) => {
 	// the gateway refused the upgrade (401, 404, 503): its answer, as it is
 	upstream.on('response', (answer) => {
 		log('WS', url, answer.statusCode)
+		span.end({ status: answer.statusCode })
 		const lines = [`HTTP/1.1 ${answer.statusCode} ${answer.statusMessage ?? ''}`]
 		for (const [name, value] of Object.entries(without(answer.headers, DROPPED_RESPONSE))) lines.push(`${name}: ${value}`)
 		lines.push('Connection: close')
@@ -145,6 +159,7 @@ const upgrade = (req, socket, head, allowed) => {
 	})
 	upstream.on('error', (error) => {
 		log('WS', url, 502)
+		span.end({ error: error.code ?? error.name })
 		refuse(502, { error: 'BadGatewayError', message: `the IDE can't reach ${url.origin}: ${error.code ?? error.message}` })
 	})
 	socket.on('error', () => upstream.destroy())
@@ -222,9 +237,10 @@ const performanceLimit = () => {
  * @param options.dist the app (static files); none in the desktop app, which serves it itself
  * @param options.targets the origins the proxy may reach ('*': any)
  * @param options.performance the calls at once a performance test may do (0: none are run)
+ * @param options.tracer the spans of the requests to the gateways (tracing.mjs); by default, none
  * @param options.desktop { token, appOrigin }: the desktop mode (only proxy, only for that page)
  */
-export const createServer = ({ dist = path.resolve(process.env.DATA_GATEWAY_IDE_DIST ?? path.join(here, '..', 'dist')), targets = targetsOf(process.env.DATA_GATEWAY_IDE_TARGETS), desktop, performance = performanceLimit() } = {}) => {
+export const createServer = ({ dist = path.resolve(process.env.DATA_GATEWAY_IDE_DIST ?? path.join(here, '..', 'dist')), targets = targetsOf(process.env.DATA_GATEWAY_IDE_TARGETS), desktop, performance = performanceLimit(), tracer = tracerOf({}) } = {}) => {
 	const runTest = performance > 0
 		? performanceHandler({ maxConcurrency: performance })
 		: (req, res, base, headers, send) => send(res, 403, { error: 'ForbiddenError', message: 'this IDE runs no performance tests (DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY=0)' })
@@ -244,11 +260,11 @@ export const createServer = ({ dist = path.resolve(process.env.DATA_GATEWAY_IDE_
 			}
 			for (const [name, value] of Object.entries(cors)) res.setHeader(name, value)
 			req.url = guard.url
-			if (req.url.startsWith('/gw/')) return proxy(req, res, targets)
+			if (req.url.startsWith('/gw/')) return proxy(req, res, targets, tracer)
 			if (req.url.startsWith('/perf/')) return performanceTest(req, res, targets, runTest)
 			return sendJson(res, 404, { error: 'NotFoundError', message: req.url })
 		}
-		if (req.url.startsWith('/gw/')) return proxy(req, res, targets)
+		if (req.url.startsWith('/gw/')) return proxy(req, res, targets, tracer)
 		if (req.url.startsWith('/perf/')) return performanceTest(req, res, targets, runTest)
 		serveStatic(req, res, dist)
 	})
@@ -258,7 +274,7 @@ export const createServer = ({ dist = path.resolve(process.env.DATA_GATEWAY_IDE_
 			if (!guard.url) return socket.end(`HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n`)
 			req.url = guard.url
 		}
-		if (req.url.startsWith('/gw/')) return upgrade(req, socket, head, targets)
+		if (req.url.startsWith('/gw/')) return upgrade(req, socket, head, targets, tracer)
 		socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
 	})
 	// a long command or an SSE stream may take long: no timeout of its own (the gateway has server.timeout)
@@ -271,12 +287,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
 	const port = Number(process.env.PORT ?? 8080)
 	const host = process.env.HOST ?? '0.0.0.0'
 	const targets = targetsOf(process.env.DATA_GATEWAY_IDE_TARGETS)
-	const server = createServer({ targets })
+	const tracer = tracerOf(process.env)
+	const server = createServer({ targets, tracer })
 	server.listen(port, host, () => {
 		const reach = targets === '*' ? 'any target (DATA_GATEWAY_IDE_TARGETS=*)' : targets.size ? [...targets].join(', ') : 'no target: set DATA_GATEWAY_IDE_TARGETS'
 		console.log(`[data-gateway-ide] listening on ${host}:${port}; the proxy reaches ${reach}`)
 	})
-	const stop = () => server.close(() => process.exit(0))
+	const stop = () => {
+		// what waits to be sent, at once: a stream left open may keep the server until it is killed
+		const sent = tracer.flush()
+		server.close(() => sent.then(tracer.flush).finally(() => process.exit(0)))
+	}
 	process.on('SIGTERM', stop)
 	process.on('SIGINT', stop)
 }

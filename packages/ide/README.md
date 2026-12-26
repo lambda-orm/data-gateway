@@ -17,8 +17,9 @@ REST, MCP and the upgrade of a WebSocket go the same way. The gateways answer no
   browser. The REST, WebSocket and MCP tabs use the ports the gateway tells at `GET /transports`, on the same host, or
   the URLs the connection fixes.
 - `DATA_GATEWAY_IDE_TARGETS`: the origins the proxy may reach, separated by commas, or `*` for any (a local IDE).
-- `DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY` (500): the most calls at once of a [performance test](#performance-tests); `0`, none is run.
   Without it the proxy reaches none (`403` that says so): an open proxy would reach any host of its network.
+- `DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY` (500): the most calls at once of a [performance test](#performance-tests); `0`, none is run.
+- `OTEL_EXPORTER_OTLP_ENDPOINT`: where the [traces](#traces) of the IDE go; without it, none are sent.
 - It keeps no connection and no credential: they stay in the browser (the key only if asked to be remembered). It
   forwards the credential headers and drops cookies, `Origin` and `Referer`.
 - **Sessions:** a connection logs in to `management` (`POST /sessions`) and keeps the token in the tab; every request
@@ -57,6 +58,25 @@ npm run build && DATA_GATEWAY_IDE_TARGETS='*' npm start   # the app and its back
 npm run dev                                               # vite, with /gw/ to the backend on :8080
 npm test                                                  # the backend (node --test)
 ```
+
+## Traces
+
+With `OTEL_EXPORTER_OTLP_ENDPOINT` the backend sends a span (OpenTelemetry, OTLP `http/json`) for each request it takes to a
+gateway. With the gateway sending its own to the same place, the trace of a query has the IDE, the gateway and its databases.
+
+```yaml
+  ide:
+    environment:
+      DATA_GATEWAY_IDE_TARGETS: "http://data-gateway:9292,http://data-gateway:9291"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+```
+
+- The standard variables, as in the gateway: `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`
+  (`data-gateway-ide`), `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG` (all, by default),
+  `OTEL_TRACES_EXPORTER=none`, `OTEL_SDK_DISABLED=true`. Only OTLP over HTTP with JSON is spoken.
+- A span has the method, the gateway, the path and the status: never the query, the headers nor the body.
+- Of a WebSocket or a stream of events, only how long it takes to open. The calls of a performance test have none, nor does the desktop app.
+- A collector that doesn't answer never stops the IDE: those spans are lost, and its log says it.
 
 ## Performance tests
 
