@@ -530,6 +530,41 @@ describe('save to file (JSON Lines) and the history of executions', () => {
 		expect(clicked).toEqual(['b_1.jsonl', 'b_2.jsonl'])
 	})
 
+	test('BrowserFileSinks to the downloads: written to the private disk of the page, without the limit; in memory without it', async () => {
+		const disk: Record<string, string> = {}
+		const clicked: string[] = []
+		const folder = {
+			getFileHandle: async (name: string) => ({
+				name,
+				createWritable: async () => ({ write: async (t: string) => { disk[name] = (disk[name] ?? '') + t }, close: async () => undefined, abort: async () => undefined }),
+				getFile: async () => new Blob([disk[name]])
+			}),
+			removeEntry: async (name: string) => { delete disk[name] }
+		}
+		const browser = (getDirectory: () => Promise<unknown>) => ({
+			showSaveFilePicker: async () => { throw new Error('not asked') },
+			navigator: { storage: { getDirectory } },
+			URL: { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined },
+			document: { createElement: () => { const link = { download: '', click: () => clicked.push(link.download) }; return link } }
+		}) as any
+		const sinks = new BrowserFileSinks(browser(async () => ({ getDirectoryHandle: async () => folder })), true)
+		expect([sinks.asks, sinks.direct]).toEqual([false, true])
+		const file = (await sinks.open('a.jsonl', false))!
+		expect(file.inMemory).toBeUndefined()
+		await file.write('1\n')
+		expect(clicked).toEqual([])
+		await file.close()
+		expect(clicked).toEqual(['a.jsonl'])
+		expect(Object.values(disk)).toEqual(['1\n'])
+		// one discarded leaves nothing
+		const discarded = (await sinks.open('b.jsonl', false))!
+		await discarded.write('2\n')
+		await discarded.abort()
+		expect(Object.values(disk)).toEqual(['1\n'])
+		// a private window that lends no disk
+		expect((await new BrowserFileSinks(browser(async () => { throw new Error('no') }), true).open('c.jsonl', false))!.inMemory).toBe(true)
+	})
+
 	test('BrowserFileSinks: a dialog the browser did not open (it fails at once, or it is not allowed) is a download, with its limit', async () => {
 		for (const name of ['AbortError', 'NotAllowedError', 'SecurityError']) {
 			const clicked: string[] = []

@@ -15,8 +15,8 @@ export type FileSplit = { by: 'none' } | { by: 'rows', rows: number } | { by: 's
 export interface SaveOptions {
 	gzip: boolean
 	split: FileSplit
-	/** straight to the downloads of the browser, without asking where (kept in memory until each file ends) */
-	downloads?: boolean
+	/** asks for the file (or the folder) each time; else, straight to the downloads of the browser */
+	ask?: boolean
 }
 
 /** a limit not valid yet (being typed) is 0 */
