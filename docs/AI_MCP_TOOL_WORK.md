@@ -91,24 +91,17 @@ Lo que la IDE hace con una conexión, el endpoint de `management` que usa y si h
 
 ## 4. Los ítems del workbench
 
-Lo que guarda la IDE, un archivo por ítem bajo `workbench/` del workspace (`application/admin/workbench.rs`), con
-carpetas reales para versionarlo con git:
+Lo que guarda la IDE, bajo `workbench/` del workspace: `workbench.yaml`, la raíz, y un archivo por proyecto en `projects/`
+(`application/admin/workbench_files.rs`; [DATA_GATEWAY.md](DATA_GATEWAY.md) §11.1).
 
-```text
-workbench/CRM/.folder.yaml                     una carpeta (su id y su descripción)
-workbench/CRM/Customers/Customer.query.yaml    una consulta
-workbench/CRM/Customers/close.script.yaml      un script (una consulta guardada en modo script)
-workbench/CRM/Presales/Presales.diagram.yaml   un diagrama
-workbench/sales.panel.yaml                     un panel (tarjetas de consultas)
-```
-
-Todos tienen `id`, `schema`, `kind` (`folder`, `query`, `diagram`, `panel`), `name`, `parentId` (su carpeta) y
+Todos tienen `id`, `schema`, `kind` (`folder`, `query`, `diagram`, `panel`, `performanceTest`), `name`, `parentId` (su carpeta) y
 `description`. Además (`@lambdaorm/ui`, `domain/savedItems.ts`):
 
 - **consulta / script**: `mode` (`query` | `script`), `query`, `script`, `data` y `options` (textos JSON);
 - **diagrama**: `entities` (las cajas), y opcionales `positions` (sin ellas, la IDE las acomoda), `bends`, `compact`,
   `detail` (`all` | `keys` | `pk` | `name`), `relationNames`, `descriptions`, `hiddenFields`, `stage`, `stageView`;
-- **panel**: `cards` (`{ id, title, query, data?, form, label? }`) y `refresh` (segundos).
+- **panel**: `cards` (`{ id, title, query, data?, form, label? }`) y `refresh` (segundos);
+- **test de performance**: `definition` (su texto, un YAML).
 
 Un agente puede armar un diagrama con solo su nombre, su carpeta y sus `entities`: la IDE lo dibuja al abrirlo.
 

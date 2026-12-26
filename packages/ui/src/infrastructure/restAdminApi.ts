@@ -1,5 +1,6 @@
 import { SourceRelated, SourceRemoval, FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, KnownProjectPlan, KnownSchemaDetail, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
+import type { StoredReport } from '../domain/performanceTest'
 import { GatewayRequestError, HeadersProvider } from './restQueryApi'
 
 /** A route as one segment of a URL: iot%2Fv1, and ~ for the schema at the root */
@@ -250,7 +251,7 @@ export class RestAdminApi implements AdminApiPort {
 
 	public async workbench (version?: string) {
 		const answer = await this.request('/workbench', { headers: version ? { 'If-None-Match': `"${version}"` } : {} })
-		return answer.status === 304 ? undefined : answer.body as { version: string, items: (SavedItem & { version?: string })[], problems?: WorkbenchProblem[] }
+		return answer.status === 304 ? undefined : answer.body as { version: string, items: (SavedItem & { version?: string })[], problems?: WorkbenchProblem[], kinds?: string[] }
 	}
 
 	public async putItems (items: (SavedItem & { version?: string })[]) {
@@ -259,6 +260,20 @@ export class RestAdminApi implements AdminApiPort {
 
 	public async removeItems (ids: string[]) {
 		return (await this.request('/workbench/remove', { body: { ids } })).body as { removed: string[] }
+	}
+
+	private readonly reportsOf = (schema: string) => `/workbench/reports?schema=${encodeURIComponent(schema || '~')}`
+
+	public async reports (schema: string, test: string) {
+		return ((await this.request(`${this.reportsOf(schema)}&test=${encodeURIComponent(test)}`)).body as { reports: StoredReport[] }).reports
+	}
+
+	public async putReport (report: StoredReport) {
+		await this.request(this.reportsOf(report.schema), { method: 'PUT', body: report })
+	}
+
+	public async removeReports (schema: string, test: string, ids?: string[]) {
+		await this.request(`/workbench/reports/remove?schema=${encodeURIComponent(schema || '~')}`, { body: { test, ...(ids ? { ids } : {}) } })
 	}
 
 	public async commands (schema: string) {

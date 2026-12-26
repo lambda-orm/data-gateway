@@ -1,5 +1,10 @@
 # Changelog
 
+### 1.42.0 (2026-12-26)
+
+- **The performance tests and their reports are kept in the workbench of the gateway**, with everything else, for everyone who uses the schema: they
+  were only in the browser. The ones there are in it go up by themselves. It needs the gateway 9.41.0; with one before, as until now.
+
 ### 1.41.0 (2026-12-26)
 
 - **The IDE sends its traces**: a span for each request its backend takes to a gateway, so a trace has the IDE, the gateway

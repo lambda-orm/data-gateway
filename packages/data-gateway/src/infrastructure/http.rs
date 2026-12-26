@@ -1363,6 +1363,23 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
             )
         }
         (Method::PUT, ["workbench"]) => answer(body().and_then(|b| admin.put_items(who, &b)), false),
+        // the reports of the performance tests: ?schema= and, to read them, &test=
+        (Method::GET, ["workbench", "reports"]) => answer(
+            admin.reports(
+                who,
+                &schema_param(req.query.get("schema").map_or("", String::as_str)),
+                req.query.get("test").map_or("", String::as_str),
+            ),
+            false,
+        ),
+        (Method::PUT, ["workbench", "reports"]) => {
+            let schema = schema_param(req.query.get("schema").map_or("", String::as_str));
+            answer(body().and_then(|b| admin.put_report(who, &schema, &b)), false)
+        }
+        (Method::POST, ["workbench", "reports", "remove"]) => {
+            let schema = schema_param(req.query.get("schema").map_or("", String::as_str));
+            answer(body().and_then(|b| admin.remove_reports(who, &schema, &b)), false)
+        }
         (Method::POST, ["workbench", "remove"]) => answer(body().and_then(|b| admin.remove_items(who, &b)), false),
         (method, path) => error_response(&GatewayError::not_implemented(&format!(
             "{method} /admin/{}",

@@ -54,7 +54,7 @@ fn names(description: &str) -> Value {
     json!({ "type": "array", "items": { "type": "string" }, "description": description })
 }
 
-const KINDS: &[&str] = &["folder", "query", "diagram", "panel"];
+const KINDS: &[&str] = &["folder", "query", "diagram", "panel", "performanceTest"];
 
 /// The tools of work, in the order tools/list gives them
 #[allow(clippy::too_many_lines)]
@@ -120,7 +120,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "workbench_list",
             title: "Workbench",
-            description: "The items saved in the workbench of the schema (what the IDE shows in its tree): folders, queries, scripts, diagrams and panels, without their content: id, kind, mode, name, folder (its path), description, version. Read one whole with workbench_get.",
+            description: "The items saved in the workbench of the schema (what the IDE shows in its tree): folders (one at the top is a project, kept in a file of its own), queries, scripts, diagrams, panels and performance tests, without their content: id, kind, mode, name, folder (its path), description, version. Read one whole with workbench_get.",
             properties: json!({
                 "kind": { "type": "string", "enum": KINDS, "description": "Only this kind (a script is a query in mode script)" },
                 "folder": text("Only what is under this folder, by its path: CRM/Presales")
@@ -138,7 +138,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "workbench_get",
             title: "Workbench item",
-            description: "One item of the workbench, whole: a query or script (mode, query, script, data, options), a diagram (entities, positions, detail, …), a panel (cards, refresh) or a folder. By its id, or by its path (folders and name: CRM/Presales/Presales), with kind when two kinds share the name.",
+            description: "One item of the workbench, whole: a query or script (mode, query, script, data, options), a diagram (entities, positions, detail, …), a panel (cards, refresh), a performance test (definition) or a folder. By its id, or by its path (folders and name: CRM/Presales/Presales), with kind when two kinds share the name.",
             properties: json!({
                 "id": text("Its id"),
                 "path": text("Its folders and its name: CRM/Presales/Presales"),
@@ -164,7 +164,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "workbench_save",
             title: "Save in the workbench",
-            description: "Creates or changes items of the workbench; the IDE shows them at once. Each item: kind (query, diagram, panel, folder), name, folder (its path; the folders that don't exist are created) and, by kind: a query mode (query | script), query, script, data and options (objects or JSON texts); a diagram entities (the boxes; without positions the IDE lays them out), detail (all | keys | pk | name), relationNames, descriptions, compact; a panel cards ({ id, title, query, form }) and refresh. Without id it is new, unless one of the same kind and name is in that folder (then that one changes). To change one safely, give the version workbench_get read: another is a 412.",
+            description: "Creates or changes items of the workbench; the IDE shows them at once. Each item: kind (query, diagram, panel, performanceTest, folder), name, folder (its path, that begins with its project; the ones that don't exist are created) and, by kind: a query mode (query | script), query, script, data and options (objects or JSON texts); a diagram entities (the boxes; without positions the IDE lays them out), detail (all | keys | pk | name), relationNames, descriptions, compact; a panel cards ({ id, title, query, form }) and refresh; a performance test definition (its YAML: limits and steps that run queries saved here or of the projects). Without id it is new, unless one of the same kind and name is in that folder (then that one changes). To change one safely, give the version workbench_get read: another is a 412.",
             properties: json!({
                 "items": {
                     "type": "array",
@@ -190,7 +190,8 @@ pub fn tools() -> Vec<WorkTool> {
                             "descriptions": { "type": "boolean", "description": "A diagram: the descriptions on hover" },
                             "compact": { "type": "boolean", "description": "A diagram: compact boxes" },
                             "cards": { "type": "array", "items": { "type": "object" }, "description": "A panel: its cards { id, title, query, data?, form (table | …), label? }" },
-                            "refresh": { "type": "integer", "description": "A panel: seconds between two refreshes" }
+                            "refresh": { "type": "integer", "description": "A panel: seconds between two refreshes" },
+                            "definition": text("A performance test: its text, a YAML")
                         },
                         "required": ["kind", "name"]
                     }

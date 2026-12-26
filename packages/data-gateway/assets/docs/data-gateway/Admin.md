@@ -50,7 +50,7 @@ actions are **never given by default**: a user has them only when one of its [ro
 | `application.read` / `application.write` | its section `application` / changing it: its [projects](#projects), their elements, the tests of their functions |
 | `state.read` | the files of `data/` |
 | `sourceCode.read` / `sourceCode.write` | the files of `src/` / generating the code of the domain there and removing it |
-| `workbench.write` | save queries, scripts, diagrams and panels in the workspaces, without touching the schema |
+| `workbench.write` | save queries, scripts, diagrams, panels and performance tests in the workspaces, without touching the schema |
 | `ddl` | change the structure of the databases of a stage (`push`, `drop`, `migrate`) |
 | `schema.admin` | create and remove workspaces (a role of the administration) |
 | `session.admin` | see every [session](Transports.md#sessions) of `management` (who is connected) and revoke them (a role of the administration) |
@@ -72,7 +72,7 @@ Every folder under `orm.workspacePath` with a `lambdaORM.yaml` is a schema, and 
 /workspaces/iot/v1/
   lambdaORM.yaml     the schema
   .env               the variables of its connections
-  workbench/         what is saved: folders, *.query.yaml, *.script.yaml, *.diagram.yaml
+  workbench/         what is saved: workbench.yaml, and projects/<name>.yaml for each project
   data/              exports
   src/domain/        the code of build (after 4.0.0: src/<language>/domain/)
   orm_state/         the state of λORM and the record of each command
@@ -241,16 +241,51 @@ the [named queries](Rest.md#named-queries).
 
 ## What is saved {#workbench}
 
-With `workbench.write`, the folders, queries, scripts, diagrams and panels of the explorer are saved in `workbench/` of
-each workspace, one file per item, and everyone with access to the schema sees them (they can be versioned with git
-next to the schema). Without it, they stay in the browser. A file written by hand is an item too; one that is not
-valid YAML is shown as such and never replaced. A new workspace has its `workbench/`.
+With `workbench.write`, the projects, folders, queries, scripts, diagrams, panels and performance tests of the explorer are saved in `workbench/` of
+each workspace, and everyone with access to the schema sees them (they can be versioned with git next to the schema). Without it, they stay in
+the browser. A new workspace has its `workbench/`.
+
+The root names the projects and has what is in none of them; each project is a file, with everything in it:
+
+```yaml
+# workbench/workbench.yaml
+projects:
+  - { name: Sales, file: projects/Sales.yaml }
+content:
+  - { type: query, name: Countries, id: 1f…, query: Countries }
+```
+
+```yaml
+# workbench/projects/Sales.yaml
+name: Sales
+id: 8c…
+description: Customers and their orders
+content:
+  - type: folder
+    name: By year
+    id: 2a…
+    content:
+      - { type: query, name: Orders, id: 77…, mode: query, query: "Orders.page(1, 10)", data: "{}", options: "{}" }
+  - { type: diagram, name: Model, id: 5b…, entities: [Orders, Customers] }
+  - { type: performanceTest, name: Load, id: 9e…, definition: "steps: …" }
+```
+
+- They can be written by hand: an element without `id` has its place as its id until it is saved, and `data` and `options` may be YAML. The file of
+  a project is any one of `workbench/` the root names; one that no root names isn't read.
+- A change writes only the files that have something else. A file with something that isn't understood (it isn't YAML, an element of another type, an
+  id that is another's) is shown as a problem and never written: the change that would write it is a `409`.
+- **Up to 9.40** there was a file by item (`Sales/By year/Orders.query.yaml`): they are still read, and the first change turns them into this, with the
+  same ids. A gateway before 9.41 doesn't read the new files.
+- The reports of the performance tests are in `workbench/.reports/`, a file each, the last 50 of each test. They are results: leave them out of git.
 
 | Method | Route | |
 | --- | --- | --- |
 | `GET` | `/admin/workbench` | what is saved in each workspace the credential sees, each item with its version |
 | `PUT` | `/admin/workbench` | items saved, moved or renamed, each with the version it was read with (`412` when it changed since) |
 | `POST` | `/admin/workbench/remove` | items removed, with their versions |
+| `GET` | `/admin/workbench/reports?schema=&test=` | (9.41.0) the reports of a performance test, the last one first |
+| `PUT` | `/admin/workbench/reports?schema=` | keeps one: `{ id, test, report, … }` |
+| `POST` | `/admin/workbench/reports/remove?schema=` | `{ test, ids? }`: those, or all of the test |
 
 The writes take the lock of the workspace (`.lambdaorm.lock`), so two writes to one workspace go one at a time.
 

@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.41.0 (2026-12-26)
+
+- **The workbench is kept in a file for its root and one for each project** (`workbench/workbench.yaml`, `workbench/projects/<name>.yaml`), as the
+  application of a schema and its projects; it was a file by item. What there is is still read, and the first change turns it into this, with
+  the same ids: a gateway before this one doesn't read it then. A file with something that isn't understood is never written.
+- **The performance tests are kept in the workbench**, and their reports in `workbench/.reports/` (`/admin/workbench/reports`): they were only in
+  the browser. `GET /admin/workbench` says which `kinds` it keeps. In the MCP, `performanceTest` in `workbench_save`, `_list` and `_get`.
+- A diagram saved keeps the order of its fields and the ones it hides: they were lost.
+
 ### 9.40.0 (2026-12-26)
 
 - **A source removed with what is only its own**: `GET /admin/workspaces/{route}/sources/{source}/related` says which entities,

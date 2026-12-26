@@ -1087,7 +1087,7 @@ pub fn work_tool(name: &str) -> Option<Output> {
         json!({
             "id": text("Its id"),
             "schema": text("The schema"),
-            "kind": { "type": "string", "enum": ["folder", "query", "diagram", "panel"], "description": "folder, query (a script is a query in mode script), diagram or panel" },
+            "kind": { "type": "string", "enum": ["folder", "query", "diagram", "panel", "performanceTest"], "description": "folder, query (a script is a query in mode script), diagram, panel or performanceTest" },
             "name": text("Its name"),
             "parentId": text("The id of its folder (none: at the top)"),
             "description": text("What it is"),
@@ -1196,6 +1196,7 @@ pub fn work_tool(name: &str) -> Option<Output> {
                     ),
                 ),
                 ("refresh", integer("A panel: seconds between two refreshes")),
+                ("definition", text("A performance test: its text, a YAML")),
             ] {
                 fields[key] = field;
             }
