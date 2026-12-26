@@ -1,5 +1,5 @@
 /**
- * The files a result is saved to ("save to file…" of the workbench) and the first rows its views show: pure, no I/O.
+ * The files a result is saved to ("save to file" of the workbench) and the first rows its views show: pure, no I/O.
  */
 
 /** the rows the views of a result (tree, table, JSON, YAML) show of a larger one: the downloads have all of them */
@@ -11,16 +11,21 @@ export const ROWS_TO_SHOW = [20, 50, 100, 500, 1000, 5000, Number.POSITIVE_INFIN
 /** how the rows of a save are split in files: one file, or a new one every n rows, or every n bytes (before gzip) */
 export type FileSplit = { by: 'none' } | { by: 'rows', rows: number } | { by: 'size', bytes: number }
 
-/** what the dialog of "save to file…" asks: gzip, and whether in several files */
+/** what "save to file" does (the tab Options): gzip, whether in several files, and where */
 export interface SaveOptions {
 	gzip: boolean
 	split: FileSplit
+	/** straight to the downloads of the browser, without asking where (kept in memory until each file ends) */
+	downloads?: boolean
 }
 
+/** a limit not valid yet (being typed) is 0 */
+export const validSplit = (split: FileSplit): boolean => split.by === 'none' || (split.by === 'rows' ? split.rows : split.bytes) > 0
+
 export const DEFAULT_SAVE: SaveOptions = { gzip: false, split: { by: 'none' } }
-/** the rows per file the dialog proposes */
+/** the rows per file the form proposes */
 export const DEFAULT_PART_ROWS = 100000
-/** the MB per file the dialog proposes */
+/** the MB per file the form proposes */
 export const DEFAULT_PART_MB = 100
 export const MB = 1024 * 1024
 

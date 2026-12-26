@@ -6,14 +6,15 @@ import { localize, Locale, messagesOf } from '../domain/i18n'
 import { planMessagesOf } from '../domain/planI18n'
 import { traceMessagesOf } from '../domain/traceI18n'
 import { applySuggestion, HistoryEntry } from '../domain/workspace'
-import { DEFAULT_SAVE, saveBaseName, SaveOptions } from '../domain/resultFiles'
+import { DEFAULT_SAVE, MB, saveBaseName, saveExtension, SaveOptions, validSplit } from '../domain/resultFiles'
 import { BrowserFileSinks } from '../infrastructure/browserFileSinks'
 import { CodeEditor } from './CodeEditor'
 import { ExecutionHistory } from './ExecutionHistory'
-import { OptionsForm, optionsSummary } from './OptionsForm'
+import { OptionsForm, OptionsGroup, optionsSummary } from './OptionsForm'
 import { QueryPlanView } from './QueryPlanView'
 import { ResultViewer } from './ResultViewer'
-import { SaveToFileDialog } from './SaveToFileDialog'
+import { SaveToFileOptions } from './SaveToFileOptions'
+import { optionsGroupOf } from '../domain/optionsGroupsI18n'
 import { TraceView } from './TraceView'
 
 export interface QueryDockProps {
@@ -69,7 +70,7 @@ const readSave = (): SaveOptions => {
 		const split = raw.split?.by === 'rows' && raw.split.rows > 0
 			? { by: 'rows' as const, rows: Number(raw.split.rows) }
 			: raw.split?.by === 'size' && raw.split.bytes > 0 ? { by: 'size' as const, bytes: Number(raw.split.bytes) } : DEFAULT_SAVE.split
-		return { gzip: raw.gzip === true, split }
+		return { gzip: raw.gzip === true, split, downloads: raw.downloads === true }
 	} catch { return DEFAULT_SAVE }
 }
 const writeSave = (save: SaveOptions) => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)) } catch { /* only a convenience */ } }
@@ -92,8 +93,6 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 	const [dockTab, setDockTab] = useState<DockTab>('execute')
 	const files = useMemo(() => sinks === false ? undefined : sinks ?? new BrowserFileSinks(), [sinks])
 	const [saveOptions, setSaveOptions] = useState(readSave)
-	// the dialog of "save to file…": the name of its files is taken when it opens
-	const [saving, setSaving] = useState<{ baseName: string }>()
 	// no file was chosen: said, with what was asked to download it instead
 	const [unsaved, setUnsaved] = useState<SaveOptions>()
 	// what the plan shown was asked for (the query and its options): opening Plan asks again only when they changed
@@ -151,15 +150,19 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 	// save to file: the query read in streaming into one file or several, as the dialog says
 	const canSave = !!files && s.mode === 'query' && !!api.stream && executions.includes('execute')
 	const saveEnabled = canSave && controller.available('execute').enabled && s.schema !== undefined && s.running === undefined
-	const openSave = () => setSaving({ baseName: saveBaseName(s.query, new Date(), s.schema) })
-	const save = (options: SaveOptions, to = files) => {
-		setSaving(undefined)
+	const changeSave = (options: SaveOptions) => { setSaveOptions(options); if (validSplit(options.split)) writeSave(options) }
+	// the browser asks where when it can, unless its downloads were chosen; the desktop IDE always does
+	const asks = !!sinks || (!!files && files.direct)
+	const saveReady = saveEnabled && validSplit(saveOptions.split)
+	const save = (to = files && !sinks && saveOptions.downloads ? new BrowserFileSinks(undefined, true) : files) => {
+		const options = saveOptions
 		setUnsaved(undefined)
-		setSaveOptions(options)
-		writeSave(options)
 		setDockTab('execute')
 		if (to) controller.saveToFile(to, options).then(result => { if (!result) setUnsaved(options) })
 	}
+	// how it will be saved, next to its button
+	const saveSummary = [saveExtension(saveOptions.gzip),
+		saveOptions.split.by === 'rows' ? `${m.saveByRows}: ${saveOptions.split.rows}` : saveOptions.split.by === 'size' ? `${m.saveBySize}: ${Math.round(saveOptions.split.bytes / MB)}` : ''].filter(Boolean).join(' · ')
 	const dockTabButton = (key: DockTab, label: string, mark?: boolean) => (
 		<button type="button" aria-pressed={dockTab === key} className={dockTab === key ? 'lw-active' : ''}
 			onClick={() => { setDockTab(key); setDock(d => d.folded ? { ...d, folded: false } : d) }}>{label}{mark ? ' •' : ''}</button>
@@ -201,13 +204,21 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 						{dockTab === 'options' && (
 							<div className="lw-query-options">
 								<OptionsForm label={m.options} heading={false} value={s.options} onChange={options => controller.update({ options })} api={api} schema={s.schema} mode={s.mode} theme={theme} locale={locale}
-									onChoose={onScopeChoose && s.schema !== undefined ? choice => onScopeChoose!(s.schema!, choice) : undefined} scopeRevision={scopeRevision} />
-								{s.mode === 'query' && operations.includes('executeQueued') && (
+									onChoose={onScopeChoose && s.schema !== undefined ? choice => onScopeChoose!(s.schema!, choice) : undefined} scopeRevision={scopeRevision}>
+									{canSave && (
+										<OptionsGroup title={optionsGroupOf('save', locale)}>
+											<SaveToFileOptions value={saveOptions} onChange={changeSave} baseName={saveBaseName(s.query, new Date(), s.schema)} asks={asks} downloads={!sinks} locale={locale} />
+										</OptionsGroup>
+									)}
+									{s.mode === 'query' && operations.includes('executeQueued') && (
+										<OptionsGroup title={optionsGroupOf('queue', locale)}>
 									<div className="lw-queue">
 										<input aria-label="topic" placeholder={m.topic} value={s.topic} onChange={e => controller.update({ topic: e.target.value })} />
 										<input aria-label="chunk" placeholder={m.chunk} inputMode="numeric" value={s.chunk} onChange={e => controller.update({ chunk: e.target.value })} />
 									</div>
-								)}
+										</OptionsGroup>
+									)}
+								</OptionsForm>
 								{summary.invalid && <p className="lw-error-text">{summary.text}</p>}
 							</div>
 						)}
@@ -228,7 +239,8 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 										const { enabled, reason } = controller.available('execute')
 										return (
 											<span className="lw-save-file">
-												<button disabled={!saveEnabled} title={enabled ? m.saveToFileHint : localize(reason, m)} onClick={openSave}>{m.saveToFile}</button>
+												<button disabled={!saveReady} title={!enabled ? localize(reason, m) : validSplit(saveOptions.split) ? m.saveToFileHint : m.saveInvalid} onClick={() => save()}>{m.saveToFile}</button>
+												<button type="button" className="lw-link" title={optionsGroupOf('saveChange', locale)} onClick={() => setDockTab('options')}>{saveSummary}</button>
 											</span>
 										)
 									})()}
@@ -242,13 +254,13 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 								</div>
 								{unsaved && (
 									<div className="lw-notice" role="status">
-										{m.saveNoFile} {!sinks && <button type="button" disabled={!saveEnabled} onClick={() => save(unsaved, new BrowserFileSinks(undefined, true))}>{m.saveDownload}</button>}
+										{m.saveNoFile} {!sinks && <button type="button" disabled={!saveEnabled} onClick={() => save(new BrowserFileSinks(undefined, true))}>{m.saveDownload}</button>}
 									</div>
 								)}
 								<ResultViewer result={shown} maxRows={maxViewRows} locale={locale} theme={theme} culture={culture} fileName={shown ? `${(s.schema || 'root').replace(/\//g, '-')}-${shown.operation}` : undefined}
 									onSuggestion={s.mode === 'query' && onQueryChange ? (name, replacement) => onQueryChange(applySuggestion(s.query, name, replacement)) : undefined}
 									onStop={s.streaming ? () => controller.stop() : undefined}
-									onSaveAll={canSave && saveEnabled ? openSave : undefined}
+									onSaveAll={canSave && saveReady ? () => save() : undefined}
 									onClear={s.running === undefined ? () => controller.clearResults() : undefined} />
 							</>
 						)}
@@ -272,7 +284,6 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 					</div>
 				)}
 			</section>
-			{saving && <SaveToFileDialog initial={saveOptions} baseName={saving.baseName} locale={locale} theme={theme} onSave={options => save(options)} onClose={() => setSaving(undefined)} />}
 		</>
 	)
 }

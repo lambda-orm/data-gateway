@@ -58,11 +58,9 @@ describe('QueryWorkbench', () => {
 		render(<QueryWorkbench api={api} schema="northwind/v1" history={history} files={files} />)
 		await screen.findByText(/backend ·/)
 		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
-		fireEvent.click(button('save to file…'))
-		// the dialog: one file named after the entity and the date
-		const dialog = screen.getByRole('dialog', { name: 'Save to file' })
-		expect(within(dialog).getByLabelText('file names').textContent).toMatch(/^Products_\d{8}-\d{6}\.jsonl$/)
-		fireEvent.click(within(dialog).getByRole('button', { name: 'save' }))
+		fireEvent.click(button('save to file'))
+		// at once, without a dialog of its own: one file named after the entity and the date
+		expect(screen.queryByRole('dialog')).toBeNull()
 		await screen.findByText(/^\/data\/picked-Products_\d{8}-\d{6}\.jsonl$/)
 		expect(text).toBe('{"id":1}\n{"id":2}\n')
 		fireEvent.click(button('history (1)'))
@@ -99,34 +97,64 @@ describe('QueryWorkbench', () => {
 		render(<QueryWorkbench api={api} schema="northwind/v1" history={false} files={files} />)
 		await screen.findByText(/backend ·/)
 		fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products.filter(p => p.id >= 0)' } })
-		fireEvent.click(button('save to file…'))
-		let dialog = screen.getByRole('dialog', { name: 'Save to file' })
-		fireEvent.click(within(dialog).getByRole('checkbox', { name: 'compress (gzip)' }))
-		fireEvent.click(within(dialog).getByRole('checkbox', { name: 'split into several files' }))
-		expect(within(dialog).getByLabelText('file names').textContent).toMatch(/^Products_\d{8}-\d{6}_1\.jsonl\.gz, Products_\d{8}-\d{6}_2\.jsonl\.gz…$/)
+		// how it is saved is in Options, in its group
+		const options = () => { fireEvent.click(screen.getByRole('button', { name: /^options/ })); return screen.getByRole('group', { name: 'Save to file' }) }
+		let group = options()
+		fireEvent.click(within(group).getByRole('checkbox', { name: 'compress (gzip)' }))
+		fireEvent.click(within(group).getByRole('checkbox', { name: 'split into several files' }))
+		expect(within(group).getByLabelText('file names').textContent).toMatch(/^Products_\d{8}-\d{6}_1\.jsonl\.gz, Products_\d{8}-\d{6}_2\.jsonl\.gz…$/)
 		// by size: MB per file, before gzip
-		fireEvent.click(within(dialog).getByRole('radio', { name: /MB per file/ }))
-		expect((within(dialog).getByRole('textbox', { name: 'MB per file' }) as HTMLInputElement).value).toBe('100')
-		fireEvent.change(within(dialog).getByRole('textbox', { name: 'MB per file' }), { target: { value: '0' } })
-		expect(within(dialog).getByRole('alert').textContent).toBe('a whole number greater than 0')
-		expect((within(dialog).getByRole('button', { name: 'save' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(within(group).getByRole('radio', { name: /MB per file/ }))
+		expect((within(group).getByRole('textbox', { name: 'MB per file' }) as HTMLInputElement).value).toBe('100')
+		fireEvent.change(within(group).getByRole('textbox', { name: 'MB per file' }), { target: { value: '0' } })
+		expect(within(group).getByRole('alert').textContent).toBe('a whole number greater than 0')
+		fireEvent.click(button('execute'))
+		expect((button('save to file') as HTMLButtonElement).disabled).toBe(true)
+		group = options()
 		// by rows
-		fireEvent.click(within(dialog).getByRole('radio', { name: /rows per file/ }))
-		fireEvent.change(within(dialog).getByRole('textbox', { name: 'rows per file' }), { target: { value: '2' } })
-		fireEvent.click(within(dialog).getByRole('checkbox', { name: 'compress (gzip)' }))
-		fireEvent.click(within(dialog).getByRole('button', { name: 'save' }))
+		fireEvent.click(within(group).getByRole('radio', { name: /rows per file/ }))
+		fireEvent.change(within(group).getByRole('textbox', { name: 'rows per file' }), { target: { value: '2' } })
+		fireEvent.click(within(group).getByRole('checkbox', { name: 'compress (gzip)' }))
+		fireEvent.click(button('execute'))
+		expect(button('.jsonl · rows per file: 2')).toBeTruthy()
+		fireEvent.click(button('save to file'))
 		expect(await screen.findByText(/^Saved 5 rows in 3 files to/)).toBeTruthy()
 		expect(screen.getByText(/^exports\/Products_\d{8}-\d{6}_\[1-3\]\.jsonl$/)).toBeTruthy()
 		expect(Object.keys(written).map(name => name.replace(/_\d{8}-\d{6}/, ''))).toEqual(['Products_1.jsonl', 'Products_2.jsonl', 'Products_3.jsonl'])
 		expect(Object.values(written)).toEqual(['{"id":0}\n{"id":1}\n', '{"id":2}\n{"id":3}\n', '{"id":4}\n'])
 		// the choice is kept for the next time
-		fireEvent.click(button('save to file…'))
-		dialog = screen.getByRole('dialog', { name: 'Save to file' })
-		expect((within(dialog).getByRole('checkbox', { name: 'split into several files' }) as HTMLInputElement).checked).toBe(true)
-		expect((within(dialog).getByRole('textbox', { name: 'rows per file' }) as HTMLInputElement).value).toBe('2')
-		fireEvent.click(within(dialog).getByRole('button', { name: 'cancel' }))
-		expect(screen.queryByRole('dialog')).toBeNull()
+		group = options()
+		expect((within(group).getByRole('checkbox', { name: 'split into several files' }) as HTMLInputElement).checked).toBe(true)
+		expect((within(group).getByRole('textbox', { name: 'rows per file' }) as HTMLInputElement).value).toBe('2')
 		localStorage.clear()
+	})
+
+	test('save to file straight to the downloads of the browser: it doesn’t ask for a file', async () => {
+		localStorage.clear()
+		const api = new FakeApi() as any
+		api.stream = async (_s: string, _q: string, _d: unknown, _o: unknown, onRows: (rows: unknown[], bytes: number) => unknown) => { await onRows(['{"id":1}'], 8); return { rows: 1, bytes: 8 } }
+		const w = window as any
+		w.showSaveFilePicker = vi.fn()
+		Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined })
+		const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+		try {
+			render(<QueryWorkbench api={api} schema="northwind/v1" history={false} />)
+			await screen.findByText(/backend ·/)
+			fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
+			fireEvent.click(screen.getByRole('button', { name: /^options/ }))
+			expect(screen.getAllByRole('group').map(g => g.querySelector('legend')?.textContent).filter(Boolean)).toEqual(
+				['Where, and with which role', 'What a read gives', 'Writes and errors', 'Performance and limits', 'Follow it: trace and headers', 'Save to file', 'Execute queued'])
+			fireEvent.click(screen.getByRole('radio', { name: 'straight to the downloads of the browser' }))
+			fireEvent.click(button('execute'))
+			fireEvent.click(button('save to file'))
+			expect(await screen.findByText(/^Saved 1 rows to/)).toBeTruthy()
+			expect(w.showSaveFilePicker).not.toHaveBeenCalled()
+			expect(clicked).toHaveBeenCalledTimes(1)
+		} finally {
+			delete w.showSaveFilePicker
+			clicked.mockRestore()
+			localStorage.clear()
+		}
 	})
 
 	test('save to file: no file chosen is said, and it can be downloaded', async () => {
@@ -142,8 +170,7 @@ describe('QueryWorkbench', () => {
 			render(<QueryWorkbench api={api} schema="northwind/v1" history={false} />)
 			await screen.findByText(/backend ·/)
 			fireEvent.change(screen.getByRole('textbox', { name: 'query' }), { target: { value: 'Products' } })
-			fireEvent.click(button('save to file…'))
-			fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'save' }))
+			fireEvent.click(button('save to file'))
 			expect((await screen.findByText(/^Nothing was saved/)).textContent).toContain('download it')
 			fireEvent.click(button('download it'))
 			expect(await screen.findByText(/^Saved 1 rows to/)).toBeTruthy()
@@ -312,12 +339,12 @@ describe('ResultViewer', () => {
 		fireEvent.click(button('download all ▾'))
 		fireEvent.click(screen.getByRole('menuitem', { name: 'JSON' }))
 		expect(JSON.parse(await read(created[0]))).toHaveLength(20000)
-		fireEvent.click(button('save to file(s)…'))
+		fireEvent.click(button('save to file(s)'))
 		expect(onSaveAll).toHaveBeenCalled()
 		// in another language, its numbers too
 		rerender(<ResultViewer result={measure('execute', rows, 3)} locale="es" culture="es-AR" />)
 		expect(screen.getByText('Primeras 1.000 filas de 20.000')).toBeTruthy()
-		expect(screen.queryByRole('button', { name: 'grabar en archivo(s)…' })).toBeNull()
+		expect(screen.queryByRole('button', { name: 'grabar en archivo(s)' })).toBeNull()
 		click.mockRestore()
 	})
 

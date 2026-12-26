@@ -3,6 +3,7 @@ import { QueryApiPort } from '../application/ports'
 import { CodeEditor } from './CodeEditor'
 import { CountKey, FlagKey, OptionsFields, optionsFieldsOf, optionsTextOf, validNumber, viewRoleOf } from '../domain/queryOptions'
 import { optionsMessagesOf } from '../domain/optionsI18n'
+import { OptionsGroupKey, optionsGroupOf } from '../domain/optionsGroupsI18n'
 import { format } from '../domain/i18n'
 
 export interface OptionsFormProps {
@@ -27,7 +28,14 @@ export interface OptionsFormProps {
 	onChoose?: (choice: { view?: string, stage?: string }) => void
 	/** changes when a stage or a view of the schema is chosen elsewhere: its default is read again */
 	scopeRevision?: number
+	/** more groups after its own (OptionsGroup): what goes with the query but isn't one of its options */
+	children?: React.ReactNode
 }
+
+/** Options that go together, under what they are for */
+export const OptionsGroup: React.FC<{ title: string, children?: React.ReactNode }> = ({ title, children }) => (
+	<fieldset className="lw-options-group"><legend>{title}</legend>{children}</fieldset>
+)
 
 /** The options in one line: what is set (or that none is), for the bar of a query */
 export const optionsSummary = (text: string, locale?: string): { text: string, invalid: boolean } => {
@@ -63,7 +71,7 @@ export const optionsSummary = (text: string, locale?: string): { text: string, i
  * valid; stage offers those of the schema; trace is the check next to run (one option, two places). The JSON stays
  * what is kept, and can be written as such (JSON).
  */
-export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, schema, mode, theme, locale, label, heading = true, onChoose, scopeRevision }) => {
+export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, schema, mode, theme, locale, label, heading = true, onChoose, scopeRevision, children }) => {
 	const m = optionsMessagesOf(locale)
 	const [asJson, setAsJson] = useState(false)
 	const read = useMemo(() => optionsFieldsOf(value), [value])
@@ -183,6 +191,7 @@ export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, 
 	const headers = fields.headers
 	const setHeader = (index: number, at: 0 | 1, text: string) => set({ headers: headers.map((h, i) => i === index ? (at === 0 ? [text, h[1]] : [h[0], text]) as [string, string] : h) })
 	const extraNames = Object.keys(read.extra)
+	const group = (key: OptionsGroupKey, content: React.ReactNode) => <OptionsGroup title={optionsGroupOf(key, locale)}>{content}</OptionsGroup>
 
 	return (
 		<div className="lw-options">
@@ -198,42 +207,52 @@ export const OptionsForm: React.FC<OptionsFormProps> = ({ value, onChange, api, 
 					<>
 						<CodeEditor ariaLabel="options" language="json" theme={theme} value={value} onChange={onChange} height={110} />
 						{read.error && <div className="lw-hint lw-error-text">{m.invalid}</div>}
+						{children && <div className="lw-options-form">{children}</div>}
 					</>
 				)
 				: (
 					<div className="lw-options-form">
-						{stageChoice()}
-						{choices.views && viewChoices(choices.views)}
-						{/* a read: its rows, without the properties null, "" or [] (λORM ≥ 5) unless these keep them, its includes */}
-						{mode === 'query' && count('maxRows', m.maxRowsHint)}
-						{mode === 'query' && flag('includeNull', m.includeNullHint)}
-						{mode === 'query' && flag('includeEmpty', m.includeEmptyHint)}
-						{count('includeCacheSize', m.includeCacheSizeHint)}
-						{/* the same as the check next to run */}
-						{mode === 'query' && flag('trace', m.traceHint)}
-						{/* how it runs: in batches, in a transaction or not, with how many connections */}
-						{count('chunkSize', m.chunkSizeHint)}
-						{flag('tryAllCan', m.tryAllCanHint)}
-						{flag('transactional', m.transactionalHint)}
-						{count('maxConnections', m.maxConnectionsHint)}
-						{count('maxConnectionsPerSource', m.maxConnectionsPerSourceHint)}
-						{mode === 'script' && count('timeout', m.timeoutHint)}
-						{mode === 'script' && count('maxIterations', m.maxIterationsHint)}
-						{mode === 'script' && flag('rollback', m.rollbackHint)}
-						<div className="lw-option">
-							<span className="lw-option-label">{m.headers}</span>
-							<div>
-								{headers.map(([name, text], index) => (
-									<div key={index} className="lw-option-pair">
-										<input aria-label={`${label} · ${m.headers} · ${m.headerName}`} placeholder={m.headerName} value={name} onChange={e => setHeader(index, 0, e.target.value)} spellCheck={false} />
-										<input aria-label={`${label} · ${m.headers} · ${m.headerValue}`} placeholder={m.headerValue} value={text} onChange={e => setHeader(index, 1, e.target.value)} spellCheck={false} />
-										<button type="button" className="lw-icon" aria-label={m.removeHeader} title={m.removeHeader} onClick={() => set({ headers: headers.filter((_, i) => i !== index) })}>×</button>
+						{group('where', <>{stageChoice()}{choices.views && viewChoices(choices.views)}</>)}
+						{/* a read: its rows, without the properties null, "" or [] (λORM ≥ 5) unless these keep them */}
+						{mode === 'query' && group('rows', <>{count('maxRows', m.maxRowsHint)}{flag('includeNull', m.includeNullHint)}{flag('includeEmpty', m.includeEmptyHint)}</>)}
+						{group('writes', (
+							<>
+								{flag('transactional', m.transactionalHint)}
+								{mode === 'script' && flag('rollback', m.rollbackHint)}
+								{flag('tryAllCan', m.tryAllCanHint)}
+								{count('chunkSize', m.chunkSizeHint)}
+							</>
+						))}
+						{group('speed', (
+							<>
+								{mode === 'script' && count('timeout', m.timeoutHint)}
+								{mode === 'script' && count('maxIterations', m.maxIterationsHint)}
+								{count('maxConnections', m.maxConnectionsHint)}
+								{count('maxConnectionsPerSource', m.maxConnectionsPerSourceHint)}
+								{count('includeCacheSize', m.includeCacheSizeHint)}
+							</>
+						))}
+						{group('follow', (
+							<>
+								{/* the same as the check next to run */}
+								{mode === 'query' && flag('trace', m.traceHint)}
+								<div className="lw-option">
+									<span className="lw-option-label">{m.headers}</span>
+									<div>
+										{headers.map(([name, text], index) => (
+											<div key={index} className="lw-option-pair">
+												<input aria-label={`${label} · ${m.headers} · ${m.headerName}`} placeholder={m.headerName} value={name} onChange={e => setHeader(index, 0, e.target.value)} spellCheck={false} />
+												<input aria-label={`${label} · ${m.headers} · ${m.headerValue}`} placeholder={m.headerValue} value={text} onChange={e => setHeader(index, 1, e.target.value)} spellCheck={false} />
+												<button type="button" className="lw-icon" aria-label={m.removeHeader} title={m.removeHeader} onClick={() => set({ headers: headers.filter((_, i) => i !== index) })}>×</button>
+											</div>
+										))}
+										<button type="button" onClick={() => set({ headers: [...headers, ['', '']] })}>+ {m.addHeader}</button>
+										<div className="lw-hint">{m.headersHint}</div>
 									</div>
-								))}
-								<button type="button" onClick={() => set({ headers: [...headers, ['', '']] })}>+ {m.addHeader}</button>
-								<div className="lw-hint">{m.headersHint}</div>
-							</div>
-						</div>
+								</div>
+							</>
+						))}
+						{children}
 						{extraNames.length > 0 && <div className="lw-hint">{format(m.kept, { names: extraNames.join(', ') })}</div>}
 					</div>
 				)}

@@ -518,6 +518,26 @@ describe('new and removed schemas', () => {
 		expect(within(await rowSoon('rfam')).getByRole('img', { name: 'Disconnected' })).toBeTruthy()
 	})
 
+	test('a source removed: the tree shows it at once, without its mapping', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain:\n  entities: []\ninfrastructure:\n  mappings: [ { name: rfam-map } ]\n  sources: [ { name: rfam, dialect: PostgreSQL, mapping: rfam-map } ]\n  stages: []\n'
+		Object.assign(admin, {
+			sourceRelated: async () => ({ source: 'rfam', version: 'v1', stages: [], entities: [], relations: [], mapping: 'rfam-map', mappingUsedBy: [], views: [], projects: [], sharedProjects: [] }),
+			removeSource: async () => { admin.text = 'domain:\n  entities: []\ninfrastructure:\n  mappings: []\n  sources: []\n  stages: []\n'; return { version: 'v2' } }
+		})
+		show(admin)
+		for (const name of ['infrastructure', 'out']) unfold(await rowSoon(name))
+		for (const name of ['mappings', 'sources']) unfold(await rowSoon(name))
+		await rowSoon('rfam-map')
+		fireEvent.click(await rowSoon('rfam'))
+		await waitFor(() => expect(screen.getAllByRole('button', { name: /^(Remove|Delete)$/ }).length).toBeGreaterThan(0))
+		fireEvent.click(screen.getAllByRole('button', { name: /^(Remove|Delete)$/ })[0])
+		const dialog = await screen.findByRole('dialog')
+		fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+		// the gateway of this test doesn't say that the schema was reloaded
+		await waitFor(() => { expect(findRow('rfam')).toBeUndefined(); expect(findRow('rfam-map')).toBeUndefined() })
+	})
+
 	test('removed only once its route is typed again', async () => {
 		const admin = new FakeAdmin()
 		show(admin)

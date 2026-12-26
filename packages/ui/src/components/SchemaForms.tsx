@@ -1,7 +1,7 @@
 import { changedByText } from '../domain/changedBy'
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AdminApiPort, QueryApiPort, SchemaPatch, SchemaVariable } from '../application/ports'
+import { AdminApiPort, QueryApiPort, SchemaPatch, SchemaVariable, SourceRelated, SourceRemoval } from '../application/ports'
 import { RoleEditor } from './RoleEditor'
 import { informationMessagesOf } from '../domain/informationI18n'
 import { Fact, Facts, Information, InformationTab, namesFact, namesIn } from './Information'
@@ -16,6 +16,7 @@ import { ExpressionInput } from './ExpressionInput'
 import { ExpressionView } from './ExpressionView'
 import { basesOf, EXPRESSION_HELP, PROPERTY_EXPRESSIONS, propertiesIn } from '../domain/diagram'
 import { Icons } from './dialogs'
+import { RemoveSourceDialog } from './RemoveSourceDialog'
 import { CodeEditor } from './CodeEditor'
 import { TabActions } from '../domain/tabActions'
 import { BarFilter, rowHas, BarPlaceContext } from './BarPlace'
@@ -294,6 +295,8 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 	const [notice, setNotice] = useState<string>()
 	const [busy, setBusy] = useState(false)
 	const [removing, setRemoving] = useState<string[]>()
+	// a source to remove: what is only its own, to choose what goes with it
+	const [removingSource, setRemovingSource] = useState<SourceRelated>()
 	const [renaming, setRenaming] = useState<string>()
 	// the name of a stage, changed in its information: it is renamed when it is saved
 	const [newName, setNewName] = useState<string>()
@@ -441,6 +444,12 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 
 	const askRemove = () => attempt(async () => {
 		if (!selected?.name) return
+		// a source: what is only its own, to choose what goes with it (a gateway that doesn't say it, or a role that can't read
+		// all of it: as any other element)
+		if (selected.section === 'sources' && admin.sourceRelated && admin.removeSource) {
+			const related = await admin.sourceRelated(schema, selected.name).catch(e => { if ([403, 404, 501].includes(e?.status)) return undefined; throw e })
+			if (related) { setRemovingSource(related); return }
+		}
 		setRemoving((await admin.references(schema, [...sectionAt(selected.section), selected.name])).references)
 	})
 
@@ -461,6 +470,15 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 		onChanged?.(undefined)
 		await load()
 	})
+
+	const removeSource = async (chosen: SourceRemoval) => {
+		await admin.removeSource!(schema, selected!.name!, chosen)
+		setRemovingSource(undefined)
+		setSelected(undefined)
+		setDraft(undefined)
+		onChanged?.(undefined)
+		await load()
+	}
 
 	const editable = writable && editing
 	const field = (key: string, input: React.ReactNode) => <label className="lw-form-field"><span>{key === 'name' ? informationMessagesOf(locale).name : key}</span>{input}</label>
@@ -983,6 +1001,9 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 				))}
 				{error && <div className="lw-notice" role="alert">{error}</div>}
 				{notice && <div className="lw-notice lw-toast" role="status">{notice}</div>}
+				{removingSource && (
+					<RemoveSourceDialog related={removingSource} locale={locale} theme={theme} onRemove={removeSource} onClose={() => setRemovingSource(undefined)} />
+				)}
 				{removing && selected?.name && (
 					<div className="lw-preview" role="alert">
 						{removing.length > 0 && <><p>{format(m.usedBy, { name: selected.name })}</p><ul>{removing.map(r => <li key={r}><code>{r}</code></li>)}</ul></>}

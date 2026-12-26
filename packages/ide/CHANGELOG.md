@@ -1,5 +1,16 @@
 # Changelog
 
+### 1.40.0 (2026-12-26)
+
+- **A source removed with what is only its own**: its Remove asks, with a check for each, whether its views and roles, its
+  projects, its entities and its mapping go too, and says what each one has. What another source, view or project also uses
+  stays. It needs the gateway 9.40.0; with one before, it is removed as until now.
+- **The tree shows a change at once**: an element removed, renamed or created in its form is seen without a Refresh.
+- **Save to file runs at once**: its button saves with what is chosen in the tab Options (gzip, one file or several, and where:
+  asking each time, or straight to the downloads of the browser). It no longer opens a dialog of its own.
+- **The options of a query in groups**, by what they are for: where it runs, what a read gives, writes and errors, performance and
+  limits, trace and headers, save to file.
+
 ### 1.39.0 (2026-12-25)
 
 - **Performance tests** in the workbench (the + of the bar, or a folder): steps that run the queries and scripts of the
