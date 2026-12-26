@@ -496,39 +496,9 @@ impl AdminService {
                 }
             }
         }
-        let wrong = super::view_files::file_issues(&after);
-        if !wrong.is_empty() {
-            return Err(Self::invalid(&wrong));
-        }
-        let (to_write, mut files) =
-            super::view_files::split_views(&written, &parsed_before, &after, &schema.workspace)?;
-        let text = yaml_merge::merge(&before, &to_write);
-        let largest = files.iter().filter_map(|f| f.content.as_ref()).map(String::len).max();
-        if text.len().max(largest.unwrap_or(0)) > self.config.max_file_bytes {
-            return Err(GatewayError::new(
-                413,
-                "PayloadTooLargeError",
-                "the file would be larger than admin.maxFileBytes",
-            ));
-        }
-        let issues = Self::issues(&text);
-        if !issues.is_empty() {
-            return Err(Self::invalid(&issues));
-        }
-        files.push(super::view_files::FileChange {
-            file: SCHEMA_FILE.to_owned(),
-            content: Some(text.clone()),
-        });
-        let saved = super::view_files::Written::write(&schema.workspace, &files)?;
-        if let Err(error) = schema.load().await {
-            saved.restore()?;
-            let _ = schema.load().await;
-            return Err(Self::invalid(&[
-                json!({ "severity": "error", "message": error.message }),
-            ]));
-        }
-        let changed_files: Vec<String> = files.into_iter().map(|f| f.file).collect();
-        schema.workspace_changed("schema", &changed_files);
+        let text = self
+            .save_complete(&schema, &before, &written, &parsed_before, &after, vec![])
+            .await?;
         // the element before and after, as written (variables unsolved), and the diff of the schema
         let renamed: Vec<String> = match (patch.op.as_str(), &patch.to) {
             ("rename", Some(to)) => patch.at[..patch.at.len() - 1]
@@ -578,6 +548,54 @@ impl AdminService {
             "removed": removed,
             "issues": []
         }))
+    }
+
+    /// Writes a schema (complete, with its views) and the other files of the change, all or none: what doesn't load is
+    /// put back. The text of its lambdaORM.yaml.
+    pub(super) async fn save_complete(
+        &self,
+        schema: &ServedSchema,
+        before: &str,
+        written: &Value,
+        parsed_before: &Value,
+        after: &Value,
+        others: Vec<super::view_files::FileChange>,
+    ) -> GatewayResult<String> {
+        let max_file_bytes = self.config.max_file_bytes;
+        let wrong = super::view_files::file_issues(after);
+        if !wrong.is_empty() {
+            return Err(Self::invalid(&wrong));
+        }
+        let (to_write, mut files) = super::view_files::split_views(written, parsed_before, after, &schema.workspace)?;
+        let text = yaml_merge::merge(before, &to_write);
+        let largest = files.iter().filter_map(|f| f.content.as_ref()).map(String::len).max();
+        if text.len().max(largest.unwrap_or(0)) > max_file_bytes {
+            return Err(GatewayError::new(
+                413,
+                "PayloadTooLargeError",
+                "the file would be larger than admin.maxFileBytes",
+            ));
+        }
+        let issues = Self::issues(&text);
+        if !issues.is_empty() {
+            return Err(Self::invalid(&issues));
+        }
+        files.extend(others);
+        files.push(super::view_files::FileChange {
+            file: SCHEMA_FILE.to_owned(),
+            content: Some(text.clone()),
+        });
+        let saved = super::view_files::Written::write(&schema.workspace, &files)?;
+        if let Err(error) = schema.load().await {
+            saved.restore()?;
+            let _ = schema.load().await;
+            return Err(Self::invalid(&[
+                json!({ "severity": "error", "message": error.message }),
+            ]));
+        }
+        let changed_files: Vec<String> = files.into_iter().map(|f| f.file).collect();
+        schema.workspace_changed("schema", &changed_files);
+        Ok(text)
     }
 
     /// Adds to a schema the view of the AI agents (domain/agents.rs: every entity, the personal data masked, one role
@@ -777,6 +795,7 @@ mod flow {
         );
 
         views_in_files(&admin, &who, &root).await;
+        a_source_with_what_is_its_own(&admin, &who, &root).await;
 
         let vars = admin
             .set_variables(&who, "shop", &json!({ "set": { "SHOP_DB": "a b" } }))
@@ -800,6 +819,62 @@ mod flow {
         assert!(directory.find("shop").is_none());
         assert!(!root.join("shop").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A source removed: what is only its own is said, and what was chosen goes, with its files
+    async fn a_source_with_what_is_its_own(admin: &AdminService, who: &Principal, root: &std::path::Path) {
+        let shop = root.join("shop");
+        let read = || std::fs::read_to_string(shop.join(SCHEMA_FILE)).unwrap();
+        let entity = |name: &str| json!({ "name": name, "primaryKey": ["id"], "properties": [{ "name": "id", "type": "integer" }] });
+        let add = |at: &[&str], value: Value| json!({ "op": "add", "at": at, "value": value });
+        let view = json!({ "name": "billing", "file": "views/billing.yaml", "entities": [{ "name": "Bills" }],
+            "roles": [{ "name": "clerk", "entities": [{ "name": "Bills", "read": true }] }] });
+        let source = |name: &str| json!({ "name": name, "dialect": "SQLjs", "mapping": name, "connection": { "file": format!("{name}.db") } });
+        let several = json!({ "patches": [
+            add(&["domain", "entities"], entity("Bills")),
+            add(&["infrastructure", "mappings"], json!({ "name": "billing", "entities": [{ "name": "Bills", "mapping": "BILLS" }] })),
+            add(&["infrastructure", "sources"], source("billing")),
+            add(&["infrastructure", "views"], view),
+            add(&["infrastructure", "stages"], json!({ "name": "both", "sources": [
+                { "name": "billing", "condition": "entity.in([\"Bills\"])" }, { "name": "rest" }
+            ] })),
+        ] });
+        admin.patch_schema(who, "shop", &several).await.unwrap();
+        let bills = json!([{ "name": "all", "type": "query", "signature": "all()", "body": "Bills.page(1, 5)" }]);
+        admin
+            .create_project(who, "shop", &json!({ "name": "Billing", "content": bills }))
+            .await
+            .unwrap();
+        let found = admin.source_related(who, "shop", "billing").unwrap();
+        assert_eq!(found["entities"], json!(["Bills"]), "{found}");
+        assert_eq!(found["views"][0]["whole"], true);
+        assert_eq!(
+            found["projects"],
+            json!([{ "name": "Billing", "file": "projects/Billing.yaml" }])
+        );
+        assert_eq!(admin.source_related(who, "shop", "nope").unwrap_err().status, 404);
+
+        // refused, and nothing is written: the entities without their view, and a schema that changed since it was read
+        let before = read();
+        for (body, status) in [
+            (json!({ "entities": true }), 400),
+            (json!({ "version": "old" }), 412),
+            (json!({ "views": "yes" }), 400),
+        ] {
+            let error = admin.remove_source(who, "shop", "billing", &body).await.unwrap_err();
+            assert_eq!(error.status, status, "{}", error.message);
+        }
+        assert_eq!(read(), before);
+
+        let all =
+            json!({ "views": true, "projects": true, "entities": true, "mapping": true, "version": found["version"] });
+        admin.remove_source(who, "shop", "billing", &all).await.unwrap();
+        let after = read();
+        assert!(
+            !after.to_lowercase().contains("bill") && after.contains("name: Notes") && after.contains("name: rest"),
+            "{after}"
+        );
+        assert!(!shop.join("views/billing.yaml").exists() && !shop.join("projects/Billing.yaml").exists());
     }
 
     /// A view to a file of its own, changed there, copied with its schema, and back

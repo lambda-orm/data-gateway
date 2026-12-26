@@ -56,7 +56,7 @@ file ([Queries](Queries.md#large-results)):
 | `QueryApiPort.stream` | a read in streaming: the rows to `onRows` as they come (`RestQueryApi.stream`: `POST /execute` as NDJSON, a gateway ≥ 8.2). An `api` without it runs every query as before |
 | `WorkbenchController.maxStreamRows` | the rows a read in streaming keeps, and those a file written at the end takes (100 000) |
 | `maxTextBytes` | of `ResultViewer`: past it (10 MB) the json and yaml views are not built |
-| `files` | of `QueryWorkbench` and `Workspace`: a `FileSinkPort`, where **save to file…** writes; `files={false}` hides the action |
+| `files` | of `QueryWorkbench` and `Workspace`: a `FileSinkPort`, where **save to file** writes; `files={false}` hides the action |
 | `FileSinkPort` | `direct` (true: written as the rows come, with no limit; false: kept until the end, up to `maxStreamRows`) and `open(suggestedName, gzip)`, which asks where and gives a `FileSink` (`name`, `path` when the platform tells it, `write`, `close`, `abort`), or `undefined` when the user cancels |
 | `BrowserFileSinks` | the default `FileSinkPort`: the File System Access API in Chrome and Edge (direct), else a download at the end. A browser gives only the name of the file |
 | `ExecutionOutcome` | what the history keeps of an execution: status or error, rows, bytes, total time, time to the first rows, the file (`file.path` when there is one). Never its rows |

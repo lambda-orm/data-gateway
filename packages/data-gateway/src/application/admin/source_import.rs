@@ -23,6 +23,7 @@ use crate::application::yaml_merge::{self, schema_of};
 use crate::domain::auth::Principal;
 use crate::domain::error::{GatewayError, GatewayResult};
 use crate::domain::line_diff::line_diff;
+use crate::domain::source_removal::listed;
 use crate::infrastructure::loader::read_dot_env;
 
 /// Reading a database (its tables, columns, keys, indexes and relations) takes at most this
@@ -223,28 +224,6 @@ fn reading_schema(domain: Value, mapping: Value, source: &Chosen, stage: &str) -
             "stages": [{ "name": stage, "sources": [{ "name": source.name }] }]
         }
     })
-}
-
-/// The names in an `entity.in([...])`; `None`: another condition
-fn listed(condition: &str) -> Option<Vec<String>> {
-    let inner = condition
-        .trim()
-        .strip_prefix("entity.in(")?
-        .trim()
-        .strip_prefix('[')?
-        .trim_end()
-        .strip_suffix(')')?
-        .trim_end()
-        .strip_suffix(']')?;
-    inner
-        .split(',')
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .map(|n| {
-            let quote = n.chars().next().filter(|c| "\"'".contains(*c))?;
-            n.strip_prefix(quote)?.strip_suffix(quote).map(str::to_owned)
-        })
-        .collect()
 }
 
 /// What the name of every entity of a new source starts with (`entityPrefix`): those of another source may be called the same

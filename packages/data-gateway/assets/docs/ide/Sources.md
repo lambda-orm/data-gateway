@@ -141,3 +141,11 @@ its entities into the schema of this source, its tables created and its rows imp
 
 Each command shows its job under its button (running, done, failed) and, when it ends, compares again if there was a
 comparison.
+
+## Remove a source {#remove-a-source}
+
+**Remove** asks what goes with it, with a check for each part and what it has: its **views and roles**, its **projects**
+(their files too), its **entities** and its **mapping**. Only what nothing else uses is offered: a mapping of two
+sources, or a project that also works with other entities, stays, and it is said. The entities take their views with
+them: a view can't name an entity that is not there. The rules of the source in the stages always go; the database is
+not touched. It is from the gateway 9.40.0 and the IDE 1.40.0.

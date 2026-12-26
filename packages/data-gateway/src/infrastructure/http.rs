@@ -1174,6 +1174,14 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
             Ok(b) => answer(admin.test_connection(who, &schema_param(schema), &b).await, false),
             Err(error) => error_response(&error),
         },
+        // a source removed: what is only its own, and then what was chosen of it
+        (Method::GET, ["workspaces", schema, "sources", source, "related"]) => {
+            answer(admin.source_related(who, &schema_param(schema), source), false)
+        }
+        (Method::POST, ["workspaces", schema, "sources", source, "remove"]) => {
+            let b = body().unwrap_or_default();
+            answer(admin.remove_source(who, &schema_param(schema), source, &b).await, false)
+        }
         (Method::GET, ["workspaces", schema, "sources", source, "structure"]) => answer(
             admin
                 .structure(
