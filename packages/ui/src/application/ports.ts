@@ -341,6 +341,10 @@ export interface AdminApiPort {
 	fileContent (schema: string, path: string): Promise<{ path: string, text: string, version: string }>
 	/** who uses an element (to warn before removing it) */
 	references (schema: string, at: string[]): Promise<{ references: string[] }>
+	/** what is only of a source, to choose what goes with it (a gateway before 9.40 doesn't have it: 404 or 501) */
+	sourceRelated? (schema: string, source: string): Promise<SourceRelated>
+	/** a source removed with what was chosen of it, all in one write; 412 when the schema changed since `version` */
+	removeSource? (schema: string, source: string, chosen: SourceRemoval): Promise<{ version: string }>
 	writeSchema (schema: string, text: string, version: string): Promise<{ version: string, issues: SchemaIssue[] }>
 	/** the file of a project of the application (λORM ≥ 6, application.projects[].file; a gateway before 8.0 doesn't have it) */
 	projectFile? (schema: string, file: string): Promise<{ path: string, project: string, text: string, version: string }>
@@ -627,6 +631,27 @@ export interface CommandPreview {
 	/** pull, introspect, incorporate: what changes in the lambdaORM.yaml */
 	diff?: { added: number, removed: number, hunks: { oldStart: number, newStart: number, lines: { op: ' ' | '+' | '-', text: string }[] }[] }
 }
+
+/** What is only of a source: what another source, view or project also uses is not in it */
+export interface SourceRelated {
+	source: string
+	version: string
+	/** the stages with a rule of the source: the rule always goes */
+	stages: string[]
+	entities: string[]
+	/** the relations of the entities that stay to those that go (Orders.account): they go with the entities */
+	relations: string[]
+	mapping?: string | null
+	/** the sources (or the mappings that extend it) that also use its mapping: it stays */
+	mappingUsedBy: string[]
+	/** whole: the view; else those entities and roles of it */
+	views: { name: string, whole: boolean, entities: string[], roles: string[] }[]
+	projects: { name: string, file?: string | null }[]
+	/** the projects that also work with entities that stay: they stay */
+	sharedProjects: string[]
+}
+
+export interface SourceRemoval { views: boolean, projects: boolean, entities: boolean, mapping: boolean, version?: string }
 
 /** One change of one element of a schema, named by names (['domain', 'entities', 'Products']) */
 export interface SchemaPatch {

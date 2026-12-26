@@ -903,6 +903,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		if (focus?.section === 'entities' && focus.name) openEntity(conn, tab.schema ?? '', focus.name)
 	}
 	const elementChanged = (id: number, focus: FormFocus | undefined) => {
+		// the tree shows it at once: it doesn't wait for the gateway to say that the schema changed
+		const changed = tabs.find(t => t.id === id)
+		if (changed) rt(connOf(changed))?.refresh(changed.schema ?? '')
 		if (!focus) {
 			// removed: the view of a removed entity goes too
 			const form = tabs.find(t => t.id === id)

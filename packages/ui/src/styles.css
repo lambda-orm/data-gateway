@@ -414,6 +414,15 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-related label { display: flex; align-items: baseline; gap: 6px; cursor: pointer; }
 .lw-related-all { padding-bottom: 6px; border-bottom: 1px solid var(--lw-border); }
 
+.lw-modal:has(.lw-remove-source) { width: min(560px, calc(100vw - 32px)); }
+.lw-remove-source { display: flex; flex-direction: column; gap: var(--lw-space-3); max-height: 60vh; overflow: auto; }
+.lw-remove-source p { margin: 0; }
+.lw-remove-source section { border-top: 1px solid var(--lw-border); padding-top: var(--lw-space-2); }
+.lw-remove-source .lw-check { font-weight: 600; cursor: pointer; }
+.lw-remove-source ul { margin: 4px 0; padding-left: 40px; }
+.lw-remove-source details, .lw-remove-source section > p { margin: 4px 0 0 20px; }
+.lw-remove-source summary { cursor: pointer; }
+.lw-remove-source details ul { max-height: 180px; overflow: auto; }
 .lw-modal:has(.lw-related) { width: min(680px, calc(100vw - 32px)); }
 .lw-related label > span { min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
 .lw-related label > strong { white-space: nowrap; }
@@ -508,7 +517,9 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-options-head { display: flex; align-items: center; gap: 8px; }
 .lw-options-head .lw-label { margin: 0; flex: 1; }
 .lw-modes-small > button { height: 24px; padding: 0 8px; font-size: 12px; }
-.lw-options-form { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--lw-border); border-radius: 6px; background: var(--lw-bg); }
+.lw-options-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 10px; align-items: start; }
+.lw-options-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; padding: 6px 12px 10px; border: 1px solid var(--lw-border); border-radius: 6px; background: var(--lw-bg); }
+.lw-options-group legend { padding: 0 6px; font-weight: 600; }
 .lw-option { display: grid; grid-template-columns: 120px 1fr; gap: 2px 10px; align-items: start; }
 .lw-option-label { color: var(--lw-muted); padding-top: 5px; overflow-wrap: anywhere; }
 .lw-option > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -898,11 +909,10 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-num { text-align: right; } .lw-nowrap { white-space: nowrap; } .lw-history-empty { padding: 8px; }
 .lw-file-path { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; } .lw-file-path code { overflow-wrap: anywhere; white-space: normal; }
 /* "save to file…": one file or several (by rows or by size); the first rows of a large result, with how to have them all */
-.lw-save-dialog { min-width: 340px; } .lw-save-dialog p { margin: 0; }
-.lw-save-dialog label.lw-check { flex-direction: row; align-items: center; gap: 6px; color: var(--lw-fg); }
-.lw-save-dialog label.lw-check input[inputmode] { width: 9em; margin-left: auto; }
-.lw-save-split { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius-sm); padding: 8px 10px; margin: 0; }
-.lw-save-dialog code { overflow-wrap: anywhere; }
+.lw-save-options, .lw-save-where { display: flex; flex-direction: column; gap: 6px; } .lw-save-options p { margin: 0; }
+.lw-save-options input[inputmode] { width: 9em; margin-left: 6px; }
+.lw-save-split { display: flex; flex-direction: column; gap: 6px; padding-left: 20px; }
+.lw-save-options code { overflow-wrap: anywhere; }
 .lw-first-rows { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .lw-rows-to-show select { font-size: var(--lw-text-xs, 12px); padding: 1px 4px; }
 /* an enum: its description before its values (List), written in a text area while editing */

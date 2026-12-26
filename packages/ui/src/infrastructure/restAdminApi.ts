@@ -1,4 +1,4 @@
-import { FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, KnownProjectPlan, KnownSchemaDetail, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
+import { SourceRelated, SourceRemoval, FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, KnownProjectPlan, KnownSchemaDetail, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
 import { GatewayRequestError, HeadersProvider } from './restQueryApi'
 
@@ -174,6 +174,14 @@ export class RestAdminApi implements AdminApiPort {
 
 	public async references (schema: string, at: string[]) {
 		return (await this.request(`/workspaces/${schemaSegment(schema)}/references`, { body: { at } })).body as { references: string[] }
+	}
+
+	public async sourceRelated (schema: string, source: string) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/sources/${encodeURIComponent(source)}/related`)).body as SourceRelated
+	}
+
+	public async removeSource (schema: string, source: string, chosen: SourceRemoval) {
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/sources/${encodeURIComponent(source)}/remove`, { body: chosen })).body as { version: string }
 	}
 
 	public async validate (text: string) {
