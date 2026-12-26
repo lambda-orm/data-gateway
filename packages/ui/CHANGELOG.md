@@ -1,5 +1,15 @@
 # @lambdaorm/ui
 
+## 0.20.0
+
+### Minor Changes
+
+- 16cd35e: A source is removed with what is only its own (views and roles, projects, entities, mapping), each with its check; the tree shows a change of an element at once; "save to file" runs at once, with what is chosen in the tab Options, whose options are now in groups.
+
+### Patch Changes
+
+- 55e2da4: "Save to file" goes straight to the downloads of the browser by default, without a dialog, and a download no longer has a limit of rows (they are written to the private disk of the page as they come).
+
 ## 0.19.0
 
 ### Minor Changes
