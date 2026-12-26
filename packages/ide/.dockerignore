@@ -2,3 +2,4 @@
 !dist
 !server/server.mjs
 !server/performance.mjs
+!server/tracing.mjs
