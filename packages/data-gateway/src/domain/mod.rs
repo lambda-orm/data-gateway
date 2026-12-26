@@ -10,4 +10,5 @@ pub mod files;
 pub mod jwt_config;
 pub mod line_diff;
 pub mod schema_patch;
+pub mod source_removal;
 pub mod trace;

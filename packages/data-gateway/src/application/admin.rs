@@ -14,6 +14,7 @@ mod openapi;
 mod projects;
 mod routing;
 mod source_import;
+mod source_removal;
 mod view_files;
 mod workbench;
 mod workspaces;

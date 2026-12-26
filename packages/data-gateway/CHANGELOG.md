@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.40.0 (2026-12-26)
+
+- **A source removed with what is only its own**: `GET /admin/workspaces/{route}/sources/{source}/related` says which entities,
+  mapping, views, roles and projects nothing else uses, and `POST …/remove` removes the source, its rules in the stages and
+  what the body chooses (`views`, `projects`, `entities`, `mapping`), all in one write or nothing.
+
 ### 9.39.1 (2026-12-25)
 
 - **Different queries, one after another, no longer wait for the state of the gateway**: each time a connection changed of query,

@@ -85,7 +85,7 @@ query, each with a value of its type (`0`, `""`, today…), keeping those alread
 
 ## Options
 
-The options the query runs with, as a **form** or as **JSON**:
+The options the query runs with, in groups by what they are for, as a **form** or as **JSON**:
 
 | Option | What it is |
 | --- | --- |
@@ -123,7 +123,7 @@ The tab **execute** has what executes the query in one bar, and under it the [re
 | --- | --- | --- |
 | **run** (Ctrl+Enter) | runs the query and shows its rows under the bar | `read`, or `write` for a query that writes |
 | **execute queued** | sends it to the queue of **topic**, to run later (not available yet: the gateway answers 501) | `queue` |
-| **save to file…** | runs the query into one or several JSON Lines files ([below](#save-to-file)); a query, not a script | as **run** |
+| **save to file** | runs the query into one or several JSON Lines files ([below](#save-to-file)); a query, not a script | as **run** |
 | **trace** | a check, off by default: **run** asks for the trace of the query too, and the tab **trace** appears ([Trace](Trace.md)) | as **run** |
 | **execute script** | runs the script (the only one there) | `script`, and scripts enabled in the schema |
 
@@ -163,7 +163,7 @@ When the views show fewer rows than the result has, a banner above them says so,
 | --- | --- |
 | `First 20 rows of 5,000` | how many rows the views show, of how many the result has |
 | **download all** | downloads every row of the result as **JSON**, **YAML** or **TXT (tab-separated)** |
-| **save to file(s)…** | runs the query again into one or several JSON Lines files ([below](#save-to-file)), not while it reads |
+| **save to file(s)** | runs the query again into one or several JSON Lines files ([below](#save-to-file)), not while it reads |
 
 - The table draws only the rows in sight, so it scrolls through 100 000 rows as through 50. Numbers and dates follow
   the regional format of the [preferences](index.md#the-window) (the value as it came, in its tooltip).
@@ -191,16 +191,17 @@ When the views show fewer rows than the result has, a banner above them says so,
 
 ## Save to file {#save-to-file}
 
-**save to file…**, next to **run** (or **save to file(s)…** in the banner of a result), runs the query in streaming
+**save to file**, next to **run** (or **save to file(s)** in the banner of a result), runs the query in streaming
 into [JSON Lines](https://jsonlines.org/) files: a row per line, as the gateway sends them, never kept in the IDE.
-It opens a dialog first:
-
-![Save to file](images/ide-save-to-file.png)
+It runs at once, with what is chosen in **options**, in its group **Save to file** (the browser remembers it; next to the
+button, in short):
 
 | Option | What it does |
 | --- | --- |
 | **compress (gzip)** | compresses each file as it is written (`.jsonl.gz`) |
 | **split into several files** | a new file every **rows per file** (100 000 to start) or every **MB per file** (100 to start; the size before gzip) |
+| **ask for the file (or the folder) each time** | where the browser can: the rows go to the disk as they come |
+| **straight to the downloads of the browser** | without asking: each file is kept in memory until it ends |
 | **file names** | the names the files will have |
 
 The files are named after the entity the query starts from and the time: `Orders_20261213-093005.jsonl`, or
@@ -210,7 +211,7 @@ schema).
 | Where | How the files are written | Limit |
 | --- | --- | --- |
 | Chrome, Edge, the desktop IDE | a dialog asks where (a folder, once, for several files), and the rows go to the disk as they come | none |
-| Firefox, Safari | each file is kept in memory until it ends, then downloaded | one file: 100 000 rows, it stops there and says so; several files: no total limit, 100 000 rows each at most |
+| Firefox, Safari, or straight to the downloads | each file is kept in memory until it ends, then downloaded | one file: 100 000 rows, it stops there and says so; several files: no total limit, 100 000 rows each at most |
 
 100 000 employees with 4 includes make a file of 146 MB (15 MB with gzip), in about 5 s.
 
