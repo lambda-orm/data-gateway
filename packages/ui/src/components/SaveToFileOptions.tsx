@@ -10,8 +10,10 @@ export interface SaveToFileOptionsProps {
 	baseName: string
 	/** it can ask where: a browser that can, or the desktop IDE. Else each file is always a download */
 	asks: boolean
-	/** it can also go straight to the downloads of the browser */
+	/** it can go straight to the downloads of the browser (the desktop IDE always asks) */
 	downloads: boolean
+	/** a download is kept in memory until it ends: this browser lends no disk */
+	inMemory: boolean
 	locale?: Locale
 }
 
@@ -25,7 +27,7 @@ const positive = (text: string): number => {
  * How "save to file" saves: JSON Lines, gzipped or not, in one file or in several (a new one every so many rows, or
  * every so many MB), where, and the names the files will have. The button next to run does it.
  */
-export const SaveToFileOptions: React.FC<SaveToFileOptionsProps> = ({ value, onChange, baseName, asks, downloads, locale }) => {
+export const SaveToFileOptions: React.FC<SaveToFileOptionsProps> = ({ value, onChange, baseName, asks, downloads, inMemory, locale }) => {
 	const m = messagesOf(locale)
 	const { gzip, split } = value
 	const [rowsText, setRowsText] = useState(String(split.by === 'rows' && split.rows > 0 ? split.rows : DEFAULT_PART_ROWS))
@@ -55,11 +57,11 @@ export const SaveToFileOptions: React.FC<SaveToFileOptionsProps> = ({ value, onC
 			)}
 			{asks && downloads && (
 				<div role="radiogroup" aria-label={optionsGroupOf('saveWhere', locale)} className="lw-save-where">
-					<label className="lw-check"><input type="radio" name="lw-save-where" checked={!value.downloads} onChange={() => onChange({ ...value, downloads: false })} /> {optionsGroupOf('saveAsk', locale)}</label>
-					<label className="lw-check"><input type="radio" name="lw-save-where" checked={!!value.downloads} onChange={() => onChange({ ...value, downloads: true })} /> {optionsGroupOf('saveDownloads', locale)}</label>
+					<label className="lw-check"><input type="radio" name="lw-save-where" checked={!value.ask} onChange={() => onChange({ ...value, ask: false })} /> {optionsGroupOf('saveDownloads', locale)}</label>
+					<label className="lw-check"><input type="radio" name="lw-save-where" checked={!!value.ask} onChange={() => onChange({ ...value, ask: true })} /> {optionsGroupOf('saveAsk', locale)}</label>
 				</div>
 			)}
-			{downloads && (value.downloads || !asks) && <p className="lw-muted">{optionsGroupOf('saveDownloadsHint', locale)}</p>}
+			{downloads && inMemory && !(asks && value.ask) && <p className="lw-muted">{optionsGroupOf('saveDownloadsHint', locale)}</p>}
 			<div>{m.saveNames}: <code aria-label={m.saveNames}>{names}</code></div>
 		</div>
 	)

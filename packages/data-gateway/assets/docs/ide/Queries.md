@@ -123,7 +123,7 @@ The tab **execute** has what executes the query in one bar, and under it the [re
 | --- | --- | --- |
 | **run** (Ctrl+Enter) | runs the query and shows its rows under the bar | `read`, or `write` for a query that writes |
 | **execute queued** | sends it to the queue of **topic**, to run later (not available yet: the gateway answers 501) | `queue` |
-| **save to file** | runs the query into one or several JSON Lines files ([below](#save-to-file)); a query, not a script | as **run** |
+| **download .jsonl** | [saves to file](#save-to-file): runs the query into one or several JSON Lines files; a query, not a script | as **run** |
 | **trace** | a check, off by default: **run** asks for the trace of the query too, and the tab **trace** appears ([Trace](Trace.md)) | as **run** |
 | **execute script** | runs the script (the only one there) | `script`, and scripts enabled in the schema |
 
@@ -191,17 +191,17 @@ When the views show fewer rows than the result has, a banner above them says so,
 
 ## Save to file {#save-to-file}
 
-**save to file**, next to **run** (or **save to file(s)** in the banner of a result), runs the query in streaming
-into [JSON Lines](https://jsonlines.org/) files: a row per line, as the gateway sends them, never kept in the IDE.
-It runs at once, with what is chosen in **options**, in its group **Save to file** (the browser remembers it; next to the
-button, in short):
+**download .jsonl**, next to **run** (**save .jsonl** when it asks for the file; or **save to file(s)** in the banner of a result), runs the query
+in streaming into [JSON Lines](https://jsonlines.org/) files: a row per line, as the gateway sends them, never kept in the IDE.
+It runs at once, with what is chosen in **options**, in its group **Save to file** (the browser remembers it;
+the button says it in short: `download .jsonl.gz · rows per file: 100000`):
 
 | Option | What it does |
 | --- | --- |
 | **compress (gzip)** | compresses each file as it is written (`.jsonl.gz`) |
 | **split into several files** | a new file every **rows per file** (100 000 to start) or every **MB per file** (100 to start; the size before gzip) |
-| **ask for the file (or the folder) each time** | where the browser can: the rows go to the disk as they come |
-| **straight to the downloads of the browser** | without asking: each file is kept in memory until it ends |
+| **straight to the downloads of the browser** | the one by default: it doesn't ask |
+| **ask for the file (or the folder) each time** | a dialog of the browser, where it has one (Chrome, Edge) |
 | **file names** | the names the files will have |
 
 The files are named after the entity the query starts from and the time: `Orders_20261213-093005.jsonl`, or
@@ -210,8 +210,9 @@ schema).
 
 | Where | How the files are written | Limit |
 | --- | --- | --- |
-| Chrome, Edge, the desktop IDE | a dialog asks where (a folder, once, for several files), and the rows go to the disk as they come | none |
-| Firefox, Safari, or straight to the downloads | each file is kept in memory until it ends, then downloaded | one file: 100 000 rows, it stops there and says so; several files: no total limit, 100 000 rows each at most |
+| to the downloads | the rows go to the private disk of the page as they come, and each file to the downloads when it ends | none |
+| asking for the file; the desktop IDE | the rows go to the file as they come | none |
+| to the downloads, in a browser that lends no disk (some private windows) | each file is kept in memory until it ends | one file: 100 000 rows, it stops there and says so; several files: no total limit, 100 000 rows each at most |
 
 100 000 employees with 4 includes make a file of 146 MB (15 MB with gzip), in about 5 s.
 

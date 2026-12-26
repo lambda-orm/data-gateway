@@ -1,5 +1,12 @@
 # Changelog
 
+### 1.40.1 (2026-12-26)
+
+- **Save to file runs without asking for a file**: the file goes to the downloads of the browser. In some Linux desktops the
+  dialog of the browser gave no file back, and nothing ran. Asking each time is still there, in the tab Options.
+- **Its button says what it does**: `download .jsonl`, with the gzip and the split chosen in Options, in the place of "save to file".
+- **A download has no limit of rows**: they are written to the disk as they come, no longer kept in memory (100 000 at most).
+
 ### 1.40.0 (2026-12-26)
 
 - **A source removed with what is only its own**: its Remove asks, with a check for each, whether its views and roles, its
