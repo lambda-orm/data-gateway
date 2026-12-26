@@ -56,7 +56,7 @@ import { sourceWizardMessagesOf } from '../domain/sourceWizardI18n'
 import { SourceWizard } from './SourceWizard'
 import { performanceMessagesOf } from '../domain/performanceI18n'
 import { EMPTY_TEST } from '../domain/performanceTest'
-import { IndexedDbPerformanceReports, MemoryPerformanceReports, WithLocalTests } from '../infrastructure/performanceStores'
+import { IndexedDbPerformanceReports, MemoryPerformanceReports, SharedPerformanceReports, WithLocalTests } from '../infrastructure/performanceStores'
 import { PERFORMANCE_PARTS, PerformancePart, PerformanceView } from './PerformanceView'
 import { recentTab, rememberTab, useRecentTab } from './useRecentTab'
 import { AdminApiPort, AdminCapabilities, canSection, sectionOfElement, PerformanceReports, PerformanceRunner } from '../application/ports'
@@ -404,9 +404,10 @@ const ConnectionSection: React.FC<{
 	const browserKey = spec.workspaceKey ?? spec.baseUrl ?? 'default'
 	const browserStore = useMemo(() => spec.store ?? new IndexedDbWorkspaceStore(browserKey), [spec.store, browserKey])
 	const sharedStore = useMemo(() => shared ? new GatewayWorkspaceStore(adminApi!) : undefined, [shared, adminApi])
-	// the performance tests and their reports, in this browser whatever keeps the rest (a store of the host keeps them all)
-	const reports = useMemo<PerformanceReports>(() => spec.store ? new MemoryPerformanceReports() : new IndexedDbPerformanceReports(browserKey), [spec.store, browserKey])
-	const controller = useMemo(() => new WorkspaceController(spec.store ?? new WithLocalTests(sharedStore ?? browserStore, new IndexedDbWorkspaceStore(`${browserKey}|performance`), reports)), [spec.store, sharedStore, browserStore, browserKey, reports])
+	// the performance tests and their reports: with the rest, or in this browser with a gateway that doesn't keep them (before 9.41.0)
+	const localReports = useMemo<PerformanceReports>(() => spec.store ? new MemoryPerformanceReports() : new IndexedDbPerformanceReports(browserKey), [spec.store, browserKey])
+	const reports = useMemo<PerformanceReports>(() => sharedStore ? new SharedPerformanceReports(sharedStore, adminApi!, localReports) : localReports, [sharedStore, adminApi, localReports])
+	const controller = useMemo(() => new WorkspaceController(spec.store ?? new WithLocalTests(sharedStore ?? browserStore, new IndexedDbWorkspaceStore(`${browserKey}|performance`), reports, localReports)), [spec.store, sharedStore, browserStore, browserKey, reports, localReports])
 	// what this browser kept before the workspace was shared: offered to copy there
 	const [inBrowser, setInBrowser] = useState<SavedItem[]>([])
 	useEffect(() => {

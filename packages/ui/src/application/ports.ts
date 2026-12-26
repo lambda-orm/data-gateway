@@ -107,6 +107,8 @@ export type PerformanceRunner = (plan: PerfPlan, onProgress: (progress: PerfProg
 
 /** Where the reports of the performance tests are kept */
 export interface PerformanceReports {
+	/** only in this browser, so it is said where they are; false: with the rest of the workbench */
+	readonly inBrowser?: boolean
 	/** those of a test, the last one first */
 	of (test: string): Promise<StoredReport[]>
 	put (report: StoredReport): Promise<void>
@@ -404,7 +406,12 @@ export interface AdminApiPort {
 	wizardPreview? (request: WizardTarget & PullSelection & { entities: string[], stage?: string }): Promise<WizardPreview>
 	removeWorkspace (path: string): Promise<{ trash: string }>
 	/** what is saved in every workspace; undefined when it didn't change since that version */
-	workbench (version?: string): Promise<{ version: string, items: (SavedItem & { version?: string })[], problems?: WorkbenchProblem[] } | undefined>
+	workbench (version?: string): Promise<{ version: string, items: (SavedItem & { version?: string })[], problems?: WorkbenchProblem[], kinds?: string[] } | undefined>
+	/** The reports of the performance tests, in the workbench (gateway 9.41.0): of a test, the last one first */
+	reports? (schema: string, test: string): Promise<StoredReport[]>
+	putReport? (report: StoredReport): Promise<void>
+	/** these of a test; without ids, all */
+	removeReports? (schema: string, test: string, ids?: string[]): Promise<void>
 	putItems (items: (SavedItem & { version?: string })[]): Promise<{ items: { id: string, version: string }[] }>
 	removeItems (ids: string[]): Promise<{ removed: string[] }>
 	/** the commands of a workspace (§4): the stages and what may be run */

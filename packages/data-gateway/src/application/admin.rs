@@ -17,6 +17,8 @@ mod source_import;
 mod source_removal;
 mod view_files;
 mod workbench;
+mod workbench_files;
+mod workbench_reports;
 mod workspaces;
 
 pub use code::{Built, BuiltFile};

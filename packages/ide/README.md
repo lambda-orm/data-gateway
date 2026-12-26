@@ -108,5 +108,5 @@ steps:
   sessions) count too.
 - The scripts need `scripts.enabled` in the gateway.
 - What writes, or may, is asked before it runs; nothing is undone at the end.
-- The tests and their reports (the last 50 of each one) are kept in the browser, not in the gateway: nobody else sees
-  them. Export gives the YAML of the test and the JSON of a report.
+- The tests and their reports (the last 50 of each one) are kept in the workbench of the schema, in the gateway (9.41.0 or later): everyone who
+  uses it has them. With a gateway before, in the browser.

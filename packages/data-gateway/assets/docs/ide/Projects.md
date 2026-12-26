@@ -1,7 +1,7 @@
 # Workbench
 
 What you keep of a schema, under **workbench** in the [explorer](Explorer.md): projects, folders, queries,
-scripts, diagrams and panels. A project is a folder at the top; folders nest to organise what is saved. Keep there the queries you run
+scripts, diagrams, panels and performance tests. A project is a folder at the top, kept in a file of its own; folders nest to organise what is saved. Keep there the queries you run
 again, the diagrams that explain the domain and the [diagrams of the stages](Administration.md#the-diagram-of-a-stage),
 each with a name and a description.
 
@@ -24,7 +24,7 @@ A **panel** is a grid of cards, each a query and how its result is shown: a **nu
 value), a **table**, **bars** or **lines** (a column of labels and the columns of the values: none, every numeric one)
 or a **pie**. **+ Card** adds one and opens its form (**Title**, **Query**, **Data**, **Shown as**, its columns and
 **Wide**, two columns of the grid); **✎** opens it again. **Refresh** runs them all, **Auto-refresh** every 30 s to
-15 min; **Save** keeps the panel in the workbench (`<name>.panel.yaml`). The cards run with the credential of the
+15 min; **Save** keeps the panel in the workbench. The cards run with the credential of the
 connection: its view and its permissions.
 
 ![A panel](images/ide-panel.png)
@@ -56,10 +56,13 @@ here.`). The description shows when the pointer is over the item.
 
 | The credential has | What is saved goes to | Seen by |
 | --- | --- | --- |
-| `workbench.write` | the `workbench/` folder of the workspace of the schema, in the gateway: one file per item (`sales/German orders.query.yaml`, `model.diagram.yaml`) | everyone who uses that schema, from any browser or the desktop app |
+| `workbench.write` | the `workbench/` folder of the workspace of the schema, in the gateway: `workbench.yaml`, with what is outside of any project and the names of the projects, and a file for each one (`projects/Sales.yaml`) | everyone who uses that schema, from any browser or the desktop app |
 | no `workbench.write` | **this browser**, in its storage, apart for each gateway and credential | only this browser on this device, with that credential |
 
-In the workspace, two people saving the same item at once is detected: the second is told that someone else changed it
+**The performance tests and their reports** (the last 50 of each) go there too, with the gateway 9.41.0 or later; the ones you had in this
+browser go up by themselves the first time. With one before, they stay in the browser.
+
+Two people may work in the same project at once. If both save the same item, the second is told that someone else changed it
 meanwhile, and the item is read again. What someone else saves shows at once. Files of `workbench/` that can't be read
 are listed under the connection, to fix them by hand.
 

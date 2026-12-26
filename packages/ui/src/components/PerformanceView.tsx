@@ -207,7 +207,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ id, name, defi
 				<PerformanceResults reports={stored} shown={shown} against={against} onShow={setShown} onCompare={setAgainst} locale={locale} culture={culture}
 					onRemove={gone => { store.remove([gone]).then(readReports, said) }} />
 			)}
-			{part === 'results' && <p className="lw-hint">{m.kept}</p>}
+			{part === 'results' && store.inBrowser && <p className="lw-hint">{m.kept}</p>}
 			{confirming && (
 				<ConfirmDialog title={m.writesTitle} message={format(m.writesText, { stage: test?.stage ?? m.byDefault, names: confirming.join(', ') })} confirm={m.run} cancel={m.cancel} theme={theme}
 					onConfirm={() => { void run() }} onClose={() => setConfirming(undefined)} />

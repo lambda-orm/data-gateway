@@ -314,12 +314,12 @@ impl AdminService {
         if !env.is_empty() {
             write_atomic(&dir.join(".env"), env.as_bytes())?;
         }
-        // where its queries and diagrams are saved, as the gateway of Node leaves it
-        let _ = std::fs::create_dir_all(dir.join(super::workbench::WORKBENCH)).and_then(|()| {
+        // where its queries and diagrams are saved
+        let workbench = dir.join(super::workbench::WORKBENCH);
+        let _ = std::fs::create_dir_all(&workbench).and_then(|()| {
             std::fs::write(
-                dir.join(super::workbench::WORKBENCH)
-                    .join(super::workbench::FOLDER_FILE),
-                "",
+                workbench.join(super::workbench_files::ROOT_FILE),
+                super::workbench_files::EMPTY_ROOT,
             )
         });
         let schema = (workspaces.make)(&path, dir.clone());

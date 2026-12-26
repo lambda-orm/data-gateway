@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vitest'
 import { addStep, changeStep, compareReports, duplicateStep, durationOf, layoutOf, moveStep, peakOf, PerfReport, planOf, projectTargets, ratioOf, readTest, removeStep, savedTargets, sleepOf, stepNamesOf, StoredReport, writesOf, writeTest } from '../src/domain/performanceTest'
 import { SavedItem, parseExport, toExport } from '../src/domain/savedItems'
 import { MemoryWorkspaceStore } from '../src/infrastructure/workspaceStores'
-import { MemoryPerformanceReports, performanceRunner, REPORTS_KEPT, WithLocalTests } from '../src/infrastructure/performanceStores'
+import { GatewayWorkspaceStore } from '../src/infrastructure/gatewayWorkspaceStore'
+import { MemoryPerformanceReports, performanceRunner, REPORTS_KEPT, SharedPerformanceReports, WithLocalTests } from '../src/infrastructure/performanceStores'
 import { WorkspaceController } from '../src/application/workspaceController'
 
 const at = '2026-12-25T10:00:00.000Z'
@@ -156,4 +157,67 @@ test('kept in the browser and the rest in the workbench of the gateway; removed,
 	expect(controller.getState().items.find(i => i.id === made.id)?.parentId).toBeUndefined()
 	await controller.remove(made.id)
 	expect([await browser.all(), await reports.of(made.id)]).toEqual([[], []])
+})
+
+describe('with a gateway that keeps the performance tests', () => {
+	/** A gateway in memory, as its answers */
+	const gatewayOf = (kinds?: string[]) => {
+		const items = new Map<string, any>([['f', { ...ITEMS[0], version: '1' }]])
+		const kept: any[] = []
+		const admin = {
+			workbench: async () => ({ version: String(items.size), items: [...items.values()].map(i => ({ ...i })), kinds }),
+			putItems: async (list: any[]) => {
+				if (list.some(i => i.schema === 'gone')) throw new Error('no schema gone')
+				for (const i of list) items.set(i.id, { ...i, version: 'v' })
+				return { items: list.map(i => ({ id: i.id, version: 'v' })) }
+			},
+			removeItems: async (ids: string[]) => { for (const id of ids) items.delete(id); return { removed: ids } },
+			reports: async (_: string, test: string) => kept.filter(r => r.test === test),
+			putReport: async (r: any) => { kept.push(r) },
+			removeReports: async (_: string, test: string, ids?: string[]) => { for (const r of [...kept]) if (r.test === test && (!ids || ids.includes(r.id))) kept.splice(kept.indexOf(r), 1) }
+		}
+		return { admin: admin as any, items, kept }
+	}
+	const ALL_KINDS = ['folder', 'query', 'diagram', 'panel', 'performanceTest']
+	const stores = (admin: any) => {
+		const [browser, local] = [new MemoryWorkspaceStore([], true), new MemoryPerformanceReports()]
+		const gateway = new GatewayWorkspaceStore(admin)
+		const reports = new SharedPerformanceReports(gateway, admin, local)
+		return { browser, local, reports, controller: new WorkspaceController(new WithLocalTests(gateway, browser, reports, local)) }
+	}
+
+	test('they are kept there with their reports, and removed they go together', async () => {
+		const { admin, items, kept } = gatewayOf(ALL_KINDS)
+		const { browser, reports, controller } = stores(admin)
+		await controller.load()
+		const made = await controller.createPerformanceTest({ schema: 's', parentId: 'f', name: 'Load' }, TEXT)
+		await reports.put({ ...report('r1', '1', []), test: made.id })
+		await reports.put({ ...report('r2', '2', []), test: made.id })
+		expect([items.get(made.id)?.definition, (await browser.all()).length, (await reports.of(made.id)).map(r => r.id)]).toEqual([TEXT, 0, ['r2', 'r1']])
+		await reports.remove(['r1'])
+		expect(kept.map(r => r.id)).toEqual(['r2'])
+		await controller.remove(made.id)
+		expect([items.has(made.id), kept]).toEqual([false, []])
+	})
+
+	test('the ones there were in this browser go to it; one that can\'t, stays', async () => {
+		const { admin, items, kept } = gatewayOf(ALL_KINDS)
+		const { browser, local, controller } = stores(admin)
+		const base = { kind: 'performanceTest' as const, definition: TEXT, createdAt: '1', updatedAt: '1' }
+		await browser.put([{ ...base, id: 'a', schema: 's', name: 'Mine', parentId: 'nowhere' }, { ...base, id: 'b', schema: 'gone', name: 'Other' }])
+		await local.put({ ...report('r1', '1', []), test: 'a' })
+		await controller.load()
+		expect([items.get('a')?.name, items.get('a')?.parentId, kept.map(r => r.id)]).toEqual(['Mine', undefined, ['r1']])
+		expect([(await browser.all()).map(i => i.id), await local.of('a')]).toEqual([['b'], []])
+		expect(controller.getState().items.map(i => i.id).sort()).toEqual(['a', 'b', 'f'])
+	})
+
+	test('a gateway before 9.41 doesn\'t keep them: this browser', async () => {
+		const { admin, items, kept } = gatewayOf()
+		const { browser, local, reports, controller } = stores(admin)
+		await controller.load()
+		const made = await controller.createPerformanceTest({ schema: 's', name: 'Load' }, TEXT)
+		await reports.put({ ...report('r1', '1', []), test: made.id })
+		expect([items.has(made.id), kept, (await browser.all()).length, (await local.of(made.id)).length]).toEqual([false, [], 1, 1])
+	})
 })

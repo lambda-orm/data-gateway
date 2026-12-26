@@ -1248,26 +1248,28 @@ Las tareas y los listeners de los proyectos (`application.projects`, λORM ≥ 6
 
 ### 11.1 Lo guardado en un workspace (`workbench/`)
 
-Las carpetas, consultas, scripts y diagramas de la UI, un archivo por elemento y carpetas reales (se versionan con git
-junto al esquema):
+Un archivo para la raíz y uno por proyecto (una carpeta de primer nivel), que se versionan con git junto al esquema:
 
 ```text
 /workspaces/iot/v1/workbench/
-  reportes/                       una carpeta; .folder.yaml con su id y su descripción
-    ventas por mes.query.yaml     { id, description, mode: query, query, script, data, options, createdAt, updatedAt }
-    cierre.script.yaml            una consulta en modo script
-  modelo.diagram.yaml             { id, description, entities, positions, bends, compact, relationNames }
+  workbench.yaml                  projects: [{ name, file }] y content: [...], lo que está fuera de los proyectos
+  projects/reportes.yaml          un proyecto: name, id, description y content: [...]
+  .reports/<test>/<reporte>.json  los reportes de los tests de performance
 ```
+
+Cada elemento de un `content` tiene su `type` (`folder`, con su propio `content`; `query`, `diagram`, `panel`, `performanceTest`), su `name` y lo
+suyo. Hasta la 9.40 era un archivo por elemento (`reportes/ventas.query.yaml`, `.folder.yaml`): se siguen leyendo, y el primer cambio los pasa a
+esto con sus mismos ids (`application/admin/workbench_files.rs`).
 
 - Los elementos son los `SavedItem` de `@lambdaorm/ui`: `id`, `kind` (`folder`, `query`, `diagram`), `schema`,
   `parentId`, `name`, `description`. El lugar de cada uno sale de sus carpetas y su nombre; mover o renombrar una
   carpeta mueve lo que tiene.
-- Un archivo escrito a mano (sin `id`) también es un elemento: su id es su lugar (`file:workbench/a.query.yaml`), y
+- Un elemento escrito a mano (sin `id`) también vale: su id es su lugar, y
   `data` / `options` pueden ser YAML en lugar de texto JSON.
 - Un nombre no puede tener `/ \ : * ? " < > |`, empezar con un punto ni pasar de 120 caracteres; dos elementos del mismo
   tipo no pueden llamarse igual en una carpeta.
-- Un archivo que no es YAML válido (escrito a mano) **no es un elemento**: va en `problems` (`{ schema, file, message }`)
-  y la UI lo avisa. Guardar un elemento nunca pisa un archivo que no es suyo (`409`): lo que tiene no se pierde.
+- Lo que no se entiende (un archivo que no es YAML, un elemento de otro tipo, un id repetido) va en `problems` (`{ schema, file, message }`) y la UI lo
+  avisa. El archivo que lo tiene no se escribe nunca (`409`): lo que tiene no se pierde.
 
 ### 11.2 En la UI (`@lambdaorm/ui` 0.5.0)
 
