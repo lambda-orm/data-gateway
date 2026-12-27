@@ -1,5 +1,22 @@
 # @lambdaorm/ui
 
+## 0.20.0
+
+### Minor Changes
+
+- 689e7a0: A new source of an unknown origin starts by its engine: the 42 tested with λORM, in cards by pages of 20, with a search, the license of each one and what can be read of it. Each has the form of its own connection, also in the tab of a source. Of one without tables to read, only its source is added.
+- 8114494: The diagram of a view or of a role has the whole tab: the properties of what is chosen go over it, as in the one of a source, and are closed. Its tools have the query of what it shows, as the other diagrams.
+- 8114494: Every diagram takes all the room there is down to the bottom of the window: the one of the domain, a saved one, the model of a portal, a stage and a performance test had a height of their own; the query wizard, the whole window. `height` of `DomainDiagram` is `fill` by default (it was `70vh`).
+- fd601ab: The known schemas mark the public sources (databases, APIs and MCP servers that anyone can use), with a filter for them; the wizard proposes their connection, already filled in. The connection of a known API or MCP server can be tested.
+- 16cd35e: A source is removed with what is only its own (views and roles, projects, entities, mapping), each with its check; the tree shows a change of an element at once; "save to file" runs at once, with what is chosen in the tab Options, whose options are now in groups.
+- 8f5421d: `@lambdaorm/ui/elements`: the UI as standard elements (`<dg-workspace>`, `<dg-query>`, `<dg-query-tabs>`, `<dg-diagram>`) for a portal of any framework or of none. React, Monaco with its workers and the styles are inside; the portal gives the API, the credential, the language and its colors (`--dg-*`). React is an optional peer dependency: only the components need it.
+- 0d135e2: The performance tests and their reports are kept in the workbench of the gateway (9.41.0) with the rest, and the ones this browser had go to it. With a gateway before, they stay in the browser.
+
+### Patch Changes
+
+- 8114494: In the explorer, a project (of the application or of the workbench) has an icon of its own: it had the one of a folder.
+- 55e2da4: "Save to file" goes straight to the downloads of the browser by default, without a dialog, and a download no longer has a limit of rows (they are written to the private disk of the page as they come).
+
 ## 0.19.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
 	"name": "@lambdaorm/ui",
-	"version": "0.19.0",
+	"version": "0.20.0",
 	"description": "The UI of the λORM Data Gateway: React components, and standard elements for a page of any framework",
 	"author": "Flavio Lionel Rita <flaviolrita@proton.me>",
 	"license": "Elastic-2.0",
