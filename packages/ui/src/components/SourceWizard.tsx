@@ -63,7 +63,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	const [products, setProducts] = useState<KnownProduct[]>()
 	const [product, setProduct] = useState<KnownProduct>()
 	const [version, setVersion] = useState('')
-	const [databases, setDatabases] = useState<{ dialect: string, entities: number }[]>([])
+	const [databases, setDatabases] = useState<{ dialect: string, entities: number, connection?: unknown }[]>([])
 	const [project, setProject] = useState<KnownProjectPlan>()
 	const [queries, setQueries] = useState<string[]>([])
 	const [later, setLater] = useState(true)
@@ -72,6 +72,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	const [useSample, setUseSample] = useState(false)
 	const isKnown = origin === 'known'
 	const isMock = isKnown && useSample && !!sample
+	const isPublic = isKnown && !!product?.public
 	// the source: one of the schema by its name, or a new one
 	const [saved, setSaved] = useState(initial ?? NEW)
 	const [source, setSource] = useState<{ name: string, dialect: string, connection?: unknown }>({ name: '', dialect: 'PostgreSQL' })
@@ -112,6 +113,8 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	// a password goes to a variable of the .env, one that isn't used: only the password when the form of the connection
 	// has it (host, user… are seen in the schema), else the whole connection
 	const isApi = saved === NEW && !isKnown && source.dialect === 'Http'
+	// an API or an MCP server of a known product: it has no tables to read either
+	const onlyReached = isApi || onlySource || (isKnown && (source.dialect === 'Http' || addsOnlySource(source.dialect)))
 	const connects = saved === NEW && !(isKnown && (later || isMock))
 	const secret = connects && plainSecretIn(source.connection)
 	const secretField = secret ? secretFieldOf(source.dialect, source.connection) : undefined
@@ -145,8 +148,8 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 	}
 
 	// the form of a connection works on a schema: here nothing is saved yet, so its variables are kept until the end
-	const current = useRef({ variables, target, source, onlyReached: isApi || onlySource })
-	current.current = { variables, target, source, onlyReached: isApi || onlySource }
+	const current = useRef({ variables, target, source, onlyReached })
+	current.current = { variables, target, source, onlyReached }
 	const draft = useMemo<AdminApiPort>(() => Object.assign(Object.create(admin) as AdminApiPort, {
 		variables: async () => ({ variables: [...defined, ...Object.keys(current.current.variables)].map(name => ({ name, defined: true, usedBy: [], used: false })) }),
 		setVariables: async (_schema: string, change: { set?: Record<string, string> }) => {
@@ -208,12 +211,17 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 		if (product?.name !== chosen.name) setUseSample(false)
 		// the one suggested for another product
 		if (product && product.name !== chosen.name && entityPrefix === product.prefix) setEntityPrefix('')
+		const again = product?.name === chosen.name
+		// a public source comes with its connection; one of another product is not kept
+		const proposed = found.dialects[0]?.connection
+		if (!again) setLater(proposed === undefined)
 		setProduct(chosen)
 		setVersion(wanted)
 		setSource(s => ({
 			...s,
-			name: product?.name === chosen.name && s.name ? s.name : sourceNameOf(chosen.name, names),
-			dialect: product?.name === chosen.name && found.dialects.some(d => d.dialect === s.dialect) ? s.dialect : found.dialects[0]?.dialect ?? s.dialect
+			...(again ? {} : { connection: proposed }),
+			name: again && s.name ? s.name : sourceNameOf(chosen.name, names),
+			dialect: again && found.dialects.some(d => d.dialect === s.dialect) ? s.dialect : found.dialects[0]?.dialect ?? s.dialect
 		}))
 		setStep('version')
 	})
@@ -390,7 +398,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 							</div>
 						)}
 						{!isMock && <label className="lw-form-field"><span>{w.dialect}</span>
-							<select aria-label="dialect" value={source.dialect} onChange={e => setSource({ ...source, dialect: e.target.value, connection: undefined })}>
+							<select aria-label="dialect" value={source.dialect} onChange={e => setSource({ ...source, dialect: e.target.value, connection: databases.find(d => d.dialect === e.target.value)?.connection })}>
 								{databases.map(d => <option key={d.dialect} value={d.dialect}>{databaseName(d.dialect)} · {format(w.entitiesIn, { n: d.entities })}</option>)}
 							</select>
 						</label>}
@@ -408,6 +416,7 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 				{step === 'connection' && (
 					<div>
 						<label className="lw-check"><input type="checkbox" checked={later} onChange={e => setLater(e.target.checked)} /> {w.connectLater}</label>
+						{isPublic && !later && <p className="lw-hint">{w.publicNote}</p>}
 						{later ? <p className="lw-hint">{w.later}</p> : connection}
 					</div>
 				)}

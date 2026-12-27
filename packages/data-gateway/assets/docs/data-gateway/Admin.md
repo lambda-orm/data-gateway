@@ -137,8 +137,8 @@ change.
 
 | Method | Route | | Permission |
 | --- | --- | --- | --- |
-| `GET` | `/admin/known-schemas` | the [known products](../schema/KnownSchemas.md), each version of one apart (`name`, `version`, `category`, `description`, `license`…; `dialects`, with `Mock` when it has sample data) | a session of `management` |
-| `GET` | `/admin/known-schemas/{name}?version=` | one: its databases, each with its entities, and `mock`, when it has sample data; without `version`, the newest | a session of `management` |
+| `GET` | `/admin/known-schemas` | the [known products](../schema/KnownSchemas.md), each version of one apart (`name`, `version`, `category`, `description`, `license`…; `dialects`, with `Mock` when it has sample data; `public: true`, of a public source) | a session of `management` |
+| `GET` | `/admin/known-schemas/{name}?version=` | one: its databases, each with its entities and, of a public source, its `connection`; and `mock`, when it has sample data; without `version`, the newest | a session of `management` |
 | `POST` | `/admin/schema-wizard/structure` | the tables of a source, with their columns: of its connection, or of `known: { name, version?, dialect? }`, or of `openapi: { url }` or `{ text }` | `infrastructure.write` (a new schema, `schema.admin`) |
 | `POST` | `/admin/schema-wizard/preview` | the `lambdaORM.yaml` with the tables and columns chosen, its diff and its warnings | `config.write`, and `infrastructure.write` with a new connection (a new schema, `schema.admin`) |
 | `POST` | `/admin/schema-wizard/project` | the queries of a known product, each planned on what was chosen, with why one can't be | as `preview` |
