@@ -2,6 +2,7 @@ import React, { useMemo, useRef } from 'react'
 import { BOX, DiagramNode, GroupMode, labelOfStep, layoutOf, PerfStep, PerfSummary } from '../domain/performanceTest'
 import { DIAGRAM_FILES, saveDiagram } from '../infrastructure/diagramFile'
 import { useBarExports } from './Exports'
+import { useRoom } from './useRoom'
 
 const PALETTES = {
 	light: { canvas: '#f6f7f9', box: '#ffffff', group: '#eef1f6', border: '#9aa4b2', text: '#1d1f23', muted: '#6b7280', line: '#7c8594', accent: '#2563eb', error: '#b42318' },
@@ -30,6 +31,8 @@ export const PerformanceDiagram: React.FC<{
 	label: string
 }> = ({ steps, measured, selected, onSelect, theme = 'light', label }) => {
 	const svg = useRef<SVGSVGElement>(null)
+	const canvas = useRef<HTMLDivElement>(null)
+	const room = useRoom(canvas, 320)
 	const c = PALETTES[theme]
 	const { nodes, width, height } = useMemo(() => layoutOf(steps), [steps])
 	const box = { x: -MARGIN, y: -MARGIN, width: width + MARGIN * 2, height: height + MARGIN * 2 }
@@ -68,7 +71,7 @@ export const PerformanceDiagram: React.FC<{
 		)
 	}
 	return (
-		<div className="lw-perf-diagram" style={{ background: c.canvas }}>
+		<div ref={canvas} className="lw-perf-diagram" style={{ background: c.canvas, height: room }}>
 			<svg ref={svg} role="group" aria-label={label} width={box.width} height={box.height} viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`} fontFamily={SANS} fontSize={13}>
 				<defs><marker id="lw-perf-arrow" viewBox="0 0 8 8" refX={7} refY={4} markerWidth={8} markerHeight={8} orient="auto"><path d="M0,0 L8,4 L0,8 z" fill={c.line} /></marker></defs>
 				{arrows(nodes, 'sequence')}

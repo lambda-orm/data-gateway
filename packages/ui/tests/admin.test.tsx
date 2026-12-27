@@ -595,6 +595,19 @@ describe('what is saved, in the workspaces of the gateway', () => {
 		async removeItems (ids: string[]) { this.items = this.items.filter(i => !ids.includes(i.id)); return { removed: ids } }
 	}
 
+	test('a project and a folder inside it are told apart by their icon', async () => {
+		const admin = new SharedAdmin()
+		admin.items = [...admin.items, { id: 'f2', kind: 'folder', schema: 'northwind/v1', parentId: 'f1', name: 'monthly', createdAt: 'a', updatedAt: 'a', version: 'x2' }]
+		// without a store of its own: what is saved is in the gateway
+		render(<Workspace api={new FakeApi()} admin={admin} history={false} locale="en" refreshMs={0} />)
+		unfold(await rowSoon('workbench'))
+		const project = await rowSoon('shared reports')
+		unfold(project)
+		const folder = await rowSoon('monthly')
+		expect(project.querySelector('.lw-tree-icon svg.lucide-briefcase-business')).toBeTruthy()
+		expect(folder.querySelector('.lw-tree-icon svg.lucide-folder')).toBeTruthy()
+	})
+
 	test('with workbenchWrite: the items of the gateway, and each change sent with the version it read', async () => {
 		const { GatewayWorkspaceStore } = await import('../src/infrastructure/gatewayWorkspaceStore')
 		const admin = new SharedAdmin()

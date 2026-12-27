@@ -1,6 +1,6 @@
-import React, { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DiagramPanel } from './DiagramPanel'
-import { fillHeightOf } from './fillHeight'
+import { useRoom } from './useRoom'
 import { adminMessagesOf } from '../domain/adminI18n'
 import { basesOf, boxSize, DiagramEdge, DomainInfo, edgesOf, EntityInfo, foreignKeysOf, HEADER, hubOf, neighbourhood, Placed, PropertyInfo, RelationInfo, routeOrthogonal, ROW, TYPE_ICON, typeText } from '../domain/diagram'
 import { format, Locale, messagesOf } from '../domain/i18n'
@@ -131,7 +131,7 @@ export interface DomainDiagramProps {
 	exportName?: string
 	/** Where the boxes go (ELK by default) */
 	layout?: LayoutPort
-	/** Height of the drawing (default 70vh); 'fill': down to the bottom of the window, as it grows or shrinks */
+	/** Height of the drawing; 'fill' (the default): down to the bottom of the window, as it grows or shrinks */
 	height?: number | string | 'fill'
 	/**
 	 * The diagram of an entity (focus): it in the centre, the ones it is related to directly around it, with the names of
@@ -393,7 +393,7 @@ const Line: React.FC<{
  * click centres on an entity, double click queries it, the wheel zooms, dragging moves; SVG and PNG export.
  */
 export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
-	const { schema: fixedSchema, theme = 'light', locale, onQuery, onOpenEntity, layout = elkLayout, height = '70vh', entities: only, positions, onPositionsChange, toolbar } = props
+	const { schema: fixedSchema, theme = 'light', locale, onQuery, onOpenEntity, layout = elkLayout, height = 'fill', entities: only, positions, onPositionsChange, toolbar } = props
 	// the boxes of the wizard have a check in their title (every field)
 	const checks = !!props.fieldSelection?.onToggleAll
 	const editable = onPositionsChange !== undefined
@@ -479,21 +479,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const [band, setBand] = useState<{ x0: number, y0: number, x1: number, y1: number, add: boolean }>()
 	const clickTimer = useRef<ReturnType<typeof setTimeout>>()
 	// 'fill': the height from the top of the drawing to the bottom of the window (again when the window or the page change)
-	const [fillHeight, setFillHeight] = useState<number>()
-	useLayoutEffect(() => {
-		if (height !== 'fill') return
-		const update = () => {
-			const el = viewport.current
-			if (!el || !el.offsetParent) return
-			setFillHeight(Math.max(320, fillHeightOf(el)))
-		}
-		update()
-		window.addEventListener('resize', update)
-		const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update)
-		if (viewport.current?.parentElement) observer?.observe(viewport.current.parentElement)
-		observer?.observe(document.body)
-		return () => { window.removeEventListener('resize', update); observer?.disconnect() }
-	}, [height])
+	const fillHeight = useRoom(viewport, 320, height === 'fill')
 	// the boxes the drawing was last fitted to
 	const fittedIds = useRef<string>()
 	// how the boxes are arranged, and an arrangement just chosen (its places replace those moved by hand)

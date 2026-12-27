@@ -55,6 +55,8 @@ export interface SchemaFormsProps {
 	onOpenElement?: (focus: FormFocus) => void
 	/** the domain as the gateway gives it (the diagram of a role) */
 	api?: QueryApiPort
+	/** A query of what the diagram of a view or a role shows, in a tab of its own */
+	onQueryText?: (schema: string, query: string) => void
 }
 
 /** The variables of the connections (.env): defined or not, and where used; a value is set, never shown */
@@ -253,7 +255,7 @@ type About = Record<typeof ABOUT[number], string>
  * with the element as it was read: someone else's change to another element doesn't collide; to the same one, the
  * form shows what it has now. The gateway writes it keeping the comments and the rest of the file.
  */
-export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, writable, revision, locale, canAdmin = false, focus, onChanged, editRequest, onDone, removeRequest, onRemoveSchema, onOpenElement, api }) => {
+export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, writable, revision, locale, canAdmin = false, focus, onChanged, editRequest, onDone, removeRequest, onRemoveSchema, onOpenElement, api, onQueryText }) => {
 	const place = useContext(FormPlaceContext)
 	const [showVariables, setShowVariables] = useState(focus?.section === 'variables')
 	const [showApplication] = useState(focus?.section === 'application')
@@ -715,7 +717,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 						information={information([['view', selected.view], [t.entities, namesFact(namesIn(draft.entities)) ?? 0]],
 							select('extends', names.roles.filter(n => n !== draft.name && n !== selected.name)))}
 						domainEntities={listAt(doc, ['domain', 'entities'])} viewEntities={viewEntities}
-						api={api} admin={admin} schema={schema} m={m} theme={theme} locale={locale} />
+						api={api} admin={admin} schema={schema} m={m} theme={theme} locale={locale} onQueryText={onQueryText} />
 				</>
 			)
 		}
@@ -740,7 +742,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 						</>
 					))}
 						element={draft} onChange={setDraft} editable={editable} domainEntities={listAt(doc, ['domain', 'entities'])}
-						api={api} admin={admin} schema={schema} m={m} theme={theme} locale={locale} />
+						api={api} admin={admin} schema={schema} m={m} theme={theme} locale={locale} onQueryText={onQueryText} />
 				</>
 			)
 		case 'enums':

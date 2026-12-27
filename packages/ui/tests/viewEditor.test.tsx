@@ -36,10 +36,10 @@ const admin: any = {
 	checkExpression: async () => ({ valid: true, variables: [], unknown: [] })
 }
 
-const Harness: React.FC<{ initial: any, editable: boolean, seen: any[] }> = ({ initial, editable, seen }) => {
+const Harness: React.FC<{ initial: any, editable: boolean, seen: any[], onQueryText?: (schema: string, query: string) => void }> = ({ initial, editable, seen, onQueryText }) => {
 	const [view, setView] = useState(initial)
 	return <ViewEditor kind="view" element={view} onChange={v => { seen.push(v); setView(v) }} editable={editable} domainEntities={ENTITIES}
-		api={new DomainApi()} admin={admin} schema="shop" m={adminMessagesOf('en')} layout={rowLayout} />
+		api={new DomainApi()} admin={admin} schema="shop" m={adminMessagesOf('en')} layout={rowLayout} onQueryText={onQueryText} />
 }
 const grid = () => screen.getByRole('complementary', { name: 'What is chosen' })
 
@@ -208,6 +208,29 @@ describe('the form of a view', () => {
 		fireEvent(window, new Event('resize'))
 		// never less than 320
 		await waitFor(() => expect(view.style.height).toBe('320px'))
+	})
+
+	test('the diagram has the whole tab: what is chosen goes over it, and is closed', async () => {
+		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers' }] }} editable={false} seen={[]} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		const header = await screen.findByRole('button', { name: 'Customers: header' })
+		expect(screen.queryByRole('complementary', { name: 'What is chosen' })).toBeNull()
+		expect(document.querySelector('.lw-role-body')).toBeNull()
+		fireEvent.click(header)
+		expect(grid().closest('.lw-diagram-view')).toBeTruthy()
+		fireEvent.click(within(grid()).getByRole('button', { name: 'Close' }))
+		expect(screen.queryByRole('complementary', { name: 'What is chosen' })).toBeNull()
+	})
+
+	test('the diagram makes a query of what it shows, when whoever holds it opens one', async () => {
+		const queries: string[][] = []
+		render(<Harness initial={{ name: 'crm', entities: [{ name: 'Customers', childs: true }] }} editable={false} seen={[]} onQueryText={(...q) => queries.push(q)} />)
+		fireEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+		await screen.findByRole('button', { name: 'Customers: header' })
+		fireEvent.click(screen.getByRole('button', { name: 'query of the diagram: its data' }))
+		expect(queries).toHaveLength(1)
+		expect(queries[0][0]).toBe('shop')
+		expect(queries[0][1]).toContain('Customers')
 	})
 
 	test('the property grid folds and unfolds, and is resized (its edge dragged, or the arrows on it)', () => {

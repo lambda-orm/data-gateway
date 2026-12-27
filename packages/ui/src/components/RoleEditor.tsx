@@ -25,6 +25,8 @@ export interface RoleEditorProps {
 	m: AdminMessages
 	theme?: 'light' | 'dark'
 	locale?: string
+	/** A query of what the diagram shows, in a tab of its own */
+	onQueryText?: (schema: string, query: string) => void
 	layout?: LayoutPort
 }
 

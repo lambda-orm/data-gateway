@@ -302,7 +302,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 			const content = project.file ? appContents[appKey(schema, project.name)] : appContentOf(project.content)
 			const problems = problemsOfProject(problemsIn(schema), project.name)
 			return [
-				<Row key={key} level={level} label={problems.length ? <span className="lw-has-problem">{project.name} <ProblemMark problems={problems} /></span> : project.name} icon={<Icons.projects />}
+				<Row key={key} level={level} label={problems.length ? <span className="lw-has-problem">{project.name} <ProblemMark problems={problems} /></span> : project.name} icon={<Icons.project />}
 					title={problems.length ? problems.map(p => p.message).join('\n') : project.file ?? 'lambdaORM.yaml'}
 					expanded={expanded.has(key)} onToggle={() => { toggle(key); if (!expanded.has(key)) loadProject(schema, project) }}
 					onOpen={openProject(schema, project)} actions={elementCreators(schema, project.name, [])} />,
@@ -623,7 +623,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 
 	const creators = (schema: string, parentId?: string, top = false) => (
 		<MenuButton label={m.add} icon={<Icons.plus />} items={[
-			{ label: top ? a.newProject : m.newFolder, icon: <Icons.folderPlus />, onClick: () => setDialog({ kind: 'folder', schema, parentId, project: top }) },
+			{ label: top ? a.newProject : m.newFolder, icon: top ? <Icons.project /> : <Icons.folderPlus />, onClick: () => setDialog({ kind: 'folder', schema, parentId, project: top }) },
 			{ label: m.newQuery, icon: <Icons.queryPlus />, onClick: () => onNewQuery(schema, parentId) },
 			...(onNewScript ? [{ label: m.newScript, icon: <Icons.terminal />, onClick: () => onNewScript(schema, parentId) }] : []),
 			...(onNewDiagram ? [{ label: m.newDiagram, icon: <Icons.diagramPlus />, onClick: () => onNewDiagram(schema, parentId) }] : []),
@@ -644,7 +644,7 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 			)
 			const row = (
 				<Row key={item.id} level={level} label={item.name} title={item.description ? `${item.name}\n${item.description}` : item.name}
-					icon={isFolder ? <Icons.folder /> : item.kind === 'performanceTest' ? <Icons.performance /> : item.kind === 'panel' ? <Icons.dashboard /> : item.kind === 'diagram' ? (item.stage ? <Icons.stages /> : <Icons.diagram />) : item.kind === 'query' && item.mode === 'script' ? <Icons.terminal /> : <Icons.query />}
+					icon={isFolder ? item.parentId ? <Icons.folder /> : <Icons.project /> : item.kind === 'performanceTest' ? <Icons.performance /> : item.kind === 'panel' ? <Icons.dashboard /> : item.kind === 'diagram' ? (item.stage ? <Icons.stages /> : <Icons.diagram />) : item.kind === 'query' && item.mode === 'script' ? <Icons.terminal /> : <Icons.query />}
 					expanded={isFolder ? expanded.has(key) : undefined} active={item.id === activeId}
 					onToggle={isFolder ? () => toggle(key) : undefined} onOpen={isFolder ? undefined : () => onOpen(item)}
 					drag={item.parentId ? item.id : undefined}

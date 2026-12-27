@@ -81,7 +81,7 @@ export const CreateMenu: React.FC<{
 					items: !can?.applicationWrite
 						? []
 						: [
-								...(api?.createProject ? [{ label: 'project', icon: <Icons.projects />, onClick: () => props.onCreating({ kind: 'project' }) }] : []),
+								...(api?.createProject ? [{ label: 'project', icon: <Icons.project />, onClick: () => props.onCreating({ kind: 'project' }) }] : []),
 								...(api?.addProjectElement ? APP_ELEMENT_KINDS.map(kind => ({ label: kind, icon: elementIcon[kind], onClick: () => props.onCreating({ kind: 'element', element: kind }) })) : [])
 							]
 				},

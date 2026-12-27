@@ -207,10 +207,6 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-app .lw-space select, .dg-app .lw-space input:not([type="checkbox"]):not([type="radio"]) { padding: 4px 8px; border-radius: 6px; }
 .dg-app .lw-space .lw-header .lw-tool, .dg-app .lw-space button.lw-icon { padding: 0; }
 .dg-app .lw-space .dg-pane button { padding: 5px 12px; }
-/* a diagram fills its tab: the canvas takes the height its bar and hint leave */
-.dg-page .lw-tabs > [role="tabpanel"] > .lw-diagram-tab { height: 100%; display: flex; flex-direction: column; }
-.dg-page .lw-diagram-tab > .lw-diagram { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.dg-page .lw-diagram-tab .lw-diagram-view { flex: 1 1 auto; min-height: 320px; height: auto !important; }
 
 /* the menu of the app, at the start of the bar: λORM */
 .dg-app-menu { margin: 0; flex: none; }
