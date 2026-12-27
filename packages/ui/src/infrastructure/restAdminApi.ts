@@ -1,4 +1,4 @@
-import { SourceRelated, SourceRemoval, FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, KnownProjectPlan, KnownSchemaDetail, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
+import { SourceRelated, SourceRemoval, FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, WizardPreviewRequest, KnownProjectPlan, KnownSchemaDetail, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
 import type { StoredReport } from '../domain/performanceTest'
 import { GatewayRequestError, HeadersProvider } from './restQueryApi'
@@ -229,7 +229,7 @@ export class RestAdminApi implements AdminApiPort {
 		return (await this.request('/schema-wizard/structure', { body: request })).body as SourceStructure
 	}
 
-	public async wizardPreview (request: WizardTarget & PullSelection & { entities: string[], stage?: string }) {
+	public async wizardPreview (request: WizardPreviewRequest) {
 		return (await this.request('/schema-wizard/preview', { body: request })).body as WizardPreview
 	}
 

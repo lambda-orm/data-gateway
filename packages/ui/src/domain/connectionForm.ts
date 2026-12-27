@@ -39,7 +39,7 @@ interface Spec {
 	write: (form: ConnectionForm) => Json
 }
 
-export const DEFAULT_PORTS: Record<string, number> = { PostgreSQL: 5432, MySQL: 3306, MariaDB: 3306, SqlServer: 1433, Oracle: 1521, MongoDB: 27017 }
+export const DEFAULT_PORTS: Record<string, number> = { PostgreSQL: 5432, MySQL: 3306, MariaDB: 3306, SqlServer: 1433, Oracle: 1521, MongoDB: 27017, FerretDB: 27017, TimescaleDB: 5432, Greenplum: 5432, CrateDB: 5432, H2: 5435, GreptimeDB: 4002, Redis: 6379, Valkey: 6379, Cassandra: 9042, ScyllaDB: 9042 }
 
 const isObject = (v: unknown): v is Record<string, Json> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
@@ -69,7 +69,7 @@ export const takesVariable = (field: ConnectionField): boolean => !field.literal
 
 /** what the variable of a field keeps: in MongoDB the user and the password go inside a url, encoded */
 export const variableValueOf = (dialect: string | undefined, field: string, text: string): string =>
-	dialect === 'MongoDB' && ['user', 'password', 'authSource', 'replicaSet'].includes(field) ? encodeURIComponent(text) : text
+	(dialect === 'MongoDB' || dialect === 'FerretDB') && ['user', 'password', 'authSource', 'replicaSet'].includes(field) ? encodeURIComponent(text) : text
 
 const getAt = (object: Json, path: string[]): Json => path.reduce((v, k) => isObject(v) ? v[k] : undefined, object)
 const setAt = (object: Record<string, Json>, path: string[], value: Json) => {
@@ -282,17 +282,81 @@ const sqlite: Spec = {
 		: typeof connection === 'string' ? { values: { file: connection }, extra: {} } : byPaths([at('file', 'text')], {}).read(connection)
 }
 
+const postgres = (port: number): Spec => byPaths([
+	at('host', 'text', undefined, { placeholder: 'localhost' }),
+	at('port', 'number', undefined, { placeholder: String(port) }),
+	at('database', 'text'),
+	at('user', 'text'),
+	at('password', 'password'),
+	plain('max', 'number'),
+	plain('connectionTimeoutMillis', 'number'),
+	plain('options', 'text', { placeholder: '-c search_path=sales' })
+], { host: 'localhost', port: String(port) })
+
+const url = (placeholder: string) => at('url', 'text', undefined, { placeholder })
+const user = [at('user', 'text'), at('password', 'password')]
+const database = at('database', 'text')
+
+/** a store that is asked by HTTP: its url, what is its own, and what goes with each request */
+const http = (placeholder: string, ...own: PathField[]): Spec => byPaths([
+	url(placeholder), ...own, plain('headers', 'json', { placeholder: '{"X-Scope-OrgID": "acme"}' }), at('timeout', 'number', undefined, { literal: true })
+], {})
+/** how far back a query without a range of time looks */
+const lookback = plain('lookback', 'text', { placeholder: '1h' })
+
+/** several nodes, sentinels or a translation of addresses go in its extra (JSON) */
+const redis: Spec = byPaths([
+	at('host', 'text', undefined, { placeholder: 'localhost' }),
+	at('port', 'number', undefined, { placeholder: '6379' }),
+	database, ...user,
+	at('tls', 'checkbox', undefined, { default: false }),
+	plain('cluster', 'checkbox', { default: false })
+], { host: 'localhost', port: '6379' })
+const cassandra: Spec = byPaths([
+	at('host', 'text', undefined, { placeholder: 'localhost' }),
+	at('port', 'number', undefined, { placeholder: '9042' }),
+	plain('keyspace', 'text'), ...user,
+	plain('singleNode', 'checkbox', { default: false })
+], { host: 'localhost', port: '9042' })
+const elastic: Spec = byPaths([url('http://localhost:9200'), ...user, plain('apiKey', 'password')], {})
+
 const SPECS: Record<string, Spec> = {
-	PostgreSQL: byPaths([
-		at('host', 'text', undefined, { placeholder: 'localhost' }),
-		at('port', 'number', undefined, { placeholder: '5432' }),
-		at('database', 'text'),
-		at('user', 'text'),
-		at('password', 'password'),
-		plain('max', 'number'),
-		plain('connectionTimeoutMillis', 'number'),
-		plain('options', 'text', { placeholder: '-c search_path=sales' })
-	], { host: 'localhost', port: '5432' }),
+	PostgreSQL: postgres(5432),
+	TimescaleDB: postgres(5432),
+	Greenplum: postgres(5432),
+	CrateDB: sql(5432, 'max'),
+	H2: sql(5435, 'max'),
+	GreptimeDB: sql(4002, 'connectionLimit'),
+	FerretDB: mongo,
+	LibSQL: byPaths([at('file', 'text', undefined, { placeholder: 'data/database.db' }), url('http://localhost:8080'), plain('authToken', 'password')], {}),
+	Redis: redis,
+	Valkey: redis,
+	Etcd: byPaths([url('http://localhost:2379'), ...user], {}),
+	Cassandra: cassandra,
+	ScyllaDB: cassandra,
+	CouchDB: byPaths([url('http://localhost:5984'), database, ...user], {}),
+	Couchbase: byPaths([url('http://localhost:8093'), ...user, plain('keyspace', 'text', { placeholder: 'bucket.scope.collection' })], {}),
+	CosmosDBNoSQL: byPaths([plain('endpoint', 'text', { placeholder: 'https://account.documents.azure.com' }), plain('key', 'password'), database, plain('container', 'text', { placeholder: 'lambdaorm' })], {}),
+	DynamoDB: byPaths([
+		plain('region', 'text', { placeholder: 'eu-west-1' }), plain('accessKeyId', 'text'), plain('secretAccessKey', 'password'), plain('sessionToken', 'password'),
+		plain('tablePrefix', 'text'), plain('endpoint', 'text', { placeholder: 'http://localhost:8000' })
+	], {}),
+	Elasticsearch: elastic,
+	OpenSearch: elastic,
+	Quickwit: byPaths([url('http://localhost:7280/api/v1/_elastic'), ...user], {}),
+	Solr: byPaths([url('http://localhost:8983/solr'), plain('core', 'text'), ...user], {}),
+	InfluxDB: byPaths([url('http://localhost:8181'), database, plain('token', 'password')], {}),
+	TDengine: byPaths([url('http://localhost:6041'), database, ...user], {}),
+	IoTDB: byPaths([url('http://localhost:18080'), database, ...user], {}),
+	Machbase: byPaths([url('http://localhost:5654'), plain('token', 'password')], {}),
+	Loki: http('http://localhost:3100', lookback),
+	Tempo: http('http://localhost:3200', lookback),
+	Prometheus: http('http://localhost:9090', lookback, plain('step', 'text', { placeholder: '1m' })),
+	VictoriaMetrics: http('http://localhost:8428', lookback, plain('step', 'text', { placeholder: '1m' })),
+	VictoriaLogs: http('http://localhost:9428', lookback),
+	VictoriaTraces: http('http://localhost:10428', lookback),
+	GreptimeDBHttp: http('http://localhost:4000', database, ...user),
+	OpenObserve: http('http://localhost:5080', ...user, plain('organization', 'text', { placeholder: 'default' }), lookback),
 	MySQL: sql(3306, 'connectionLimit'),
 	MariaDB: sql(3306, 'connectionLimit'),
 	SqlServer: byPaths([
@@ -392,10 +456,16 @@ export const plainSecretIn = (connection: unknown): boolean => {
 		if (isObject(v)) { for (const [k, x] of Object.entries(v)) walk(x, k); return }
 		if (Array.isArray(v)) { v.forEach(x => walk(x)); return }
 		if (typeof v !== 'string' || !v) return
-		if ((key && /password|secret|token|pwd/i.test(key) && !isReference(v)) || passwordInUrl(v)) found = true
+		if ((key && /password|secret|token|pwd|^api_?key$|^key$/i.test(key) && !isReference(v)) || passwordInUrl(v)) found = true
 	}
 	walk(value)
 	return found
+}
+
+/** the first field of the form with a secret written (password, token, apiKey…), not from a variable */
+export const secretFieldOf = (dialect: string | undefined, connection: unknown): string | undefined => {
+	const form = formOf(dialect, connection)
+	return form && fieldsOf(dialect).find(f => f.kind === 'password' && !!form.values[f.key] && !isReference(form.values[f.key]))?.key
 }
 
 /**
@@ -404,10 +474,10 @@ export const plainSecretIn = (connection: unknown): boolean => {
  */
 export const passwordInVariable = (dialect: string | undefined, connection: unknown, name: string): { connection: Json, value: string } | undefined => {
 	const form = formOf(dialect, connection)
-	const password = form?.values.password
-	if (!form || typeof password !== 'string' || !password || isReference(password)) return undefined
-	const kept = connectionOf(dialect, { ...form, values: { ...form.values, password: `\${${name}}` } })
-	return plainSecretIn(kept) ? undefined : { connection: kept, value: variableValueOf(dialect, 'password', password) }
+	const field = secretFieldOf(dialect, connection)
+	if (!form || !field) return undefined
+	const kept = connectionOf(dialect, { ...form, values: { ...form.values, [field]: `\${${name}}` } })
+	return plainSecretIn(kept) ? undefined : { connection: kept, value: variableValueOf(dialect, field, form.values[field] as string) }
 }
 
 /** the initial values of a new connection of a dialect (its port) */

@@ -147,7 +147,9 @@ change.
 `structure` and `preview` take the `schema` they go to and the `source` (`{ name, dialect?, connection? }`, with the
 `variables` it uses), or `known` or `openapi`; `preview` also `stage`, `entities`, `columns`, `names`, `tablePrefix` (left
 out of the names of the entities) and `entityPrefix` (put before them). `known.dialect: "Mock"` is the sample data of the
-product: the source is written with the SQLite of `known-mock`, made before the schema is written.
+product: the source is written with the SQLite of `known-mock`, made before the schema is written. With `onlySource: true`
+(9.42.0) `preview` adds the source of a new connection without entities, and doesn't connect to it: for an engine without
+tables to read.
 
 ## The commands
 

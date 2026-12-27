@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **A source of an engine without tables to read** (`Redis`, `Cassandra`, `Elasticsearch`, `Prometheus`…) can be added by the wizard:
+  `POST /admin/schema-wizard/preview` with `onlySource: true` adds it with its mapping and its place in the stage, without entities.
+- **The test of a connection works with every engine**: one that isn't asked in SQL was sent a `SELECT 1`. Now its server is
+  reached, by its url, its endpoint or its host; `FerretDB` is pinged as MongoDB.
+- λORM 0.3.3, with the stores of telemetry (`Loki`, `Tempo`, `Prometheus`…), and the driver of `Cassandra` and `ScyllaDB`, that wasn't in it.
+
 ### 9.41.0 (2026-12-26)
 
 - **The workbench is kept in a file for its root and one for each project** (`workbench/workbench.yaml`, `workbench/projects/<name>.yaml`), as the

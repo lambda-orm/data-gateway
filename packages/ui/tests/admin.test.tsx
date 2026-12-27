@@ -500,6 +500,7 @@ describe('new and removed schemas', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Unknown' }))
 		await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false))
 		fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+		fireEvent.click(await screen.findByRole('button', { name: 'PostgreSQL' }))
 		fireEvent.change(await screen.findByLabelText('source name'), { target: { value: 'rfam' } })
 		fireEvent.change(screen.getByLabelText('host'), { target: { value: 'db' } })
 		const next = screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement

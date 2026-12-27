@@ -27,7 +27,7 @@ right. The tab is not kept with the workspace: closing it, or reloading the page
 | Origin | For | Its steps |
 | --- | --- | --- |
 | **Known** | the database, the API or the MCP server of a product λORM knows: its entities are ready, and nothing has to be connected | Origin → Version and database → Entities and properties → Project → Connection → Review |
-| **Unknown** | any other database, or a REST API with its OpenAPI document (Swagger): its entities are read from it | Origin → Connection → Entities → Properties → Review |
+| **Unknown** | any other database, or a REST API with its OpenAPI document (Swagger): its entities are read from it | Origin → Engine → Connection → Entities → Properties → Review |
 
 The link **fill in its form**, under them, opens the [form of a source](Sources.md) for the rest: an API without that
 document (`Http`, `Grpc`, `Mcp`), or an empty source.
@@ -116,14 +116,30 @@ closes the tab; the schema reloads with the new source. If the project can't be 
 
 ## Any other database {#unknown}
 
+### Engine {#unknown-engine}
+
+The engines λORM was tested with, in cards by pages of 20, 40 or 60. Each one says what it is (relational, documents,
+key-value, search, time series, observability…), its **license** and the type of it (open source; source available, with
+limits; commercial; an open standard), and what is taken from it. The search looks in all of that.
+
+| It says | What the wizard does |
+| --- | --- |
+| **Reads its tables** | the steps below: `PostgreSQL`, `MySQL`, `MariaDB`, `SqlServer`, `Oracle`, `SQLite`, `MongoDB`, `LibSQL`, `H2`, `CrateDB`, `Greenplum`, `TimescaleDB`, `GreptimeDB`, `FerretDB` |
+| **From its document** | [a REST API](#rest-api) |
+| **Only its source** | the engine has no tables that can be read (`Redis`, `Cassandra`, `Elasticsearch`, `Prometheus`…): from its connection it goes to the review, and adds the source with its mapping and its place in the stage. Its entities are written afterwards, in the [schema](Administration.md#forms) |
+
+A click on a card chooses it and goes on; **Choose another**, in the next step, comes back. It is offered from the
+gateway 9.42.0.
+
 ### Connection {#unknown-connection}
 
 ![The connection of a new source](images/ide-source-wizard-connection.png)
 
-The name of the source, its **Database** (the dialect), the optional **Prefix of its entities** and its connection, with
-the [form of its dialect](Sources.md#the-connection). **Test** connects and says in how many ms.
+The name of the source, the optional **Prefix of its entities** and its connection, with
+the [form of its engine](Sources.md#the-connection): each one asks what its own needs. **Test** connects and says in how many ms
+(of an engine without tables, that its server is reached).
 
-**The password** never goes to the `lambdaORM.yaml`: it is kept in a variable of the `.env` of the workspace, whose name
+**The password** (or the token, or the key) never goes to the `lambdaORM.yaml`: it is kept in a variable of the `.env` of the workspace, whose name
 the wizard says (`ORM_BILLING_PASSWORD`). When it can't be told apart from the rest (it is inside a URL, or in a
 header), the whole connection goes to a variable (`ORM_BILLING_CNX`). A field can also be taken from a variable that is
 there, with its button **${ }**.
@@ -157,7 +173,7 @@ their tables, so nothing has to be pushed.
 
 ## A REST API {#rest-api}
 
-With the database **Http**, the entities come from the OpenAPI document of the API (OpenAPI 3.x, or Swagger 2.0; JSON or
+With the engine **REST API (OpenAPI)** (`Http`), the entities come from the OpenAPI document of the API (OpenAPI 3.x, or Swagger 2.0; JSON or
 YAML, up to 10 MB): its URL, or a file with **Choose a file**. The API itself is not called.
 
 ![The OpenAPI document of an API](images/ide-source-wizard-openapi.png)

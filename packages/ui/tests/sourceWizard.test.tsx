@@ -72,13 +72,16 @@ const type = (label: string, value: string) => fireEvent.change(screen.getByLabe
 const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next' }))
 
 describe('the steps', () => {
-	const open = async (admin: AdminApiPort, source?: string, onDone = vi.fn()) => {
+	const open = async (admin: AdminApiPort, source?: string, onDone = vi.fn(), engine = 'PostgreSQL') => {
 		render(<SourceWizard admin={admin} schema="shop" source={source} locale="en" onClose={vi.fn()} onDone={onDone} />)
 		if (source) await waitFor(() => expect((screen.getByLabelText('source') as HTMLSelectElement).options.length).toBe(2))
 		else {
 			fireEvent.click(screen.getByRole('button', { name: 'Unknown' }))
 			await waitFor(() => expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(false))
 			next()
+			// its engine, by its card: looked for, as it may be on another page
+			type('Search by name, type or license', engine)
+			fireEvent.click(screen.getByRole('button', { name: engine }))
 		}
 	}
 
@@ -123,8 +126,7 @@ describe('the steps', () => {
 			entities: [{ name: 'Customers', mapping: '/customers', primaryKey: ['id'], properties: [{ name: 'id', mapping: 'id', type: 'integer', primaryKey: true }] }]
 		}
 		calls.wizardStructure.mockResolvedValue(found)
-		await open(admin)
-		type('dialect', 'Http')
+		await open(admin, undefined, undefined, 'REST API (OpenAPI)')
 		type('source name', 'crm')
 		const able = () => !(screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled
 		expect(able()).toBe(false)
@@ -147,11 +149,46 @@ describe('the steps', () => {
 		expect(calls.wizardPreview.mock.calls[0][0]).toMatchObject({ source: { connection: { url: 'https://api.shop/v1' } }, openapi: { url: 'https://api.shop/openapi.json' }, entities: ['/customers'] })
 	})
 
+	test('the engines: 20 by page, with their license; they are looked for by name, kind and license', async () => {
+		const { admin } = adminOf()
+		await open(admin)
+		fireEvent.click(screen.getByRole('button', { name: 'Choose another' }))
+		const cards = () => screen.getAllByRole('listitem').filter(li => li.closest('.lw-known-cards'))
+		expect(cards()).toHaveLength(20)
+		expect(screen.getByRole('button', { name: 'PostgreSQL' }).getAttribute('aria-pressed')).toBe('true')
+		fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+		expect(screen.queryByRole('button', { name: 'PostgreSQL' })).toBeNull()
+		const search = (text: string) => type('Search by name, type or license', text)
+		search('key-value bsd')
+		expect(cards()).toHaveLength(1)
+		expect(cards()[0].textContent).toContain('BSD-3-Clause')
+		expect(cards()[0].textContent).toContain('Open source')
+		expect(screen.getByRole('link', { name: 'Website: Valkey' }).getAttribute('href')).toBe('https://valkey.io')
+		search('no such engine')
+		expect(screen.getByText('No engine has that.')).toBeTruthy()
+	})
+
+	test('an engine without tables to read: only its source is added, its token in a variable', async () => {
+		const { admin, calls } = adminOf()
+		calls.wizardPreview.mockResolvedValue({ text: 'the yaml', stage: 'default', source: 'metrics', mapping: 'metrics', warnings: [], version: 'v1', entities: [], diff: { added: 1, removed: 0, hunks: [] } })
+		await open(admin, undefined, undefined, 'InfluxDB 3')
+		type('source name', 'metrics')
+		type('url', 'http://influx:8181')
+		type('token', 'abc')
+		expect(screen.getByText(/ORM_METRICS_TOKEN/)).toBeTruthy()
+		expect(screen.getByText(/only its source is added/)).toBeTruthy()
+		next()
+		await screen.findByText(/no database is read/)
+		expect(calls.wizardStructure).not.toHaveBeenCalled()
+		const asked = calls.wizardPreview.mock.calls[0][0]
+		expect(asked).toMatchObject({ onlySource: true, source: { name: 'metrics', dialect: 'InfluxDB', connection: { url: 'http://influx:8181', token: '${ORM_METRICS_TOKEN}' } }, variables: { ORM_METRICS_TOKEN: 'abc' } })
+		expect(asked.entities).toBeUndefined()
+	})
+
 	test('a document from a file, that doesn\'t say where the API is', async () => {
 		const { admin, calls } = adminOf()
 		calls.wizardStructure.mockResolvedValue({ ...structure, dialect: 'Http' })
-		await open(admin)
-		type('dialect', 'Http')
+		await open(admin, undefined, undefined, 'REST API (OpenAPI)')
 		type('source name', 'crm')
 		const file = Object.assign(new File(['x'], 'shop.yaml'), { text: async () => 'openapi: 3.0.0' })
 		fireEvent.change(screen.getByLabelText('openapi file'), { target: { files: [file] } })

@@ -107,10 +107,10 @@ fn sqlite_file(connection: &Value) -> Option<String> {
 async fn open(connections: &Connections, source: &Source, dialect: Dialect) -> Result<(), String> {
     let mut connection = connections.acquire(&source.name).await.map_err(|e| e.to_string())?;
     let asked = match dialect {
-        Dialect::MongoDB => mongo_ping(&source.connection).await,
+        Dialect::MongoDB | Dialect::FerretDB | Dialect::CosmosDB => mongo_ping(&source.connection).await,
         // a server of MCP by stdio is a program that λORM starts when it is used
         _ if dialect.as_str() == "Mcp" && text(&source.connection, "command").is_some() => Ok(()),
-        _ if matches!(dialect.as_str(), "Http" | "Grpc" | "Mcp") => reach(&source.connection).await,
+        _ if !takes_sql(dialect) => reach(dialect, &source.connection).await,
         Dialect::Oracle => connection
             .execute_sentence("SELECT 1 FROM DUAL")
             .await
@@ -152,14 +152,87 @@ async fn mongo_ping(connection: &Value) -> Result<(), String> {
     answer
 }
 
-/// An API (REST, gRPC or MCP) is reached when its host takes a TCP connection: what it answers depends on its plan
-async fn reach(connection: &Value) -> Result<(), String> {
-    let url = text(connection, "url").ok_or("the connection has no url")?;
-    let (host, port) = host_and_port(&url)?;
+/// Whether `SELECT 1` is a question for it
+fn takes_sql(dialect: Dialect) -> bool {
+    matches!(
+        dialect.as_str(),
+        "PostgreSQL"
+            | "MySQL"
+            | "MariaDB"
+            | "SqlServer"
+            | "Oracle"
+            | "OracleADW"
+            | "SQLjs"
+            | "SQLite"
+            | "SqlLite"
+            | "LibSQL"
+            | "H2"
+            | "CrateDB"
+            | "Greenplum"
+            | "TimescaleDB"
+            | "GreptimeDB"
+            | "AuroraPostgreSQL"
+            | "AuroraMySQL"
+            | "CloudSqlPostgreSQL"
+            | "CloudSqlMySQL"
+    )
+}
+
+/// An API or a store that isn't asked in SQL is reached when its host takes a TCP connection: what it answers depends on
+/// its plan
+async fn reach(dialect: Dialect, connection: &Value) -> Result<(), String> {
+    let (host, port) = address(dialect, connection)?;
     tokio::net::TcpStream::connect((host.as_str(), port))
         .await
         .map(|_| ())
         .map_err(|e| format!("{host}:{port}: {e}"))
+}
+
+/// Where it is: its url, its endpoint, its first contact point, or its host and port
+fn address(dialect: Dialect, connection: &Value) -> Result<(String, u16), String> {
+    let name = dialect.as_str();
+    let default = match name {
+        "Redis" | "Valkey" => Some(6379),
+        "Cassandra" | "ScyllaDB" => Some(9042),
+        _ => None,
+    };
+    let of = |address: &str| {
+        let full = if address.contains("://") {
+            address.to_owned()
+        } else {
+            format!("tcp://{address}")
+        };
+        let parsed = reqwest::Url::parse(&full).map_err(|e| format!("the url is not valid: {e}"))?;
+        let port = parsed.port().or(default);
+        match (parsed.host_str(), port) {
+            (Some(host), Some(port)) => Ok((host.trim_matches(['[', ']']).to_owned(), port)),
+            _ => host_and_port(address),
+        }
+    };
+    let first = || match connection.get("contactPoints") {
+        Some(Value::List(points)) => points.first().and_then(Value::as_str).map(str::to_owned),
+        _ => None,
+    };
+    if let Some(address) = text(connection, "url")
+        .or_else(|| text(connection, "endpoint"))
+        .or_else(first)
+    {
+        return of(&address);
+    }
+    if let Some(region) = text(connection, "region").filter(|_| name == "DynamoDB") {
+        return Ok((format!("dynamodb.{region}.amazonaws.com"), 443));
+    }
+    let default = default.ok_or("the connection has no url")?;
+    let port = match connection.get("port") {
+        None | Some(Value::Null) => default,
+        Some(port) => {
+            let port = port.to_js_string();
+            port.trim()
+                .parse()
+                .map_err(|_| format!("the port `{port}` is not a number"))?
+        }
+    };
+    Ok((text(connection, "host").unwrap_or_else(|| "127.0.0.1".into()), port))
 }
 
 /// The host and port of the URL of an API (gRPC may come without its scheme: host:50051)
@@ -186,6 +259,49 @@ mod tests {
             mapping: None,
             connection: serde_json::from_value(connection).unwrap(),
         }
+    }
+
+    #[test]
+    fn where_a_store_is() {
+        let of =
+            |dialect: Dialect, connection: serde_json::Value| address(dialect, &source(dialect, connection).connection);
+        let at = |host: &str, port: u16| Ok((host.to_owned(), port));
+        let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        assert_eq!(of(Dialect::Redis, json("{}")), at("127.0.0.1", 6379));
+        assert_eq!(
+            of(Dialect::Redis, json(r#"{"host":"cache","port":6380}"#)),
+            at("cache", 6380)
+        );
+        assert_eq!(
+            of(Dialect::Redis, json(r#"{"host":"cache","port":"6381"}"#)),
+            at("cache", 6381)
+        );
+        assert!(of(Dialect::Redis, json(r#"{"port":"x"}"#)).is_err());
+        assert_eq!(
+            of(Dialect::Redis, json(r#"{"url":"redis://u:p@cache/1"}"#)),
+            at("cache", 6379)
+        );
+        assert_eq!(
+            of(Dialect::Redis, json(r#"{"url":"redis://cache:7000"}"#)),
+            at("cache", 7000)
+        );
+        assert_eq!(
+            of(Dialect::Cassandra, json(r#"{"contactPoints":["node1"]}"#)),
+            at("node1", 9042)
+        );
+        assert_eq!(
+            of(Dialect::Cassandra, json(r#"{"contactPoints":["node1:80"]}"#)),
+            at("node1", 80)
+        );
+        assert_eq!(
+            of(Dialect::Prometheus, json(r#"{"url":"http://prom:9090"}"#)),
+            at("prom", 9090)
+        );
+        assert_eq!(
+            of(Dialect::DynamoDB, json(r#"{"region":"eu-west-1"}"#)),
+            at("dynamodb.eu-west-1.amazonaws.com", 443)
+        );
+        assert!(of(Dialect::Prometheus, json("{}")).is_err());
     }
 
     #[test]
