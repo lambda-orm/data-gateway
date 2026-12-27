@@ -36,7 +36,7 @@
 	"scripts": {
 		"lint": "npx eslint -c ../../eslint.config.js \"src/**/*.{ts,tsx}\"",
 		"declarations": "node scripts/queryableDeclarations.mjs",
-		"build": "npm run declarations && npx vite build && npx vite build -c vite.elements.config.ts && npx tsc -p tsconfig.build.json",
+		"build": "npm run declarations && npx vite build && npx vite build -c vite.elements.config.ts && npx tsc -p tsconfig.build.json && node scripts/elementDeclarations.mjs",
 		"test": "npx vitest run",
 		"dist": "node ../../scripts/dist.mjs"
 	},

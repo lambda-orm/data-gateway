@@ -1,4 +1,4 @@
-import type { CompletionItem } from '../components/CodeEditor'
+import type { CompletionItem } from './completion'
 import { ExpressionLanguage } from '../application/ports'
 import { expressionCompletions } from './expressionCompletion'
 import { callNameOf, parseSignature, SignatureParam } from './functionSignature'

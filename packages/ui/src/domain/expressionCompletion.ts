@@ -1,4 +1,4 @@
-import type { CompletionItem } from '../components/CodeEditor'
+import type { CompletionItem } from './completion'
 import { ExpressionLanguage } from '../application/ports'
 
 /** What the values of the variables of a sentence can be, to suggest them inside quotes */

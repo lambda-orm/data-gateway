@@ -1,4 +1,4 @@
-import type { CompletionItem } from '../components/CodeEditor'
+import type { CompletionItem } from './completion'
 
 /**
  * The help of an editor as VSCode gives it (docs of the IDE): a tooltip over a name (its signature and what it does) and,
