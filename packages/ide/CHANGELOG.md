@@ -1,5 +1,13 @@
 # Changelog
 
+### 1.43.0 (2026-12-27)
+
+- **A new source starts by its engine**, in cards with a search: the 42 tested with λORM, each with its license, what can be read of it and the
+  form of its own connection. One without tables to read (Redis, Cassandra, Elasticsearch, Prometheus…) is added too; it needs the gateway 9.42.0.
+- **The diagram of a view or of a role has the whole tab**, with the button to create a query in the toolbar, as the other diagrams.
+- **Every diagram takes all the room there is**, down to the bottom of the window.
+- A project has an icon of its own in the explorer: it had the one of a folder.
+
 ### 1.42.0 (2026-12-26)
 
 - **The performance tests and their reports are kept in the workbench of the gateway**, with everything else, for everyone who uses the schema: they
