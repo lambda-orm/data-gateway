@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.42.0 (2026-12-27)
 
 - **A source of an engine without tables to read** (`Redis`, `Cassandra`, `Elasticsearch`, `Prometheus`…) can be added by the wizard:
   `POST /admin/schema-wizard/preview` with `onlySource: true` adds it with its mapping and its place in the stage, without entities.
