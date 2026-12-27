@@ -1,11 +1,13 @@
-import React, { useLayoutEffect, useEffect, useRef, useState } from 'react'
+import React, { useContext, useLayoutEffect, useEffect, useRef, useState } from 'react'
 import { BriefcaseBusiness, CircleHelp, Gauge, ListOrdered, Timer, ExternalLink, Check, ChevronLeft, Play, ArrowDownToLine, Funnel, Save, SlidersHorizontal, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, GripVertical, PackageSearch, Unplug, Globe, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Redo2, SaveAll, Maximize, Search, FilePen as SavePlus, Sprout, FlaskConical, Shield, Eye, UserCog, SquareFunction, DatabaseZap, Shuffle, List as ListIcon, TextCursorInput, type LucideIcon } from 'lucide-react'
 import { BarPlaceContext } from './BarPlace'
+import { OverlayPlaceContext } from './OverlayPlace'
 import { createPortal } from 'react-dom'
 
 /** A modal: the page behind can't be used; Escape or Cancel closes it. On the body: no panel clips it or covers it */
 export const Modal: React.FC<{ title: string, onClose: () => void, children: React.ReactNode, theme?: 'light' | 'dark' }> = ({ title, onClose, children, theme = 'light' }) => {
 	const box = useRef<HTMLDivElement>(null)
+	const place = useContext(OverlayPlaceContext)
 	useEffect(() => {
 		const previous = document.activeElement as HTMLElement | null
 		// only the one on top (a dialog opened from another one: the wizard and its tables to add)
@@ -30,7 +32,7 @@ export const Modal: React.FC<{ title: string, onClose: () => void, children: Rea
 				<BarPlaceContext.Provider value={undefined}>{children}</BarPlaceContext.Provider>
 			</div>
 		</div>,
-		document.body
+		place ?? document.body
 	)
 }
 
