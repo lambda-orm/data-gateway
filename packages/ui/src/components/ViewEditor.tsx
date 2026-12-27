@@ -7,6 +7,7 @@ import { AdminApiPort, QueryApiPort } from '../application/ports'
 import { AdminMessages, format } from '../domain/adminI18n'
 import { inheritanceOf } from '../domain/inheritance'
 import { Locale } from '../domain/i18n'
+import { modelEditMessagesOf } from '../domain/modelEditI18n'
 import { DomainDiagram } from './DomainDiagram'
 import type { LayoutPort } from '../infrastructure/elkLayout'
 import { ExpressionInput } from './ExpressionInput'
@@ -75,6 +76,8 @@ export interface ViewEditorProps {
 	m: AdminMessages
 	theme?: 'light' | 'dark'
 	locale?: string
+	/** A query of what the diagram shows, in a tab of its own (without it, the diagram doesn't offer it) */
+	onQueryText?: (schema: string, query: string) => void
 	/** where the boxes of the diagram go (ELK by default) */
 	layout?: LayoutPort
 }
@@ -119,7 +122,7 @@ export const childsOf = (domainEntities: Json[], entity: string): string[] => {
  * is resized: a view, its childs and filter, and of a property, its mask (readExp), exclude and default, or a new one;
  * a role, its read, write, readExp and writeExp, and of a property its read and write. Read only until Edit.
  */
-export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, information, element, onChange, editable, domainEntities, offered = [], api, admin, schema, m, theme, locale, layout }) => {
+export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, information, element, onChange, editable, domainEntities, offered = [], api, admin, schema, m, theme, locale, onQueryText, layout }) => {
 	const view = kind === 'view'
 	// the last tab chosen; a new one, in the first: its name is there
 	const first = information ? 'information' : 'config'
@@ -394,6 +397,21 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, information, eleme
 		const step = ev.key === 'ArrowLeft' ? 20 : ev.key === 'ArrowRight' ? -20 : 0
 		if (step) { ev.preventDefault(); setGrid(g => ({ ...g, width: Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, g.width + step)) })) }
 	}
+	/** what is chosen: its properties, or how to take it when a pattern or a parent brings it */
+	const chosen = (
+		<>
+			{selection && !selected && brought.has(selection.entity) && (
+				<>
+					<h4>{selection.entity}</h4>
+					<p className="lw-type">{format(brought.get(selection.entity)!.kind === 'pattern' ? m.viewByPattern : m.viewByChilds, { name: brought.get(selection.entity)!.of })}</p>
+					{editable && <button type="button" onClick={() => add([selection.entity])}>{m.roleAddEntity}</button>}
+				</>
+			)}
+			{selected && !selection?.field && entityGrid(selected)}
+			{selected && selection?.field && fieldGrid(selected, selection.field)}
+		</>
+	)
+	// List: beside the table, always
 	const side = grid.collapsed
 		? (
 			<aside className="lw-role-side lw-grid-collapsed" aria-label={m.roleSelection}>
@@ -410,17 +428,19 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, information, eleme
 					<button type="button" className="lw-icon" aria-label={m.gridCollapse} title={m.gridCollapse} aria-expanded onClick={() => setGrid(g => ({ ...g, collapsed: true }))}>»</button>
 				</div>
 				{!selection && <p className="lw-type">{view ? m.viewChooseHint : m.roleChooseHint}</p>}
-				{selection && !selected && brought.has(selection.entity) && (
-					<>
-						<h4>{selection.entity}</h4>
-						<p className="lw-type">{format(brought.get(selection.entity)!.kind === 'pattern' ? m.viewByPattern : m.viewByChilds, { name: brought.get(selection.entity)!.of })}</p>
-						{editable && <button type="button" onClick={() => add([selection.entity])}>{m.roleAddEntity}</button>}
-					</>
-				)}
-				{selected && !selection?.field && entityGrid(selected)}
-				{selected && selection?.field && fieldGrid(selected, selection.field)}
+				{chosen}
 			</aside>
 		)
+	// Diagram: over the drawing, which has the whole tab, and only while something of it is chosen
+	const over = selection && (selected || brought.has(selection.entity)) && (
+		<aside className="lw-model-panel" aria-label={m.roleSelection}>
+			<header>
+				<strong>{m.roleSelection}</strong>
+				<button type="button" className="lw-icon-button" aria-label={modelEditMessagesOf(locale).close} title={modelEditMessagesOf(locale).close} onClick={() => setSelection(undefined)}><Icons.close size={16} /></button>
+			</header>
+			{chosen}
+		</aside>
+	)
 
 	return (
 		<div className="lw-role-editor">
@@ -438,88 +458,85 @@ export const ViewEditor: React.FC<ViewEditorProps> = ({ kind, information, eleme
 						height="fill" theme={theme} ariaLabel={`${m.viewConfig} ${element?.name ?? ''}`} />
 				</div>
 			)}
-			{(tab === 'entities' || tab === 'diagram') && <div className="lw-role-body" style={{ ['--lw-grid-width' as string]: `${grid.collapsed ? 36 : grid.width}px` } as React.CSSProperties}>
+			{tab === 'entities' && <div className="lw-role-body" style={{ ['--lw-grid-width' as string]: `${grid.collapsed ? 36 : grid.width}px` } as React.CSSProperties}>
 				<div className="lw-role-main">
-					{tab === 'entities' && (
-						<>
-							<BarFilter barOnly value={filter} onChange={setFilter} label={explorerMessagesOf(locale).searchRows} />
-							<table className="lw-table" aria-label="entities">
-								<thead>
-									<tr>
-										<th>name</th>
-										{view ? <><th>childs</th><th>filter</th></> : <><th>read</th><th>write</th><th>readExp</th><th>writeExp</th></>}
-										<th>{m.roleFields}</th>{editable && <th />}
-									</tr>
-								</thead>
-								<tbody>
-									{entities.filter(e => rowHas(filter, e.name)).map(e => (
-										<tr key={e.name} className={selection?.entity === e.name ? 'lw-active' : undefined} onClick={() => setSelection({ entity: e.name })}>
-											<td><button type="button" className="lw-link">{e.name}</button></td>
-											{view
-												? (
-													<>
-														<td><input type="checkbox" aria-label={`${e.name} childs`} disabled={!editable} checked={e.childs === true} onClick={ev => ev.stopPropagation()}
-															onChange={ev => setEntity(e.name, x => ({ ...x, childs: ev.target.checked || undefined }))} /></td>
-														<td className="lw-type"><code>{e.filter ?? ''}</code></td>
-													</>
-												)
-												: (
-													<>
-														<td><input type="checkbox" aria-label={`${e.name} read`} disabled={!editable} checked={e.read === true} onClick={ev => ev.stopPropagation()}
-															onChange={ev => setEntity(e.name, x => ({ ...x, read: ev.target.checked || undefined }))} /></td>
-														<td><input type="checkbox" aria-label={`${e.name} write`} disabled={!editable} checked={e.write === true} onClick={ev => ev.stopPropagation()}
-															onChange={ev => setEntity(e.name, x => ({ ...x, write: ev.target.checked || undefined }))} /></td>
-														<td className="lw-type"><code>{e.readExp ?? ''}</code></td>
-														<td className="lw-type"><code>{e.writeExp ?? ''}</code></td>
-													</>
-												)}
-											<td className="lw-type">{chosenOf(e).length || props(e).some(p => p.exclude) ? [...fieldsOf(e.name).filter(f => has(e, f)), ...(view ? virtualsOf(e).map(p => `+${p.name}`) : [])].join(', ') : m.roleAllFields}</td>
-											{editable && <td><button type="button" className="lw-icon" aria-label={`${view ? m.viewRemoveEntity : m.roleRemoveEntity} ${e.name}`} title={view ? m.viewRemoveEntity : m.roleRemoveEntity} onClick={ev => { ev.stopPropagation(); remove(e.name) }}>×</button></td>}
-										</tr>
-									))}
-								</tbody>
-							</table>
-							{entities.length === 0 && <p className="lw-type">{m.empty}</p>}
-							{editable && (
-								<div className="lw-form-inline">
-									<select aria-label={m.roleAddEntity} value={adding} onChange={e => setAdding(e.target.value)}>
-										<option value="" />
-										{candidates.map(n => <option key={n} value={n}>{n}</option>)}
-									</select>
-									<input aria-label={`${m.roleAddEntity}: *`} placeholder="Customer*" value={isPattern(adding) || (adding && !candidates.includes(adding)) ? adding : ''}
-										onChange={e => setAdding(e.target.value)} />
-									<button type="button" disabled={!adding.trim()} onClick={() => { add([adding.trim()]); setSelection({ entity: adding.trim() }); setAdding('') }}>{m.roleAddEntity}</button>
-								</div>
-							)}
-						</>
-					)}
-					{tab === 'diagram' && (
-						<>
-							{empties.length > 0 && <p className="lw-type">{format(m.rolePatterns, { names: empties.join(', ') })}</p>}
-							{api && drawn.length > 0 && (
-								<DomainDiagram key="drawn" api={api} schema={schema} theme={theme} locale={locale as Locale | undefined} entities={drawn} detail="all" height="fill" layout={layout}
-									fieldSelection={{ chosen: chosenAll, onToggle: toggleField, onToggleAll: toggleAll }} via={Object.fromEntries([...brought].map(([n, b]) => [n, b.via]))}
-									entityTags={entityTags}
-									fieldNotes={fieldNotes}
-									onAddEntities={editable ? names => add(names) : undefined} childsOf={childs}
-									onRemoveEntity={editable ? name => { if (entities.some(e => e.name === name)) remove(name) } : undefined}
-									onSelectEntity={entity => setSelection({ entity })} onSelectField={(entity, field) => setSelection({ entity, field })} selection={selection} />
-							)}
-							{drawn.length === 0 && <p className="lw-type">{m.roleNoDiagram}</p>}
-							{editable && drawn.length === 0 && candidates.filter(n => known.has(n)).length > 0 && (
-								<div className="lw-form-inline">
-									<select aria-label={m.roleAddEntity} value={adding} onChange={e => setAdding(e.target.value)}>
-										<option value="" />
-										{candidates.filter(n => known.has(n)).map(n => <option key={n} value={n}>{n}</option>)}
-									</select>
-									<button type="button" disabled={!adding} onClick={() => { add([adding]); setAdding('') }}>{m.roleAddEntity}</button>
-								</div>
-							)}
-						</>
+					<BarFilter barOnly value={filter} onChange={setFilter} label={explorerMessagesOf(locale).searchRows} />
+					<table className="lw-table" aria-label="entities">
+						<thead>
+							<tr>
+								<th>name</th>
+								{view ? <><th>childs</th><th>filter</th></> : <><th>read</th><th>write</th><th>readExp</th><th>writeExp</th></>}
+								<th>{m.roleFields}</th>{editable && <th />}
+							</tr>
+						</thead>
+						<tbody>
+							{entities.filter(e => rowHas(filter, e.name)).map(e => (
+								<tr key={e.name} className={selection?.entity === e.name ? 'lw-active' : undefined} onClick={() => setSelection({ entity: e.name })}>
+									<td><button type="button" className="lw-link">{e.name}</button></td>
+									{view
+										? (
+											<>
+												<td><input type="checkbox" aria-label={`${e.name} childs`} disabled={!editable} checked={e.childs === true} onClick={ev => ev.stopPropagation()}
+													onChange={ev => setEntity(e.name, x => ({ ...x, childs: ev.target.checked || undefined }))} /></td>
+												<td className="lw-type"><code>{e.filter ?? ''}</code></td>
+											</>
+										)
+										: (
+											<>
+												<td><input type="checkbox" aria-label={`${e.name} read`} disabled={!editable} checked={e.read === true} onClick={ev => ev.stopPropagation()}
+													onChange={ev => setEntity(e.name, x => ({ ...x, read: ev.target.checked || undefined }))} /></td>
+												<td><input type="checkbox" aria-label={`${e.name} write`} disabled={!editable} checked={e.write === true} onClick={ev => ev.stopPropagation()}
+													onChange={ev => setEntity(e.name, x => ({ ...x, write: ev.target.checked || undefined }))} /></td>
+												<td className="lw-type"><code>{e.readExp ?? ''}</code></td>
+												<td className="lw-type"><code>{e.writeExp ?? ''}</code></td>
+											</>
+										)}
+									<td className="lw-type">{chosenOf(e).length || props(e).some(p => p.exclude) ? [...fieldsOf(e.name).filter(f => has(e, f)), ...(view ? virtualsOf(e).map(p => `+${p.name}`) : [])].join(', ') : m.roleAllFields}</td>
+									{editable && <td><button type="button" className="lw-icon" aria-label={`${view ? m.viewRemoveEntity : m.roleRemoveEntity} ${e.name}`} title={view ? m.viewRemoveEntity : m.roleRemoveEntity} onClick={ev => { ev.stopPropagation(); remove(e.name) }}>×</button></td>}
+								</tr>
+							))}
+						</tbody>
+					</table>
+					{entities.length === 0 && <p className="lw-type">{m.empty}</p>}
+					{editable && (
+						<div className="lw-form-inline">
+							<select aria-label={m.roleAddEntity} value={adding} onChange={e => setAdding(e.target.value)}>
+								<option value="" />
+								{candidates.map(n => <option key={n} value={n}>{n}</option>)}
+							</select>
+							<input aria-label={`${m.roleAddEntity}: *`} placeholder="Customer*" value={isPattern(adding) || (adding && !candidates.includes(adding)) ? adding : ''}
+								onChange={e => setAdding(e.target.value)} />
+							<button type="button" disabled={!adding.trim()} onClick={() => { add([adding.trim()]); setSelection({ entity: adding.trim() }); setAdding('') }}>{m.roleAddEntity}</button>
+						</div>
 					)}
 				</div>
 				{side}
 			</div>}
+			{tab === 'diagram' && (
+				<>
+					{empties.length > 0 && <p className="lw-type">{format(m.rolePatterns, { names: empties.join(', ') })}</p>}
+					{api && drawn.length > 0 && (
+						<DomainDiagram key="drawn" api={api} schema={schema} theme={theme} locale={locale as Locale | undefined} entities={drawn} detail="all" height="fill" layout={layout}
+							fieldSelection={{ chosen: chosenAll, onToggle: toggleField, onToggleAll: toggleAll }} via={Object.fromEntries([...brought].map(([n, b]) => [n, b.via]))}
+							entityTags={entityTags}
+							fieldNotes={fieldNotes}
+							onAddEntities={editable ? names => add(names) : undefined} childsOf={childs}
+							onRemoveEntity={editable ? name => { if (entities.some(e => e.name === name)) remove(name) } : undefined}
+							onQueryText={onQueryText} panelName="view" panel={over}
+							onSelectEntity={entity => setSelection({ entity })} onSelectField={(entity, field) => setSelection({ entity, field })} selection={selection} />
+					)}
+					{drawn.length === 0 && <p className="lw-type">{m.roleNoDiagram}</p>}
+					{editable && drawn.length === 0 && candidates.filter(n => known.has(n)).length > 0 && (
+						<div className="lw-form-inline">
+							<select aria-label={m.roleAddEntity} value={adding} onChange={e => setAdding(e.target.value)}>
+								<option value="" />
+								{candidates.filter(n => known.has(n)).map(n => <option key={n} value={n}>{n}</option>)}
+							</select>
+							<button type="button" disabled={!adding} onClick={() => { add([adding]); setAdding('') }}>{m.roleAddEntity}</button>
+						</div>
+					)}
+				</>
+			)}
 		</div>
 	)
 }

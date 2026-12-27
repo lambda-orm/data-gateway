@@ -126,11 +126,9 @@
   background: var(--lw-bg); border: 1px solid var(--lw-border); border-radius: var(--lw-radius); box-shadow: var(--lw-shadow-pop); }
 .lw-workbench .lw-menu-list button { border: 0; background: transparent; text-align: left; border-radius: 4px; white-space: nowrap; }
 .lw-workbench .lw-menu-list button:hover, .lw-workbench .lw-menu-list button:focus-visible { background: var(--lw-hover); }
-.lw-diagram-view { position: relative; overflow: hidden; border: 1px solid var(--lw-border); border-radius: 6px; cursor: grab; touch-action: none; user-select: none; }
+/* its height is the one it is given (useRoom): no column makes it smaller */
+.lw-diagram-view { position: relative; flex: none; overflow: hidden; border: 1px solid var(--lw-border); border-radius: 6px; cursor: grab; touch-action: none; user-select: none; }
 .lw-diagram-view:active { cursor: grabbing; }
-/* the diagram of a domain (its tab Diagram): the rest of the height of the tab */
-.lw-domain-diagram { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.lw-domain-diagram > .lw-diagram { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* the whole room of its view, whatever gives the view its height (a style, a flex column): 100% of a height that is not
    set would be the 150px of an SVG */
 .lw-diagram-svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -548,7 +546,7 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-modal:has(.lw-options) { width: min(640px, calc(100vw - 32px)); max-height: 85vh; overflow: auto; }
 
 /* the query wizard: the tables as a diagram on the left, the filter, order, page and the query on the right */
-.lw-modal:has(.lw-wizard) { width: min(1280px, calc(100vw - 32px)); height: min(820px, calc(100vh - 48px)); max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); resize: both; overflow: auto; display: flex; flex-direction: column; }
+.lw-modal:has(.lw-wizard) { width: calc(100vw - 32px); height: calc(100vh - 48px); max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); resize: both; overflow: auto; display: flex; flex-direction: column; }
 .lw-modal-back:has(.lw-wizard) { padding-top: 24px; }
 .lw-wizard { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; flex: 1 1 auto; min-height: 0; }
 .lw-wizard-diagram { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
@@ -639,13 +637,16 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-mapping-details dd { margin: 0; min-width: 0; }
 .lw-mapping-details dd .lw-cell { border-color: var(--lw-border) !important; }
 .lw-stage-diagram { display: flex; flex-direction: column; gap: var(--lw-space-2); height: 100%; min-height: 0; }
-.lw-stage-canvas { position: relative; flex: 1 1 auto; height: 62vh; min-height: 240px; overflow: hidden; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); touch-action: none; cursor: default; outline: none; user-select: none; -webkit-user-select: none; }
+.lw-stage-canvas { position: relative; flex: none; height: 62vh; min-height: 240px; overflow: hidden; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); touch-action: none; cursor: default; outline: none; user-select: none; -webkit-user-select: none; }
 .lw-stage-canvas.lw-tool-move, .lw-stage-canvas.lw-tool-move .lw-movable { cursor: grab; }
 .lw-stage-canvas .lw-movable { cursor: move; }
 .lw-stage-diagram > .lw-header { flex-wrap: wrap; }
 .lw-stage-arrow { cursor: pointer; outline: none; }
 .lw-stage-arrow:focus-visible path:nth-child(2) { stroke-width: 3; }
 .lw-stage-condition-panel { flex: none; min-height: 88px; max-height: 30vh; overflow: auto; padding: var(--lw-space-3); border: 1px solid var(--lw-border); border-radius: var(--lw-radius); background: var(--lw-panel); }
+/* with nothing chosen it is only a hint: a line, the room is for the diagram */
+.lw-stage-condition-panel:has(> .lw-hint:only-child) { min-height: 0; padding: 2px var(--lw-space-2); border-color: transparent; background: none; }
+.lw-stage-condition-panel > .lw-hint:only-child { margin: 0; }
 .lw-stage-condition-title { margin-bottom: var(--lw-space-2); }
 .lw-stage-condition-code .lw-expression-view { display: block; white-space: pre-wrap; font-size: var(--lw-text-md); }
 
@@ -1100,7 +1101,7 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-perf-form { padding: 10px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); }
 .lw-perf-form textarea { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
 .lw-perf-form fieldset { display: grid; gap: 8px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); }
-.lw-perf-diagram { overflow: auto; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); max-height: calc(100vh - 220px); }
+.lw-perf-diagram { overflow: auto; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); height: 62vh; box-sizing: content-box; }
 .lw-perf-results { display: flex; flex-direction: column; gap: 12px; }
 .lw-perf-runs { max-height: 220px; }
 .lw-perf-runs tr[aria-current="true"] > td { background: var(--lw-selected); }

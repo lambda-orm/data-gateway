@@ -5,6 +5,7 @@ import { format, messagesOf } from '../domain/i18n'
 import { DiagramOutline } from './DiagramOutline'
 import { ExpressionView } from './ExpressionView'
 import { Icons } from './dialogs'
+import { useRoom } from './useRoom'
 import { useBarViews } from './BarMenu'
 import { BarPlaceContext, InBar } from './BarPlace'
 import { DIAGRAM_FILES, saveDiagram } from '../infrastructure/diagramFile'
@@ -170,6 +171,9 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 		return { gateway, boxes, at }
 	}, [routing, locale, detail, orientation, moved, entityFilter])
 
+	// measured when its canvas is there: after its routing is read
+	const room = useRoom(canvas, 320, !error && !!routing && !!layout)
+	const early = useRef(false)
 	// the drawing as a whole: what fit shows
 	const bounds = () => {
 		if (!layout) return undefined
@@ -187,10 +191,12 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 	}
 	// shown whole the first time it can be measured (and after turning it or changing what it shows)
 	useEffect(() => {
-		if (fitted.current || !layout) return
+		// again when its height comes: it was fitted to the one it had before
+		if (!layout || (fitted.current && !(early.current && room !== undefined))) return
 		const box = canvas.current?.getBoundingClientRect()
 		if (!box || box.width === 0) return
 		fitted.current = true
+		early.current = room === undefined
 		fit()
 	})
 	const zoomBy = (factor: number, around?: Point) => {
@@ -411,7 +417,7 @@ export const StageDiagram: React.FC<StageDiagramProps> = ({ admin, schema, stage
 			{barred && <InBar place="search">{search}</InBar>}
 			{barred && <InBar place="tools">{tools}</InBar>}
 			{routing.unrouted.length > 0 && <p className="lw-hint lw-warning-text" role="status">{format(m.stageUnrouted, { names: routing.unrouted.join(', ') })}</p>}
-			<div ref={canvas} className={`lw-stage-canvas ${tool === 'move' ? 'lw-tool-move' : ''}`} style={{ background: colors.canvas }} tabIndex={0} onKeyDown={keys}
+			<div ref={canvas} className={`lw-stage-canvas ${tool === 'move' ? 'lw-tool-move' : ''}`} style={{ background: colors.canvas, height: room }} tabIndex={0} onKeyDown={keys}
 				onPointerDown={backgroundDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={pointerUp}>
 				<svg ref={svg} width="100%" height="100%" role="img" aria-label={format(m.stageDiagramOf, { name: stage })} style={{ display: 'block' }}>
 					<defs>

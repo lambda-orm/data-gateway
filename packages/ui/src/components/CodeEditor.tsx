@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { queryTokens } from '../domain/queryTokens'
 import type * as Monaco from 'monaco-editor'
 import { EditorMarker } from '../domain/workspace'
@@ -7,7 +7,7 @@ import { EXPRESSION_CONSTANTS, STAGE_SOURCE_VARIABLES } from '../domain/expressi
 import type { LambdaKind } from '../domain/lambdaCompletion'
 import { formatYaml } from '../domain/yamlFormat'
 import { Check, ChevronsDownUp, ChevronsUpDown, Copy, ListOrdered, Map as MapIcon, Redo2, Search, TextWrap, Undo2 } from 'lucide-react'
-import { fillHeightOf } from './fillHeight'
+import { useRoom } from './useRoom'
 import { activeParameterOf, callAt, hoverOf, itemOf, parametersOf, wordAt } from '../domain/editorHelp'
 import { saveText, useBarExports } from './Exports'
 import { FindInText, TextSearch } from './TextSearch'
@@ -384,22 +384,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, languag
 	// 'fill': from the top of the editor to the bottom of the window, less what goes under it (the paddings and borders of
 	// what holds it, what follows it), so that nothing scrolls but the editor
 	const box = useRef<HTMLDivElement>(null)
-	const [fillHeight, setFillHeight] = useState<number>()
-	// before it is painted: it opens at its height, it doesn't grow to it
-	useLayoutEffect(() => {
-		if (height !== 'fill') return
-		const update = () => {
-			const el = box.current
-			if (!el || !el.offsetParent) return
-			setFillHeight(Math.max(minHeight, fillHeightOf(el)))
-		}
-		update()
-		window.addEventListener('resize', update)
-		const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update)
-		if (box.current?.parentElement) observer?.observe(box.current.parentElement)
-		observer?.observe(document.body)
-		return () => { window.removeEventListener('resize', update); observer?.disconnect() }
-	}, [height, minHeight])
+	const fillHeight = useRoom(box, minHeight, height === 'fill')
 	const size = height === 'fill' ? (fillHeight ?? 400) : height
 	// a YAML (not a line of a form) has a toolbar above it: expand, collapse (all, to a level), find, copy, wrap, format
 	const tooled = language === 'yaml' && !compact

@@ -285,7 +285,7 @@ const DomainYaml: React.FC<{ domain: () => Promise<DomainInfo>, schema: string, 
 			)}
 			{section === 'config' && (text === undefined ? <div className="lw-muted">{loading}</div> : <CodeEditor searchable locale={locale} ariaLabel="domain" language="yaml" readOnly value={text} onChange={() => undefined} theme={theme} height="fill" />)}
 			{section === 'diagram' && (entities === undefined ? <div className="lw-muted">{loading}</div> : (
-				<div tabIndex={-1} className="lw-diagram-tab lw-domain-diagram">
+				<div tabIndex={-1} className="lw-diagram-tab">
 					<DomainDiagram api={api} schema={schema} theme={theme} locale={locale} entities={entities} height="fill"
 						positions={positions} onPositionsChange={p => setPositions(p)} onOpenEntity={onOpenEntity} exportName={`domain ${schema || '/'}`} />
 				</div>
@@ -1458,7 +1458,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 									if (!focus) return null
 									const elementForm = (
 										<SchemaForms admin={adminApi} api={r.api} theme={theme} schema={tab.schema ?? ''} writable={canSection(can, sectionOfElement(focus.section), 'write')} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
-											focus={focus} editRequest={tab.editRequest} removeRequest={tab.removeRequest} onChanged={changed => elementChanged(tab.id, changed)}
+											onQueryText={queryOfDiagram(conn)} focus={focus} editRequest={tab.editRequest} removeRequest={tab.removeRequest} onChanged={changed => elementChanged(tab.id, changed)}
 											onDone={focus.section === 'mappings' ? undefined : () => elementDone(conn, tab)} onOpenElement={other => openElement(conn, tab.schema ?? '', other)} />
 									)
 									// a source: its view, with its form in the tab Information and its diagram (docs/SOURCE.md §4)

@@ -113,7 +113,11 @@ window. It draws the entities of the view or the role, with a check on each
 property, and also those that a pattern (`Case*`) or the `childs` of another entity bring: a dashed border and, in
 their header, what brings them. Its rows show no types: only `readExp` on a property that has one; the header of each
 entity says what the view or the role says of it (a role: `write`, `readExp`, `writeExp`; a view: `filter`).
-**Find an entity** goes to its box, keeping the zoom, and shows it in the property grid of the form.
+**Find an entity** goes to its box, keeping the zoom, and shows what the view or the role has of it.
+
+The diagram has the whole tab. A click on an entity or on a property opens, over its right side, the property grid of
+what is chosen; its × closes it, and its edge is dragged to resize it. **Query this diagram**, in the bar over the
+tabs, opens a new query with the entities it shows.
 
 ## The diagram of a stage
 
