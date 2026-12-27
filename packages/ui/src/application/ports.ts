@@ -403,7 +403,7 @@ export interface AdminApiPort {
 	/** the tables of a connection that is not saved yet, or of a source of a schema (docs/SOURCE.md §11; data-gateway ≥ 9.38) */
 	wizardStructure? (request: WizardTarget): Promise<SourceStructure>
 	/** the lambdaORM.yaml with the tables and columns chosen; nothing is written (data-gateway ≥ 9.38) */
-	wizardPreview? (request: WizardTarget & PullSelection & { entities: string[], stage?: string }): Promise<WizardPreview>
+	wizardPreview? (request: WizardPreviewRequest): Promise<WizardPreview>
 	removeWorkspace (path: string): Promise<{ trash: string }>
 	/** what is saved in every workspace; undefined when it didn't change since that version */
 	workbench (version?: string): Promise<{ version: string, items: (SavedItem & { version?: string })[], problems?: WorkbenchProblem[], kinds?: string[] } | undefined>
@@ -492,6 +492,9 @@ export interface WizardTarget {
 	/** variables that are not in the .env yet: the connection may name them */
 	variables?: Record<string, string>
 }
+
+/** What is taken of a source; onlySource: nothing, an engine without tables to read (data-gateway ≥ 9.42) */
+export type WizardPreviewRequest = WizardTarget & PullSelection & { stage?: string } & ({ entities: string[], onlySource?: undefined } | { entities?: undefined, onlySource: true })
 
 /** The lambdaORM.yaml the wizard would leave */
 export interface WizardPreview {

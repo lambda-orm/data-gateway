@@ -90,6 +90,11 @@ struct Chosen {
     is_new: bool,
 }
 
+/// Only the source is added, without entities: an engine that has no tables to read (a key-value store, metrics, an API)
+fn only_source(body: &Value) -> bool {
+    body.get("onlySource") == Some(&json!(true))
+}
+
 fn chosen(body: &Value, schema: &Value) -> GatewayResult<Chosen> {
     let source = body
         .get("source")
@@ -115,7 +120,7 @@ fn chosen(body: &Value, schema: &Value) -> GatewayResult<Chosen> {
     };
     let dialect = text_at(from, "dialect").ok_or_else(|| validation("dialect is required"))?;
     let dialect = Dialect::parse(dialect).ok_or_else(|| validation(format!("unknown dialect \"{dialect}\"")))?;
-    if matches!(dialect.as_str(), "Http" | "Grpc" | "Mcp") && !known {
+    if matches!(dialect.as_str(), "Http" | "Grpc" | "Mcp") && !known && !only_source(body) {
         return Err(validation(format!(
             "a source of {} is an API: it has no tables to read (a REST one, from its OpenAPI document: openapi)",
             dialect.as_str()
@@ -138,7 +143,7 @@ async fn reader(schema: Value, source: &Chosen, variables: &BTreeMap<String, Str
         mapping: None,
         connection: connection_of(source.dialect, &source.connection, variables)?,
     };
-    if source.dialect == Dialect::SQLjs
+    if matches!(source.dialect.as_str(), "SQLjs" | "SQLite" | "SqlLite" | "LibSQL")
         && let Some(file) = solved.connection.get("file").and_then(h3lp::Value::as_str)
         && file != ":memory:"
         && !std::path::Path::new(file).exists()
@@ -343,6 +348,7 @@ pub(super) fn free_name(wanted: &str, taken: &BTreeSet<String>) -> String {
 }
 
 /// What was chosen of the database, by its names
+#[derive(Default)]
 pub(super) struct Selection {
     pub tables: Vec<String>,
     pub columns: Option<HashMap<String, Vec<String>>>,
@@ -507,7 +513,17 @@ impl AdminService {
         {
             self.require(principal, "infrastructure.write", &normalize_path(path))?;
         }
-        let selection = Selection::of(body)?;
+        let alone = only_source(body);
+        if alone && (known.is_some() || !source.is_new) {
+            return Err(validation(
+                "onlySource is for a new source by its connection: not of a known product, nor with a document",
+            ));
+        }
+        let selection = if alone {
+            Selection::default()
+        } else {
+            Selection::of(body)?
+        };
         let stages = names(list(&before, "/infrastructure/stages"));
         let stage = match text_at(body, "stage") {
             Some(stage) if stages.contains(stage) => stage.to_owned(),
@@ -534,7 +550,9 @@ impl AdminService {
             };
             let mut mapped: Value;
             let mut found: Vec<Value>;
-            if let Some(known) = &known {
+            if alone {
+                (found, mapped) = (Vec::new(), json!([]));
+            } else if let Some(known) = &known {
                 let taken = known.take(&selection, list(&before, "/domain/enums"))?;
                 left_out = taken.dropped;
                 found = taken.entities;
@@ -827,6 +845,17 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(names(list(&read, "/entities")).len(), 2, "{read}");
+        // an engine without tables to read: only its source, with its mapping and its place in the stage; it isn't asked
+        let cache = json!({ "name": "cache", "dialect": "Redis", "connection": { "host": "127.0.0.1", "port": 1 } });
+        let alone = json!({ "path": "lab", "name": "Lab", "source": cache, "onlySource": true });
+        let preview = admin.wizard_preview(&who, &alone).await.unwrap();
+        assert_eq!(preview["entities"], json!([]));
+        let written = AdminService::parsed(preview["text"].as_str().unwrap()).unwrap();
+        assert_eq!(written["infrastructure"]["sources"][0]["dialect"], "Redis", "{preview}");
+        assert_eq!(written["infrastructure"]["stages"][0]["sources"][0]["name"], "cache");
+        let known = json!({ "path": "lab", "source": cache, "onlySource": true, "known": { "name": "gitea" } });
+        assert!(admin.wizard_preview(&who, &known).await.is_err());
+
         // a missing variable, a missing file, an API: said, nothing created
         for wrong in [
             json!({ "source": source }),
@@ -880,6 +909,17 @@ mod tests {
             .write_schema(&who, "lab", Some(text), preview["version"].as_str())
             .await
             .unwrap();
+
+        // another source, alone, takes no entity of the first one
+        let mut second = alone.clone();
+        second["schema"] = json!("lab");
+        second.as_object_mut().unwrap().remove("path");
+        let preview = admin.wizard_preview(&who, &second).await.unwrap();
+        let after = AdminService::parsed(preview["text"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            after["infrastructure"]["stages"][0]["sources"],
+            json!([{ "name": "cache", "condition": "entity.in([])" }, { "name": "lab" }])
+        );
 
         // the same tables from another source: another name, and its own rule in the stage
         let other = |names: Value| {

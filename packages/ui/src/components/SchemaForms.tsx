@@ -1,3 +1,4 @@
+import { DIALECT_NAMES } from '../domain/dialects'
 import { changedByText } from '../domain/changedBy'
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -143,7 +144,6 @@ const TYPES = ['string', 'text', 'integer', 'decimal', 'number', 'boolean', 'dat
 /** the kinds of an index of the engine (docs/VECTOR_POINT_SQLJS.md §1): vectors (hnsw, ivfflat) and points (spatial) */
 const INDEX_TYPES = ['hnsw', 'ivfflat', 'spatial']
 const INDEX_DISTANCES = ['cosine', 'l2', 'ip']
-const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs', 'Http', 'Grpc', 'Mcp']
 const RELATION_TYPES = ['oneToMany', 'manyToOne', 'oneToOne']
 
 /** The list at a path of names: a segment after a list is the name of an item of it (views, crm, roles) */
@@ -751,7 +751,7 @@ export const SchemaForms: React.FC<SchemaFormsProps> = ({ admin, theme, schema, 
 			return (
 				<>
 					{describes && (isNew ? text('name') : shownPart && field('name', <input aria-label="name" readOnly value={draft.name ?? ''} />))}
-					{describes && select('dialect', DIALECTS)}
+					{describes && select('dialect', DIALECT_NAMES)}
 					{describes && select('mapping', names.mappings)}
 					{describes && description}
 					{/* the connection like DBeaver's: a form by dialect, a variable or its JSON, and Test (docs/SOURCE.md §10) */}

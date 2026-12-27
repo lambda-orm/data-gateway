@@ -1,3 +1,4 @@
+import { DIALECT_NAMES } from './dialects'
 import { fromYaml } from './results'
 
 /** A suggestion of the editor of a lambdaORM.yaml: a key where the cursor is, or a value of the key of its line */
@@ -9,7 +10,6 @@ export interface SchemaCompletion {
 }
 
 const TYPES = ['string', 'text', 'integer', 'decimal', 'number', 'boolean', 'date', 'dateTime', 'time', 'uuid', 'json', 'vector', 'point']
-const DIALECTS = ['PostgreSQL', 'MySQL', 'MariaDB', 'SqlServer', 'Oracle', 'MongoDB', 'SQLjs', 'Http', 'Grpc', 'Mcp']
 const RELATION_TYPES = ['oneToMany', 'manyToOne', 'oneToOne']
 
 /** the keys of an entity and of its parts: of domain.entities and of domain.abstracts (λORM ≥ 5) alike */
@@ -106,7 +106,7 @@ export const schemaCompletions = (text: string, lineNumber: number, column: numb
 		let options: string[] = []
 		if (key === 'type' && where.endsWith('properties.*')) options = TYPES
 		else if (key === 'type' && where.endsWith('relations.*')) options = RELATION_TYPES
-		else if (key === 'dialect') options = DIALECTS
+		else if (key === 'dialect') options = DIALECT_NAMES
 		else if (key === 'entity' && where.endsWith('relations.*')) options = names(schema?.domain?.entities)
 		// what an entity extends: another entity, or one of domain.abstracts
 		else if (key === 'extends' && (where === 'domain.entities.*' || where === 'domain.abstracts.*')) options = [...names(schema?.domain?.abstracts), ...names(schema?.domain?.entities)]
