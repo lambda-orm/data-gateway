@@ -119,6 +119,16 @@ pub(super) fn mock_file(workspace: &Path, known: &KnownSchema) -> PathBuf {
     workspace.join(data).join("mock").join(format!("{name}.sqlite"))
 }
 
+/// The connection a public source has in its schema (a database, an API or an MCP server anyone can use): written there, not
+/// in a variable of the environment
+fn public_connection<'a>(schema: &'a Value, dialect: &str) -> Option<&'a Value> {
+    list(schema, "/infrastructure/sources")
+        .iter()
+        .filter(|s| text_at(s, "dialect").is_some_and(|d| dialect_name(d) == dialect))
+        .filter_map(|s| s.get("connection"))
+        .find(|c| c.as_object().is_some_and(|c| !c.is_empty()) && !c.to_string().contains("${"))
+}
+
 /// The stages of a known schema: each one is a dialect, with its source and its mapping
 fn dialects(schema: &Value) -> Vec<(String, String, Value)> {
     let sources = list(schema, "/infrastructure/sources");
@@ -282,7 +292,7 @@ impl KnownSource {
             // the route of a list of an API needs its parameters
             let route = self
                 .mapped(name_of(entity))
-                .and_then(|m| m.pointer("/http/list"))
+                .and_then(|m| m.pointer("/http/list").or_else(|| m.pointer("/mcp/list")))
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             let properties = list(entity, "/properties")
@@ -414,21 +424,25 @@ impl KnownSource {
             })
             .collect();
         let mut out = json!({ "name": name, "mapping": table });
-        if let Some(http) = self.mapped(name_of(entity)).and_then(|m| m.get("http")) {
+        // the routes of an API, or the tools of an MCP server
+        for calls in ["http", "mcp"] {
+            let Some(said) = self.mapped(name_of(entity)).and_then(|m| m.get(calls)) else {
+                continue;
+            };
             // what it says of its properties, by their names now; one that is not taken is not sent
-            let mut http = http.clone();
+            let mut said = said.clone();
             for key in ["filters", "params"] {
-                if let Some(all) = http.get(key).and_then(Value::as_array) {
+                if let Some(all) = said.get(key).and_then(Value::as_array) {
                     let all: Vec<Value> = all.iter().filter_map(|p| renamed(p, taken)).collect();
                     if all.is_empty() {
-                        http.as_object_mut().expect("an object").remove(key);
+                        said.as_object_mut().expect("an object").remove(key);
                     } else {
-                        http[key] = Value::from(all);
+                        said[key] = Value::from(all);
                     }
                 }
             }
-            if http.as_object().is_some_and(|h| !h.is_empty()) {
-                out["http"] = http;
+            if said.as_object().is_some_and(|s| !s.is_empty()) {
+                out[calls] = said;
             }
         }
         if !properties.is_empty() {
@@ -466,13 +480,20 @@ impl AdminService {
         json!({ "schemas": KnownSchemas::new().list_schemas(&KnownSchemaFilter::default()) })
     }
 
-    /// One of them: its dialects, with the entities of each one; `mock`, when it has sample data
+    /// One of them: its dialects, with the entities of each one and, of a public source, its `connection`; `mock`, when it
+    /// has sample data
     pub async fn known_schema(&self, name: &str, version: Option<&str>) -> GatewayResult<Value> {
         let (known, schema) = read_known(name, version).await?;
         let entities = list(&schema, "/domain/entities").len();
         let dialects: Vec<Value> = dialects(&schema)
             .iter()
-            .map(|(_, dialect, _)| json!({ "dialect": dialect, "entities": entities }))
+            .map(|(_, dialect, _)| {
+                let mut out = json!({ "dialect": dialect, "entities": entities });
+                if let Some(connection) = public_connection(&schema, dialect) {
+                    out["connection"] = connection.clone();
+                }
+                out
+            })
             .collect();
         let mut out = serde_json::to_value(&known).map_err(|e| GatewayError::internal(e.to_string()))?;
         out["dialects"] = Value::from(dialects);
@@ -691,6 +712,31 @@ mod tests {
             with_entities("UsersOld.filter(p => p.é == 'ñ')", &all, &names).unwrap(),
             "UsersOld.filter(p => p.é == 'ñ')"
         );
+    }
+
+    #[test]
+    fn a_public_source_says_its_connection() {
+        let schema = json!({ "infrastructure": { "sources": [
+            { "name": "rfam", "dialect": "MySQL", "connection": { "host": "db.example.org", "user": "reader" } },
+            { "name": "own", "dialect": "PostgreSQL", "connection": "${CNX_OWN}" },
+            { "name": "part", "dialect": "Http", "connection": { "url": "https://x", "headers": { "key": "${KEY}" } } }
+        ] } });
+        assert_eq!(public_connection(&schema, "MySQL").unwrap()["host"], "db.example.org");
+        assert_eq!(public_connection(&schema, "PostgreSQL"), None);
+        assert_eq!(public_connection(&schema, "Http"), None);
+        assert_eq!(public_connection(&schema, "Oracle"), None);
+    }
+
+    #[tokio::test]
+    async fn the_tools_of_an_mcp_server_go_with_its_entities() {
+        let source = KnownSource::of(&json!({ "name": "gitea_mcp" })).await.unwrap();
+        let tables: Vec<Value> = source.tables().iter().map(|t| t["mapping"].clone()).collect();
+        let taken = source.take(&selection(&json!({ "entities": tables })), &[]).unwrap();
+        for entity in list(&source.mapping, "/entities") {
+            let mapped = taken.mapped.iter().find(|m| name_of(m) == name_of(entity)).unwrap();
+            assert_eq!(mapped.get("mcp"), entity.get("mcp"), "{}", name_of(entity));
+        }
+        assert!(taken.mapped.iter().any(|m| m.get("mcp").is_some()));
     }
 
     #[tokio::test]

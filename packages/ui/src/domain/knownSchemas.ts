@@ -20,10 +20,14 @@ export interface KnownProduct {
 	prefix?: string
 	/** it has sample data: a source of it needs no database of the product */
 	mock: boolean
+	/** anyone can use it: its connection is known, and it has its own data */
+	public: boolean
 }
 
 /** How it is asked for, and said among its databases */
 export const MOCK = 'Mock'
+/** How a public source is marked */
+export const PUBLIC = 'Public'
 
 /** `Keycloak 26.4.6 — Identidad y acceso (PostgreSQL, MySQL)`: its title, what it is, its databases */
 export const partsOf = (schema: KnownSchemaInfo): { title: string, text: string, dialects: string[] } => {
@@ -47,7 +51,7 @@ export const productsOf = (schemas: KnownSchemaInfo[]): KnownProduct[] => {
 	for (const schema of schemas) {
 		const { title, text, dialects } = partsOf(schema)
 		const versions = [schema.version, ...(byName.get(schema.name)?.versions ?? [])]
-		byName.set(schema.name, { name: schema.name, title, category: schema.category, description: text, dialects, versions, website: linkOf(schema.website), repository: linkOf(schema.repository), license: schema.license || undefined, icon: schema.icon, prefix: schema.prefix || undefined, mock: !!schema.dialects?.includes(MOCK) })
+		byName.set(schema.name, { name: schema.name, title, category: schema.category, description: text, dialects, versions, website: linkOf(schema.website), repository: linkOf(schema.repository), license: schema.license || undefined, icon: schema.icon, prefix: schema.prefix || undefined, mock: !!schema.dialects?.includes(MOCK), public: !!schema.public })
 	}
 	return [...byName.values()].sort((a, b) => a.title.localeCompare(b.title))
 }
@@ -61,7 +65,7 @@ export const searchProducts = (products: KnownProduct[], text: string): KnownPro
 	const words = plain(text).split(/\s+/).filter(Boolean)
 	if (!words.length) return products
 	return products.filter(p => {
-		const all = plain([p.name, p.title, p.category, categoryOf(p.category), p.description, p.license ?? '', ...p.dialects, p.mock ? MOCK : ''].join(' '))
+		const all = plain([p.name, p.title, p.category, categoryOf(p.category), p.description, p.license ?? '', ...p.dialects, p.mock ? MOCK : '', p.public ? PUBLIC : ''].join(' '))
 		return words.every(w => all.includes(w))
 	})
 }

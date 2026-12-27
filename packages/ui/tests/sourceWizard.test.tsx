@@ -305,6 +305,40 @@ describe('a known product', () => {
 		expect(createMock.mock.invocationCallOrder[0]).toBeLessThan(calls.writeSchema.mock.invocationCallOrder[0])
 	})
 
+	test('a public source: marked in the catalogue, and its connection is proposed', async () => {
+		localStorage.clear()
+		const { admin, calls } = knownAdmin()
+		const all = await calls.knownSchemas()
+		calls.knownSchemas.mockResolvedValue(all.map(s => s.name === 'rna_db' ? { ...s, public: true } : s))
+		const one = calls.knownSchema.getMockImplementation()!
+		const connection = { host: 'db.rna.example', port: 5432, database: 'rna' }
+		calls.knownSchema.mockImplementation(async (name: string, version?: string) => {
+			const found = await one(name, version)
+			return name === 'rna_db' ? { ...found, dialects: [{ dialect: 'PostgreSQL', entities: 2, connection }] } : found
+		})
+		render(<SourceWizard admin={admin} schema="shop" locale="en" onClose={vi.fn()} onDone={vi.fn()} />)
+		fireEvent.click(await screen.findByRole('button', { name: 'Known' }))
+		// marked; and only those that are
+		expect(within((await screen.findByRole('button', { name: 'RNA DB' })).closest('li')!).getByText('Public')).toBeTruthy()
+		expect(within(screen.getByRole('button', { name: 'Keycloak' }).closest('li')!).queryByText('Public')).toBeNull()
+		fireEvent.click(screen.getByLabelText('Public sources (1)'))
+		expect(screen.queryByRole('button', { name: 'Keycloak' })).toBeNull()
+		fireEvent.click(screen.getByRole('button', { name: 'RNA DB' }))
+		await screen.findByLabelText('dialect')
+		next()
+		await screen.findByRole('button', { name: 'Columns: rna' })
+		fireEvent.click(screen.getAllByRole('button', { name: 'All' })[0])
+		next()
+		await screen.findByLabelText('rna.refs')
+		next()
+		// nothing to fill in, nor left for later
+		expect(await screen.findByText(/the connection that whoever runs it publishes/)).toBeTruthy()
+		expect((screen.getByLabelText('Leave the connection for later') as HTMLInputElement).checked).toBe(false)
+		next()
+		await waitFor(() => expect(calls.wizardPreview).toHaveBeenCalled())
+		expect(calls.wizardPreview.mock.calls[0][0]).toMatchObject({ source: { name: 'rna_db', dialect: 'PostgreSQL', connection }, known: { name: 'rna_db', version: '2.0', dialect: 'PostgreSQL' } })
+	})
+
 	test('a gateway that marks it but can\'t make it: its database, as before', async () => {
 		localStorage.clear()
 		const { admin, calls } = knownAdmin()

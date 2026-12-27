@@ -1,6 +1,6 @@
 # Known products {#known-schemas}
 
-λORM comes with the schemas of **389 known products**, in 73 categories: identity (Keycloak), observability (Grafana),
+λORM comes with the schemas of **411 known products**, in 73 categories: identity (Keycloak), observability (Grafana),
 ERP (Odoo), e-learning (Moodle), e-commerce, billing, DevOps, AI… With one of them you query the data of a product you
 already have installed, relate it with your own entities and give it views and roles, without modelling its tables.
 
@@ -13,19 +13,28 @@ The same product can be there up to three times, with different entities and que
 
 | Its name | It is read | How many |
 | --- | --- | --- |
-| `keycloak` | from its **database** (PostgreSQL, MySQL, SQLite, MongoDB…: those the product supports) | 204 |
-| `keycloak_api` | by its **REST API**: a [source `Http`](HttpSource.md) | 169 |
-| `gitea_mcp` | by the tools of its **MCP server**: a [source `Mcp`](McpSource.md) | 16 |
+| `keycloak` | from its **database** (PostgreSQL, MySQL, SQLite, MongoDB…: those the product supports) | 212 |
+| `keycloak_api` | by its **REST API**: a [source `Http`](HttpSource.md) | 181 |
+| `gitea_mcp` | by the tools of its **MCP server**: a [source `Mcp`](McpSource.md) | 18 |
 
-Those with an MCP server: `clickhouse`, `directus`, `gitea`, `grafana`, `kubernetes`, `mlflow`, `mongodb`, `n8n`,
-`netbox`, `sonarqube`, `superset`, `tempo`, `temporal`, `twenty`, `umami` and `victoriametrics`.
+Those with an MCP server: `aws_knowledge`, `clickhouse`, `directus`, `gitea`, `grafana`, `kubernetes`, `microsoft_learn`,
+`mlflow`, `mongodb`, `n8n`, `netbox`, `sonarqube`, `superset`, `tempo`, `temporal`, `twenty`, `umami` and `victoriametrics`.
 
-A product may have several versions (`keycloak` has 14): counting them, there are 409 schemas. Some are not of a
+A product may have several versions (`keycloak` has 14): counting them, there are 431 schemas. Some are not of a
 product but a generic model of a business (access control, a clinic, a fleet), to start from.
 
 The whole list, with what each one has, is in the
 [README of the schemas](https://github.com/lambda-orm/lambdaorm-rust/blob/main/crates/lambdaorm/schemas/README.md) of
 λORM, with a page for each category.
+
+## Public sources {#public}
+
+22 of them are not of a product you install but of a public service with its own data: 8 databases (Ensembl, Rfam,
+RNAcentral, FlyBase, the UCSC Genome Browser…), 12 APIs (World Bank, USGS, GBIF, UniProt, openFDA, ClinicalTrials.gov…) and 2
+MCP servers (Microsoft Learn and AWS Knowledge). Their schema has the connection that whoever runs them publishes: nothing is
+to be filled in, and their example queries run as they are. They have no sample data, as they have their own.
+
+They are shared servers that only read: bound each query, keep few connections, and read the terms of each one.
 
 ## Adding one to a schema {#adding}
 

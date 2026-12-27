@@ -44,7 +44,8 @@ all of them.
 
 Each one says its category, what it is, its databases, its version, its license, its site and its repository. A
 product can be there more than once: `Keycloak` is read from its database, `Keycloak API` by its REST API, and one with
-`MCP` in its name by the tools of its MCP server. Their entities are different. **Mock** marks the ones with sample data.
+`MCP` in its name by the tools of its MCP server. Their entities are different. **Mock** marks the ones with sample data, and
+**Public** the [ones anyone can use](#known-public).
 
 ### 2. Version and database {#known-version}
 
@@ -66,6 +67,14 @@ of the schema (`data/mock/keycloak-26.8.4.sqlite`) and the source is ready to be
 SQLite: what is written on it stays, and another source of the same product and version uses the same one.
 
 It is offered from the gateway 9.39.0 and the IDE 1.39.0.
+
+#### Public: with its connection {#known-public}
+
+Some are public databases, APIs or MCP servers that anyone can use, with their own data: genomes (Ensembl, UCSC), proteins
+(UniProt), earthquakes (USGS), indicators of the countries (World Bank), exchange rates (Frankfurter)… **Public sources**
+shows only them. Their step **Connection** is already filled in with the one that whoever runs them publishes, so the
+source can be queried as soon as it is applied. They are shared servers that only read, some with a limit of calls:
+bound each query, and read their terms in their site.
 
 ### 3. Entities and properties {#known-entities}
 

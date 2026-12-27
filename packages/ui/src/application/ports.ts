@@ -451,11 +451,13 @@ export interface KnownSchemaInfo {
 	prefix?: string
 	/** what it can be queried on; `Mock`, it has sample data (data-gateway ≥ 9.39) */
 	dialects?: string[]
+	/** a database, an API or an MCP server anyone can use: its connection is known, and it has its own data (data-gateway ≥ 9.43) */
+	public?: boolean
 }
 
-/** One of them: the databases it is known on; mock: its sample data, when it has them */
+/** One of them: the databases it is known on, with the connection of a public one; mock: its sample data, when it has them */
 export interface KnownSchemaDetail extends Omit<KnownSchemaInfo, 'dialects'> {
-	dialects: { dialect: string, entities: number }[]
+	dialects: { dialect: string, entities: number, connection?: unknown }[]
 	mock?: { entities: number }
 }
 
