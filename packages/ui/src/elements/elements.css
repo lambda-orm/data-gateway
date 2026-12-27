@@ -1,0 +1,22 @@
+/* The elements in the page of a portal: their size, and the colors the portal gives with --dg-*, on them or on any ancestor.
+   Without them, the ones of the library. */
+dg-workspace, dg-query, dg-query-tabs, dg-diagram { display: block; min-width: 0; text-align: left; }
+dg-workspace[hidden], dg-query[hidden], dg-query-tabs[hidden], dg-diagram[hidden] { display: none; }
+/* the workspace fills the place it is given; without a height, it is still usable */
+dg-workspace { display: flex; flex-direction: column; height: 100%; min-height: 420px; }
+dg-workspace > .lw-space { flex: 1; min-height: 0; height: auto; }
+dg-workspace > .lw-space > .lw-space-side { max-height: none; height: auto; position: static; }
+dg-workspace > .lw-space > .lw-space-main { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+dg-workspace > .lw-space > .lw-space-main > .lw-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+dg-workspace > .lw-space > .lw-space-main > .lw-tabs > .lw-tabbar, dg-workspace > .lw-space > .lw-space-main > .lw-tabs > .lw-notice { flex: none; }
+dg-workspace > .lw-space > .lw-space-main > .lw-tabs > [role="tabpanel"], dg-workspace > .lw-space > .lw-space-main > .lw-tabs > .lw-workbench { flex: 1 1 auto; min-height: 0; overflow: auto; }
+
+:is(dg-workspace, dg-query, dg-query-tabs, dg-diagram, .dg-overlays) :is(.lw-workbench, .lw-tabs, .lw-space) {
+  --lw-bg: var(--dg-bg, #fff); --lw-fg: var(--dg-fg, #1d1f23); --lw-muted: var(--dg-muted, #6b7280); --lw-border: var(--dg-border, #d6d9de);
+  --lw-accent: var(--dg-accent, #2563eb); --lw-panel: var(--dg-panel, #f6f7f9);
+  font-family: var(--dg-font, system-ui, -apple-system, "Segoe UI", sans-serif); }
+:is(dg-workspace, dg-query, dg-query-tabs, dg-diagram, .dg-overlays) :is(.lw-workbench, .lw-tabs, .lw-space).lw-dark {
+  --lw-bg: var(--dg-bg, #16181d); --lw-fg: var(--dg-fg, #e6e8eb); --lw-muted: var(--dg-muted, #9aa1ab); --lw-border: var(--dg-border, #2e323a);
+  --lw-accent: var(--dg-accent, #6ea0ff); --lw-panel: var(--dg-panel, #1e2128); }
+:is(dg-workspace, dg-query, dg-query-tabs, dg-diagram, .dg-overlays) :is(.lw-workbench, .lw-tabs, .lw-space) button.lw-primary { color: var(--dg-on-accent, #fff); }
+:is(dg-workspace, dg-query, dg-query-tabs, dg-diagram, .dg-overlays) :is(.lw-workbench, .lw-tabs, .lw-space).lw-dark button.lw-primary { color: var(--dg-on-accent, #0b1220); }

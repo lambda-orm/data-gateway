@@ -43,6 +43,7 @@ confidential/
 # declarations generated next to the sources (tsc output belongs in build/); the hand-written ones are kept
 packages/*/src/**/*.d.ts
 !packages/ide/src/env.d.ts
+!packages/ui/src/elements/vite.d.ts
 packages/ide/dist
 
 # the state the gateway keeps in a workspace (sessions)
