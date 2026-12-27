@@ -405,7 +405,7 @@ to upload and read.
 | `audit.includeData` | `false` | `true` adds the parameters (`data`), which can have personal data |
 | `authentication` | `{ adapter: none }` | [Security](Security.md) |
 | `authentication.header` | `X-Api-Key` | the header of `type: apikey` |
-| `authentication.adapter: jwt` | — | (4.1.0) the tokens of an identity provider: `issuer`, `audience`, `jwksUri`, `secret`, `algorithms`, `clockTolerance`, `principal.name`, `principal.roles.claim` (6.0.0, default `roles`), `context` ([Security](Security.md#jwt)) |
+| `authentication.adapter: jwt` | — | (4.1.0) the tokens of an identity provider: `issuer`, `audience`, `jwksUri`, `jwksHost` (9.44.0), `secret`, `algorithms`, `clockTolerance`, `principal.name`, `principal.roles.claim` (6.0.0, default `roles`), `principal.roles.map` (9.44.0), `context` ([Security](Security.md#jwt)) |
 | `authentication.type` / `header` | — | `local`: `apikey`, `bearer` or `basic`; the keys and passwords are of `authorization.users` (6.0.0: `keys`, `tokens`, `users` in a method stop the gateway) |
 | `authorization.users.<name>` | — | (6.0.0) `roles` (`<schema>.<view>.<role>`, `<schema>.<view>.*`, `<schema>.*`, a role of the administration), `context` (variable → a text, a number or a boolean), `password`, `keys` (`{ name, value }`) — [users](Security.md#users) |
 | `authentication.methods` | — | (4.1.0) several authentications in order: `jwt` and `local` ([Security](Security.md#jwt)) |

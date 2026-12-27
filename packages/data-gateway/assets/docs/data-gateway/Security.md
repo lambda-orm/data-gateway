@@ -119,12 +119,14 @@ authentication:
       issuer: https://auth.example.com/realms/shop          # iss; its keys are discovered from it (OIDC)
       audience: data-gateway                                # aud
       # jwksUri: https://…/certs                            # if the discovery is not there
+      # jwksHost: issuer                                    # jwksUri is an internal address: asked as the issuer (9.44.0)
       # algorithms: [ RS256, ES256 ]                        # default RS256, ES256, PS256
       # clockTolerance: 30s
       principal:
         name: preferred_username                            # the claim of the name (default sub)
         roles:
           claim: realm_access.roles                         # a list, or a text separated by spaces (as scope)
+          # map: { shop_admin: [shop.shop.support, admin] } # the roles of the provider, by their own names (9.44.0)
       context:                                              # claim → variable of the context of λORM
         tenant: tenant_id
         region: address.region
@@ -139,6 +141,11 @@ authentication:
   a user's, `[shop.shop.support, admin]`; one the gateway doesn't have is ignored) and its **context**: what the
   [row filters of the roles](#views), the defaults and the conditions of the schema read (`context.tenant`). A claim can
   be a path (`address.region`) or a name with dots or a URL, as Auth0 names them (`https://example.com/roles`).
+- **The roles of the provider with names of its own** (9.44.0): some don't allow a name with dots, or have their roles already.
+  `principal.roles.map` says what each one is here, a role or a list: `map: { shop_admin: [shop.shop.support, admin] }`. One that isn't in
+  the map is taken with its own name, as without it. A role of the map the gateway doesn't have is ignored: check the names.
+- **A provider reached at an internal address** (9.44.0): `jwksUri: http://authgear:3000/oauth2/jwks` with `jwksHost: issuer`, for one that
+  only answers as its public address: the keys are asked with the `Host` and the `X-Forwarded-Proto` of the issuer. `jwksHost` can also be a host.
 - **The token is the only source:** the users of `authorization.users` are not looked at, even one with the same name.
   A token without a role for the schema of the request is `403` there.
 - `principal.permissions` and `principal.views` (5.0) stop the gateway: the claim of the roles is

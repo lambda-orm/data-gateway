@@ -14,6 +14,9 @@ pub struct JwtConfig {
     /// aud: the token must have one of them; none, not checked
     pub audience: Vec<String>,
     pub jwks_uri: Option<String>,
+    /// the host (and the protocol) the jwksUri is asked as: an issuer reached at an internal address that only answers
+    /// as its public one
+    pub jwks_host: Option<PublicHost>,
     /// a shared secret (HS256…): for development and tests, from a variable
     pub secret: Option<String>,
     pub algorithms: Vec<String>,
@@ -23,8 +26,29 @@ pub struct JwtConfig {
     /// the claim of the roles (`<schema>.<view>.<role>` and those of the administration): a list, or a text separated
     /// by spaces (as scope); roles by default
     pub roles_claim: String,
+    /// a role of the issuer → those of the gateway it gives; one that is not here is taken with its own name
+    pub roles_map: BTreeMap<String, Vec<String>>,
     /// variable of the context of λORM → the claim it takes
     pub context: BTreeMap<String, String>,
+}
+
+/// How an issuer is called from outside
+#[derive(Clone, Debug, PartialEq)]
+pub struct PublicHost {
+    pub host: String,
+    pub protocol: String,
+}
+
+impl PublicHost {
+    /// Those of a URL: its host with its port
+    fn of_url(url: &str) -> Option<Self> {
+        let (protocol, rest) = url.split_once("://")?;
+        let host = rest.split(['/', '?', '#']).next().filter(|h| !h.is_empty())?;
+        Some(PublicHost {
+            host: host.to_owned(),
+            protocol: protocol.to_owned(),
+        })
+    }
 }
 
 const ALGORITHMS: &[&str] = &[
@@ -39,6 +63,66 @@ fn is_variable(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// `jwksHost: issuer`, or a host
+fn jwks_host(
+    raw: Option<&Value>,
+    issuer: &str,
+    jwks_uri: Option<&str>,
+    key: &str,
+    issues: &mut Vec<String>,
+) -> Option<PublicHost> {
+    let host = match raw? {
+        Value::Null => return None,
+        Value::String(host) if !host.is_empty() && !host.contains(['/', ' ']) => host,
+        _ => {
+            issues.push(format!("{key}.jwt.jwksHost is \"issuer\" or a host (auth.example.com)"));
+            return None;
+        }
+    };
+    let Some(uri) = jwks_uri else {
+        issues.push(format!(
+            "{key}.jwt.jwksHost needs jwksUri (the internal address of the keys)"
+        ));
+        return None;
+    };
+    if host == "issuer" {
+        return PublicHost::of_url(issuer);
+    }
+    PublicHost::of_url(uri).map(|own| PublicHost {
+        host: host.clone(),
+        ..own
+    })
+}
+
+/// `principal.roles.map`: a role of the issuer → one of the gateway, or a list
+fn roles_map(raw: Option<&Value>, key: &str, issues: &mut Vec<String>) -> BTreeMap<String, Vec<String>> {
+    let mut map = BTreeMap::new();
+    match raw {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(entries)) => {
+            for (role, given) in entries {
+                let names: Option<Vec<String>> = match given {
+                    Value::String(name) => Some(vec![name.clone()]),
+                    Value::Array(list) => list.iter().map(|n| n.as_str().map(str::to_owned)).collect(),
+                    _ => None,
+                };
+                match names.filter(|n| !n.is_empty() && n.iter().all(|name| !name.is_empty())) {
+                    Some(names) => {
+                        map.insert(role.clone(), names);
+                    }
+                    None => issues.push(format!(
+                        "{key}.jwt.principal.roles.map.{role} must be a role of the gateway or a list of them"
+                    )),
+                }
+            }
+        }
+        Some(_) => issues.push(format!(
+            "{key}.jwt.principal.roles.map must be an object (role of the token: roles of the gateway)"
+        )),
+    }
+    map
 }
 
 /// The jwt of an authentication, checked: its issues go to the list (none: it is valid)
@@ -75,6 +159,7 @@ pub fn jwt_config(raw: Option<&Value>, key: &str, issues: &mut Vec<String>) -> O
     {
         issues.push(format!("{key}.jwt.jwksUri \"{uri}\" is not an http(s) URL"));
     }
+    let jwks_host = jwks_host(raw.get("jwksHost"), &issuer, jwks_uri.as_deref(), key, issues);
     let secret = match raw.get("secret") {
         None | Some(Value::Null) => None,
         Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
@@ -156,6 +241,7 @@ pub fn jwt_config(raw: Option<&Value>, key: &str, issues: &mut Vec<String>) -> O
             }
         },
     };
+    let roles_map = roles_map(principal.pointer("/roles/map"), key, issues);
     let mut context = BTreeMap::new();
     match raw.get("context") {
         None => {}
@@ -178,11 +264,13 @@ pub fn jwt_config(raw: Option<&Value>, key: &str, issues: &mut Vec<String>) -> O
         issuer,
         audience,
         jwks_uri,
+        jwks_host,
         secret,
         algorithms,
         clock_tolerance_sec,
         name_claim,
         roles_claim,
+        roles_map,
         context,
     })
 }
@@ -226,5 +314,42 @@ mod tests {
             .algorithms,
             ["HS256"]
         );
+    }
+
+    #[test]
+    fn the_host_of_the_keys_and_the_map_of_the_roles() {
+        let read = |raw: Value| {
+            let mut issues = Vec::new();
+            let config = jwt_config(Some(&raw), "a", &mut issues);
+            (config, issues)
+        };
+        let host = |raw: Value| read(raw).0.unwrap().jwks_host.map(|h| (h.protocol, h.host));
+        let keys = "http://idp:9000/oauth2/jwks";
+        let public = "https://auth.example.com:8443/realm";
+        assert_eq!(host(json!({ "issuer": public, "jwksUri": keys })), None);
+        assert_eq!(
+            host(json!({ "issuer": public, "jwksUri": keys, "jwksHost": "issuer" })),
+            Some(("https".into(), "auth.example.com:8443".into()))
+        );
+        assert_eq!(
+            host(json!({ "issuer": public, "jwksUri": keys, "jwksHost": "other.example.com" })),
+            Some(("http".into(), "other.example.com".into()))
+        );
+        let (config, _) = read(json!({ "issuer": public, "principal": { "roles": { "claim": "roles",
+            "map": { "boss": ["shop.crm.operator", "admin"], "clerk": "shop.crm.auditor" } } } }));
+        let map = config.unwrap().roles_map;
+        assert_eq!(map["boss"], ["shop.crm.operator", "admin"]);
+        assert_eq!(map["clerk"], ["shop.crm.auditor"]);
+        for wrong in [
+            json!({ "issuer": public, "jwksHost": "issuer" }),
+            json!({ "issuer": public, "jwksUri": keys, "jwksHost": "https://auth.example.com" }),
+            json!({ "issuer": public, "principal": { "roles": { "claim": "roles", "map": ["boss"] } } }),
+            json!({ "issuer": public, "principal": { "roles": { "claim": "roles", "map": { "boss": [] } } } }),
+            json!({ "issuer": public, "principal": { "roles": { "claim": "roles", "map": { "boss": ["admin", 1] } } } }),
+        ] {
+            let (config, issues) = read(wrong.clone());
+            assert!(config.is_none(), "{wrong}");
+            assert_eq!(issues.len(), 1, "{wrong}: {issues:?}");
+        }
     }
 }

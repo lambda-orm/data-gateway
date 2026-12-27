@@ -4,6 +4,7 @@
 //! again, at most every 30 s) or a shared secret (HS256, for development); then the issuer, the audience and the times.
 //! From its claims: the name, the roles and the context of λORM. The token is never kept nor written anywhere.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -141,7 +142,13 @@ impl JwtVerifier {
     }
 
     async fn get_json(&self, url: &str) -> Result<Value, String> {
-        let response = self.http.get(url).send().await.map_err(|e| format!("{url}: {e}"))?;
+        let mut request = self.http.get(url);
+        if let Some(public) = &self.config.jwks_host {
+            request = request
+                .header(reqwest::header::HOST, &public.host)
+                .header("X-Forwarded-Proto", &public.protocol);
+        }
+        let response = request.send().await.map_err(|e| format!("{url}: {e}"))?;
         if !response.status().is_success() {
             return Err(format!("{url} answered {}", response.status().as_u16()));
         }
@@ -275,9 +282,12 @@ impl JwtVerifier {
             Some(Value::String(text)) => text.split_whitespace().map(str::to_owned).collect(),
             _ => Vec::new(),
         };
+        let mut seen = BTreeSet::new();
         let roles: Vec<String> = roles
             .into_iter()
+            .flat_map(|role| self.config.roles_map.get(&role).cloned().unwrap_or_else(|| vec![role]))
             .filter(|r| self.catalog.admin_role(r).is_some() || self.catalog.schema_role(r).is_some())
+            .filter(|r| seen.insert(r.clone()))
             .collect();
         let mut context = Map::new();
         for (variable, path) in &self.config.context {
@@ -421,5 +431,60 @@ transports: { http: { port: 1 } }
         // an issuer that doesn't answer
         let down = verifier(json!({ "issuer": "http://127.0.0.1:1" }));
         assert!(matches!(down.verify(&sign("k1")).await, Verdict::Unavailable(_)));
+    }
+
+    /// A provider reached at an internal address that only answers as its public one, with roles of its own
+    #[tokio::test]
+    async fn the_keys_asked_as_the_issuer_and_its_roles_mapped() {
+        let rng = SystemRandom::new();
+        let pkcs8 = signature::EcdsaKeyPair::generate_pkcs8(&signature::ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+        let pair =
+            signature::EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng)
+                .unwrap();
+        let point = pair.public_key().as_ref();
+        let jwks = json!({ "keys": [{ "kty": "EC", "crv": "P-256", "kid": "k1",
+            "x": b64e(&point[1..33]), "y": b64e(&point[33..65]) }] });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let certs = format!("http://{}/certs", listener.local_addr().unwrap());
+        let app = axum::Router::new().route(
+            "/certs",
+            axum::routing::get(move |headers: axum::http::HeaderMap| async move {
+                let is = |name: &str, value: &str| headers.get(name).is_some_and(|v| v == value);
+                if is("host", "auth.example.com") && is("x-forwarded-proto", "https") {
+                    Ok(axum::Json(jwks))
+                } else {
+                    Err(axum::http::StatusCode::NOT_FOUND)
+                }
+            }),
+        );
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let issuer = "https://auth.example.com";
+        let claim = "https://idp.example/claims/roles";
+        let token = |roles: Value| {
+            let mut claims = claims(issuer, 60);
+            claims[claim] = roles;
+            let input = unsigned(&json!({ "alg": "ES256", "kid": "k1" }), &claims);
+            format!("{input}.{}", b64e(pair.sign(&rng, input.as_bytes()).unwrap().as_ref()))
+        };
+        let config = |host: Value| {
+            json!({ "issuer": issuer, "jwksUri": certs, "jwksHost": host,
+                "principal": { "roles": { "claim": claim, "map": { "boss": ["northwind.default", "platform"], "nobody": "nothing.known" } } } })
+        };
+        let mapped = ["northwind.default", "platform"];
+        let with = |host: Value| verifier(config(host));
+        assert!(matches!(
+            with(Value::Null).verify(&token(json!(["boss"]))).await,
+            Verdict::Unavailable(_)
+        ));
+        let v = with(json!("issuer"));
+        let roles = async |given: Value| match v.verify(&token(given)).await {
+            Verdict::Valid(p) => p.roles.unwrap(),
+            _ => panic!("valid"),
+        };
+        assert_eq!(roles(json!(["boss"])).await, mapped);
+        // one the gateway has, given twice, is there once; one that isn't mapped keeps its name
+        assert_eq!(roles(json!(["boss", "platform", "boss"])).await, mapped);
+        assert_eq!(roles(json!(["platform"])).await, ["platform"]);
+        assert!(roles(json!(["nobody", "stranger"])).await.is_empty());
     }
 }
