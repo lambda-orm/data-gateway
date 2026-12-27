@@ -9,6 +9,9 @@ import { DgElement, listOf, numberOf } from './host'
 
 type Common = Parameters<DgElement['content']>[0]
 
+/** Written and not inferred: the declaration would take its types from the index of the package, with every React component */
+type Querying = Common & { showWho: boolean, operations?: Operation[], onResult: (result: QueryResult) => void, history?: false }
+
 /** What the elements that run queries have */
 abstract class QueryingElement extends DgElement {
 	/** The actions offered (plan, execute…): all by default */
@@ -20,9 +23,9 @@ abstract class QueryingElement extends DgElement {
 
 	#onResult = (result: QueryResult) => this.tell('dg-result', result)
 
-	protected querying (common: Common) {
+	protected querying (common: Common): Querying {
 		// who the credential is and what it may, the portal knows
-		return { ...common, showWho: false, operations: this.operations, onResult: this.#onResult, ...this.noHistory ? { history: false as const } : {} }
+		return { ...common, showWho: false, operations: this.operations, onResult: this.#onResult, ...this.noHistory ? { history: false } : {} }
 	}
 }
 

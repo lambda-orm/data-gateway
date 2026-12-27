@@ -52,6 +52,7 @@ and the properties `getToken()` (sent as `Authorization: Bearer`) and `headers` 
   elements don't set themselves.
 - **Vite**, while developing: `optimizeDeps: { exclude: ['@lambdaorm/ui'] }`, or it doesn't find the workers.
 - **Without a bundler:** copy `elements/` of the package to the portal and `import '/ui/elements/index.js'`.
+- **Metro** (Expo, React Native web) can't bundle Monaco: copy `elements/` to `public/data-ui/` and load `/data-ui/index.js` with a `<script type="module">`.
 - **Content-Security-Policy:** `font-src data:`, `style-src 'unsafe-inline'` (Monaco), and `worker-src blob:` only when the files are of another origin.
 
 ## With React: install and mount

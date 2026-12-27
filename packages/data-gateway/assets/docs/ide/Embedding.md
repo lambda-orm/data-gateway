@@ -40,6 +40,16 @@ and the properties `getToken()` (sent as `Authorization: Bearer`) and `headers` 
   elements don't set themselves.
 - **Vite**, while developing: `optimizeDeps: { exclude: ['@lambdaorm/ui'] }`, or it doesn't find the workers.
 - **Without a bundler:** copy `elements/` of the package to the portal and `import '/ui/elements/index.js'`.
+- **Metro** (Expo, React Native web) can't bundle Monaco: copy `elements/` of the package to `public/data-ui/` and load it from the screen, once.
+  The types still come from the package (`import type { DgWorkspace } from '@lambdaorm/ui/elements'`).
+
+    ```ts
+    const script = document.createElement('script')
+    script.type = 'module'
+    script.src = '/data-ui/index.js'
+    document.head.append(script)
+    ```
+
 - **Content-Security-Policy:** `font-src data:`, `style-src 'unsafe-inline'` (Monaco), and `worker-src blob:` only when the files are of another origin.
 
 The connections to several gateways, the security, the approvals and the AI are pages of the IDE: they aren't in the elements.

@@ -1,4 +1,4 @@
-import type { CompletionItem } from '../components/CodeEditor'
+import type { CompletionItem } from './completion'
 import { DomainInfo } from './diagram'
 
 /** The types of λORM a parameter or a result can have (besides an entity or an enum of the domain) */

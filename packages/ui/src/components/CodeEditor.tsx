@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import type { CompletionItem } from '../domain/completion'
 import { queryTokens } from '../domain/queryTokens'
 import type * as Monaco from 'monaco-editor'
 import { EditorMarker } from '../domain/workspace'
 import { loadMonaco } from '../infrastructure/monaco/monacoSetup'
 import { EXPRESSION_CONSTANTS, STAGE_SOURCE_VARIABLES } from '../domain/expressionTokens'
-import type { LambdaKind } from '../domain/lambdaCompletion'
 import { formatYaml } from '../domain/yamlFormat'
 import { Check, ChevronsDownUp, ChevronsUpDown, Copy, ListOrdered, Map as MapIcon, Redo2, Search, TextWrap, Undo2 } from 'lucide-react'
 import { useRoom } from './useRoom'
@@ -97,17 +97,6 @@ const YAML_TOOLS: Record<string, { expandAll: string, collapseAll: string, level
 const yamlToolTexts = (locale?: string) => YAML_TOOLS[(locale ?? '').slice(0, 2)] ?? YAML_TOOLS.en
 /** the height of the toolbar of a YAML (the editor has the rest) */
 const TOOLBAR = 30
-
-/** A suggestion of an editor: a key or value of a YAML, a function, a variable or a constant of an expression */
-export interface CompletionItem {
-	label: string
-	kind: 'key' | 'value' | 'function' | 'variable' | 'constant' | LambdaKind
-	insertText: string
-	detail?: string
-	documentation?: string
-	/** insertText is a snippet ($1 where the cursor goes) */
-	snippet?: boolean
-}
 
 let models = 0
 

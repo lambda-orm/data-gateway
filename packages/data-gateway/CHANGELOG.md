@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **The roles of an identity provider with names of its own**: `principal.roles.map` of `adapter: jwt` says which roles of the gateway each one gives
+  (`map: { shop_admin: [shop.shop.support, admin] }`). One that isn't in the map is taken with its own name, as before.
+- **The keys of a provider reached at an internal address**: `jwksHost: issuer` asks `jwksUri` as the public address of the issuer, for one
+  that answers no other.
+
 ### 9.43.0 (2026-12-27)
 
 - **22 public sources among the known schemas**: databases (Ensembl, Rfam, RNAcentral, UCSC, FlyBase), APIs (World Bank, USGS, GBIF, UniProt,
