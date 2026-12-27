@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.43.0 (2026-12-27)
+
+- **22 public sources among the known schemas**: databases (Ensembl, Rfam, RNAcentral, UCSC, FlyBase), APIs (World Bank, USGS, GBIF, UniProt,
+  openFDA…) and MCP servers (Microsoft Learn, AWS Knowledge) that anyone can use, with their connection and without a mock.
+  `GET /admin/known-schemas` marks them with `public`, and `GET /admin/known-schemas/{name}` gives their `connection`.
+- **A known MCP server keeps its tools and parameters** when the wizard adds it: they were lost.
+- λORM 0.3.4: `items` of a source takes a place in a list, for the APIs that answer `[page, rows]`.
+
 ### 9.42.0 (2026-12-27)
 
 - **A source of an engine without tables to read** (`Redis`, `Cassandra`, `Elasticsearch`, `Prometheus`…) can be added by the wizard:

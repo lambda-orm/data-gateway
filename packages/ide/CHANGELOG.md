@@ -1,5 +1,11 @@
 # Changelog
 
+### 1.44.0 (2026-12-27)
+
+- **Public sources**: the known schemas mark the databases, APIs and MCP servers that anyone can use, with a filter for them, and the
+  wizard proposes their connection, already filled in. It needs the gateway 9.43.0.
+- The connection of a known API or MCP server can be tested in the wizard.
+
 ### 1.43.0 (2026-12-27)
 
 - **A new source starts by its engine**, in cards with a search: the 42 tested with λORM, each with its license, what can be read of it and the
