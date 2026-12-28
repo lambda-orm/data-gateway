@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lambdaorm.gateway.GatewayClient;
 import io.github.lambdaorm.gateway.GatewayException;
 import io.github.lambdaorm.gateway.QueryOptions;
+import io.github.lambdaorm.gateway.RowStream;
 import io.github.lambdaorm.gateway.ScriptOptions;
 import io.github.lambdaorm.gateway.jpa.core.application.port.Gateway;
 import io.github.lambdaorm.gateway.jpa.core.domain.DomainEntity;
@@ -18,6 +19,11 @@ import java.util.function.Supplier;
 
 /** The port {@link Gateway} on a connection of the Java client: REST, WebSocket or MCP, as its url says */
 public final class ClientGateway implements Gateway {
+	/** the rows of each batch of a read in streaming */
+	private static final int STREAM_BATCH = 1000;
+	/** the error of the gateway for a query it can't give so */
+	private static final String NOT_STREAMED = "StreamNotSupportedError";
+
 	private final GatewayClient client;
 
 	/** @param client the connection */
@@ -137,7 +143,7 @@ public final class ClientGateway implements Gateway {
 
 			@Override
 			public JsonNode rows(String query, Map<String, ?> data, Consumer<JsonNode> each) {
-				return call(() -> tx.forEachRow(query, data, each));
+				return call(() -> tx.readRows(query, data, each));
 			}
 
 			@Override
@@ -178,7 +184,37 @@ public final class ClientGateway implements Gateway {
 
 	@Override
 	public JsonNode rows(String query, Map<String, ?> data, Scope scope, Consumer<JsonNode> each) {
-		return call(() -> client.forEachRow(query, data, options(scope), each));
+		return call(() -> client.readRows(query, data, options(scope), each));
+	}
+
+	@Override
+	public Rows stream(String query, Map<String, ?> data, Scope scope) {
+		QueryOptions options = options(scope);
+		RowStream[] stream = new RowStream[1];
+		JsonNode[] first = new JsonNode[1];
+		try {
+			stream[0] = client.stream(query, data, (options == null ? new QueryOptions() : options).batchSize(STREAM_BATCH));
+			first[0] = call(() -> stream[0].nextBatch());
+		} catch (GatewayException e) {
+			if (e.is(io.github.lambdaorm.gateway.ErrorCode.UNSUPPORTED) || NOT_STREAMED.equals(e.name())) return null;
+			throw error(e);
+		} catch (PersistenceError e) {
+			if (NOT_STREAMED.equals(e.name())) return null;
+			throw e;
+		}
+		return new Rows() {
+			@Override
+			public JsonNode next() {
+				JsonNode batch = first[0];
+				first[0] = null;
+				return batch != null ? batch : call(() -> stream[0].nextBatch());
+			}
+
+			@Override
+			public void close() {
+				stream[0].close();
+			}
+		};
 	}
 
 	@Override
@@ -199,8 +235,12 @@ public final class ClientGateway implements Gateway {
 		try {
 			return call.get();
 		} catch (GatewayException e) {
-			throw new PersistenceError(PersistenceError.Kind.GATEWAY, e.getMessage(), e.status(), e).name(e.name())
-				.code(e.category() != null ? e.category() : SourceErrors.classify(e.code() == null ? null : e.code().text(), e.getMessage()));
+			throw error(e);
 		}
+	}
+
+	private static PersistenceError error(GatewayException e) {
+		return new PersistenceError(PersistenceError.Kind.GATEWAY, e.getMessage(), e.status(), e).name(e.name())
+			.code(e.category() != null ? e.category() : SourceErrors.classify(e.code() == null ? null : e.code().text(), e.getMessage()));
 	}
 }

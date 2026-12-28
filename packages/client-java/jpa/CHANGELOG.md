@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Faster reads**, and with less memory: the entities are made while the rows arrive, and the copy of their state only when a commit
+  has to compare it. It needs the next version of the Java client; with a gateway without the rows in binary it is faster too, but less.
+- **A collection a query read that has nothing is empty**: it was read again, 50 entities at a time, the first time it was used.
+- **`getResultStream` reads by batches of 1 000**, without the whole result in memory. Clear the `EntityManager` from time to time, as
+  with any provider. As a list, as before: in an interactive transaction, with a lock, in a native query and over MCP.
+- **From the second time a collection `LAZY` is used, it is read for up to 1 000 entities** (50 the first time). With
+  `lambdaorm.gateway.batchSize`, always that many.
+
 ## 0.4.0 (2026-12-25)
 
 - **The hint `lambdaorm.gateway.readOnly` of a query**: its entities are only to read. The context keeps no copy of their state, so

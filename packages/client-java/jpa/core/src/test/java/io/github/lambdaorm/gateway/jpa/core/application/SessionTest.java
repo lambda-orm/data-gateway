@@ -26,6 +26,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.EnumSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -121,6 +122,28 @@ class SessionTest {
 			asked.add(query);
 			this.data.add(Values.MAPPER.valueToTree(data));
 			return answer();
+		}
+
+		/** the batches of the next read in streaming; null: it can't */
+		List<String> batches;
+		int closed;
+
+		@Override
+		public Gateway.Rows stream(String query, Map<String, ?> data, Scope scope) {
+			if (batches == null) return null;
+			asked.add(query);
+			Iterator<String> each = batches.iterator();
+			return new Gateway.Rows() {
+				@Override
+				public JsonNode next() {
+					return each.hasNext() ? json(each.next()) : null;
+				}
+
+				@Override
+				public void close() {
+					closed++;
+				}
+			};
 		}
 
 		@Override
@@ -710,6 +733,81 @@ class SessionTest {
 		assertEquals(4, gateway.asked.size(), "each entity read once: " + gateway.asked);
 		assertEquals("Argentina!", cordoba.country.name);
 		assertEquals("Córdoba", cordoba.name);
+	}
+
+	// ---- what a query read, and what waits
+
+	@Test
+	void aListTheQueryReadAndTheRowDoesNotHaveIsEmpty() {
+		// λORM leaves out of the row a list without rows
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\",\"states\":[{\"id\":1,\"name\":\"Cordoba\",\"countryCode\":\"ARG\"}]},"
+			+ "{\"iso3\":\"ATA\",\"name\":\"Antarctica\"}]");
+		Session s = session();
+		List<Object> countries = s.select(s.factory().plan("SELECT c FROM Countries c LEFT JOIN FETCH c.states"), Map.of(), 0, -1);
+		assertEquals(1, ((Country) countries.get(0)).states.size());
+		assertTrue(s.isLoaded(countries.get(1), "states"));
+		assertTrue(((Country) countries.get(1)).states.isEmpty());
+		assertEquals(1, gateway.asked.size(), gateway.asked.toString());
+	}
+
+	@Test
+	void theSecondTimeAListIsReadItIsOfMoreEntities() {
+		StringBuilder rows = new StringBuilder("[");
+		for (int i = 0; i < 200; i++) rows.append(i == 0 ? "" : ",").append("{\"iso3\":\"C").append(i).append("\",\"name\":\"x\"}");
+		gateway.answers.add(rows.append("]").toString());
+		Session s = session();
+		List<Object> countries = s.select(s.factory().plan("SELECT c FROM Countries c"), Map.of(), 0, -1);
+		gateway.answers.add("[]");
+		gateway.answers.add("[]");
+		for (Object c : countries) assertTrue(((Country) c).states.isEmpty());
+		assertEquals(3, gateway.asked.size(), gateway.asked.toString());
+		assertEquals(50, gateway.data.get(1).get("keys").size());
+		assertEquals(150, gateway.data.get(2).get("keys").size());
+	}
+
+	@Test
+	void whatWasReadAndNotChangedIsNotWritten() {
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\",\"states\":[{\"id\":1,\"name\":\"Cordoba\",\"countryCode\":\"ARG\"},"
+			+ "{\"id\":2,\"name\":null,\"countryCode\":\"ARG\"}]}]");
+		Session s = session();
+		s.begin();
+		Country arg = (Country) s.select(s.factory().plan("SELECT c FROM Countries c LEFT JOIN FETCH c.states"), Map.of(), 0, -1).get(0);
+		s.commit();
+		assertEquals(1, gateway.asked.size(), gateway.asked.toString());
+		s.begin();
+		arg.states.get(1).name = "Salta";
+		gateway.answers.add("[1]");
+		s.commit();
+		assertEquals(2, gateway.asked.size(), gateway.asked.toString());
+		assertTrue(gateway.asked.get(1).contains("States.update"), gateway.asked.get(1));
+		assertFalse(gateway.data.get(1).toString().contains("Cordoba"), gateway.data.get(1).toString());
+	}
+
+	@Test
+	void aStreamGivesItsResultsByBatches() {
+		gateway.batches = List.of("[" + "{\"iso3\":\"ARG\",\"name\":\"Argentina\"},{\"iso3\":\"URY\",\"name\":\"Uruguay\"}]", "[{\"iso3\":\"CHL\",\"name\":\"Chile\"}]");
+		Session s = session();
+		try (Session.Results results = s.stream(s.factory().plan("SELECT c FROM Countries c"), Map.of(), 0, -1, null, Set.of(), false)) {
+			List<Object> first = results.next();
+			assertEquals(2, first.size());
+			assertSame(first.get(0), s.find(Country.class, "ARG"));
+			assertEquals("Chile", ((Country) results.next().get(0)).name);
+			assertNull(results.next());
+		}
+		assertEquals(1, gateway.closed);
+		assertEquals(1, gateway.asked.size());
+	}
+
+	@Test
+	void anEntityEvictedIsNotManagedAndTheOthersAre() {
+		gateway.answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"},{\"iso3\":\"URY\",\"name\":\"Uruguay\"},{\"iso3\":\"CHL\",\"name\":\"Chile\"}]");
+		Session s = session();
+		List<Object> countries = s.select(s.factory().plan("SELECT c FROM Countries c"), Map.of(), 0, -1);
+		s.detach(countries.get(0));
+		gateway.answers.add("[{\"iso3\":\"PER\",\"name\":\"Peru\"}]");
+		Country peru = s.find(Country.class, "PER");
+		assertFalse(s.contains(countries.get(0)));
+		for (Object c : List.of(countries.get(1), countries.get(2), peru)) assertTrue(s.contains(c));
 	}
 
 	// ---- a relation to one LAZY (lambdaorm.gateway.lazyToOne)

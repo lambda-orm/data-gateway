@@ -1,5 +1,10 @@
 package io.github.lambdaorm.gateway.jpa.core.domain;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.YearMonth;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,6 +49,13 @@ public final class Values {
 			for (Character c : chars) b.append(c == null ? '\0' : c);
 			return NODES.textNode(b.toString());
 		}
+		// the most common ones, as Jackson writes them
+		if (value instanceof String text) return NODES.textNode(text);
+		if (value instanceof Integer n) return NODES.numberNode(n.intValue());
+		if (value instanceof Long n) return NODES.numberNode(n.longValue());
+		if (value instanceof Double n) return NODES.numberNode(n.doubleValue());
+		if (value instanceof Boolean b) return NODES.booleanNode(b);
+		if (value instanceof LocalDate date) return NODES.textNode(date.toString());
 		return MAPPER.valueToTree(value);
 	}
 
@@ -63,11 +75,86 @@ public final class Values {
 			for (int i = 0; i < chars.length; i++) chars[i] = text.charAt(i);
 			return chars;
 		}
+		Object value = common(node, type);
+		if (value != null) return value;
 		try {
 			return MAPPER.treeToValue(node, type);
 		} catch (Exception e) {
 			throw new PersistenceError(PersistenceError.Kind.ARGUMENT, "the value " + node + " is not a " + type.getSimpleName() + ": " + e.getMessage());
 		}
+	}
+
+	/** The value of the most common types from the JSON they come in, as Jackson reads it; null: Jackson reads it */
+	private static Object common(JsonNode node, Class<?> type) {
+		if (node.isTextual()) {
+			if (type == String.class) return node.textValue();
+			if (type == LocalDate.class) return date(node.textValue());
+			if (type == LocalDateTime.class) return dateTime(node.textValue());
+			return null;
+		}
+		if (node.isInt()) {
+			if (type == Integer.class || type == int.class) return node.intValue();
+			if (type == Long.class || type == long.class) return node.longValue();
+			if (type == Double.class || type == double.class) return node.doubleValue();
+			if (type == BigDecimal.class) return node.decimalValue();
+			return null;
+		}
+		if (node.isDouble()) {
+			if (type == Double.class || type == double.class) return node.doubleValue();
+			if (type == BigDecimal.class) return node.decimalValue();
+			return null;
+		}
+		if (node.isLong()) return type == Long.class || type == long.class ? node.longValue() : null;
+		if (node.isBoolean()) return type == Boolean.class || type == boolean.class ? node.booleanValue() : null;
+		return null;
+	}
+
+	/** {@code 1996-03-13} or {@code 1996-03-13T00:00:00.000Z}, as the gateway writes a date; null: another text */
+	private static LocalDate date(String text) {
+		int length = text.length();
+		if (length != 10 && !(length == 24 && time(text))) return null;
+		int year = digits(text, 0, 4);
+		int month = digits(text, 5, 2);
+		int day = digits(text, 8, 2);
+		if (text.charAt(4) != '-' || text.charAt(7) != '-' || year < 0 || month < 1 || month > 12 || day < 1) return null;
+		if (day > 28 && day > YearMonth.of(year, month).lengthOfMonth()) return null;
+		return LocalDate.of(year, month, day);
+	}
+
+	private static LocalDateTime dateTime(String text) {
+		if (text.length() != 24) return null;
+		LocalDate date = date(text);
+		return date == null ? null : LocalDateTime.of(date, LocalTime.of(digits(text, 11, 2), digits(text, 14, 2), digits(text, 17, 2),
+			digits(text, 20, 3) * 1_000_000));
+	}
+
+	/** The text goes on with {@code T10:15:54.123Z} */
+	private static boolean time(String text) {
+		int hour = digits(text, 11, 2);
+		int minute = digits(text, 14, 2);
+		int second = digits(text, 17, 2);
+		return text.charAt(10) == 'T' && text.charAt(13) == ':' && text.charAt(16) == ':' && text.charAt(19) == '.' && text.charAt(23) == 'Z' && hour >= 0
+			&& hour < 24 && minute >= 0 && minute < 60 && second >= 0 && second < 60 && digits(text, 20, 3) >= 0;
+	}
+
+	private static int digits(String text, int from, int count) {
+		int n = 0;
+		for (int i = from; i < from + count; i++) {
+			int digit = text.charAt(i) - '0';
+			if (digit < 0 || digit > 9) return -1;
+			n = n * 10 + digit;
+		}
+		return n;
+	}
+
+	/**
+	 * @param type the type of a value
+	 * @return its values don't change: who keeps one has it as it was
+	 */
+	static boolean immutable(Class<?> type) {
+		return type.isPrimitive() || type.isEnum() || type == String.class || type == Boolean.class || type == Character.class || type == BigDecimal.class
+			|| type == java.math.BigInteger.class || type == java.util.UUID.class || type.getName().startsWith("java.time.")
+			|| Number.class.isAssignableFrom(type) && type.getName().startsWith("java.lang.");
 	}
 
 	private static Object enumOf(JsonNode node, Class<?> type) {

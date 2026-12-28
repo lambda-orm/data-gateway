@@ -296,7 +296,8 @@ interactive one):
   Map, set operations; what JPQL has not yet (`CAST`…) fails as in JPQL.
 - **LAZY**, without proxies of entities: a collection LAZY a query didn't read (a list, a many-to-many, a collection
   of values) is read the first time it is used, with the same collection of the other entities of the context that
-  have it to read, in one query (up to `lambdaorm.gateway.batchSize`, 50: no N+1); until then it is not written (no
+  have it to read, in one query (up to 50 the first time and 1 000 from the second one, or always
+  `lambdaorm.gateway.batchSize`: no N+1); until then it is not written (no
   orphans, no links). A relation to one is read with its entity (without proxies it can't wait), also when it is `LAZY`,
   unless `lambdaorm.gateway.lazyToOne=true` (below). Used when its
   EntityManager is closed, or its entity detached: `LazyInitializationException` (a `PersistenceException`).
@@ -312,6 +313,9 @@ interactive one):
     changes nothing, and neither does it in a `merge`. Another entity can be set without reading it.
   - One that is a part of the id (`@Id` on a relation) is always read. `@ManyToOne` and `@OneToOne` are `EAGER` when they
     don't say `fetch`: those are read as always.
+- **`getResultStream`** reads by batches of 1 000 rows, without the whole result in memory. Its entities stay in the context
+  until it is cleared: `em.clear()` every few thousand. Close the stream when you leave it before its end. In an interactive transaction, with a
+  lock, in a native query and over MCP it is the list.
 - **Large reads**: the hint `lambdaorm.gateway.readOnly` (`true`) of a query (`setHint`, `@QueryHint`; a JPQL, a Criteria
   or a native query with entities) gives entities only to read. They are of the context (one object for each row, their
   collections `LAZY` read when they are used), but it keeps no copy of their state:

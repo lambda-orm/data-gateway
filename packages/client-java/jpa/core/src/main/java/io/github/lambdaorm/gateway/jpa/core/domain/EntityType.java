@@ -294,9 +294,29 @@ public final class EntityType {
 		for (Attribute a : ids) {
 			JsonNode v = row.get(a.name());
 			if (v == null || v.isNull()) return null;
-			key.add(a.value().toJson(a.value().fromJson(v)));
+			key.add(a.value().canonical(v));
 		}
 		return key;
+	}
+
+	/**
+	 * @param key a value of the key as another row has it, not null
+	 * @param i its place in the key
+	 * @return the value of the key it is
+	 */
+	public JsonNode keyPart(JsonNode key, int i) {
+		return ids.get(i).value().canonical(key);
+	}
+
+	/**
+	 * @param row a row of the entity
+	 * @return what the context knows it by: the value of its id when it is one, or its key; null when the row doesn't have it
+	 */
+	public JsonNode knownBy(JsonNode row) {
+		if (ids.size() != 1) return keyOfRow(row);
+		Attribute a = ids.get(0);
+		JsonNode v = row.get(a.name());
+		return v == null || v.isNull() ? null : a.value().canonical(v);
 	}
 
 	/** The parts of the id a relation gives ({@code @MapsId}): the attribute, and the key of the relation it takes */

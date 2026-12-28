@@ -16,11 +16,17 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /**
  * A query of JPQL (§5.5 of the analysis): its plan (from the factory), its parameters by name ({@code :name}) or
@@ -165,10 +171,62 @@ public class GatewayQuery<X> implements TypedQuery<X> {
 		return out;
 	}
 
+	/**
+	 * Its results as the gateway reads them, by batches: not all of them are in memory at once, but the entities are of
+	 * the context until {@code clear()} ({@link #READ_ONLY} makes them lighter). Close the stream when it isn't read to its
+	 * end: the gateway stops the read. In a transaction that is interactive, with a lock or over MCP, it is the list.
+	 */
+	@Override
+	@SuppressWarnings("unchecked")
+	public Stream<X> getResultStream() {
+		open();
+		if (plan == null || lockMode != null && lockMode != LockModeType.NONE) return getResultList().stream();
+		var fetch = GraphNode.fetch(session.factory().entityModel(), hints);
+		Session.Results results = JakartaErrors.call(session, true,
+			() -> session.stream(plan, values, first, max == Integer.MAX_VALUE ? -1 : max, scope(), fetch, readOnly()));
+		if (results == null) return getResultList().stream();
+		Iterator<X> rows = new Iterator<>() {
+			private List<Object> batch = List.of();
+			private int next;
+			private boolean ended;
+
+			@Override
+			public boolean hasNext() {
+				while (next == batch.size() && !ended) {
+					next = 0;
+					List<Object> read;
+					try {
+						read = JakartaErrors.call(session, true, results::next);
+					} catch (RuntimeException e) {
+						results.close();
+						throw e;
+					}
+					ended = read == null;
+					batch = ended ? List.of() : read;
+				}
+				return next < batch.size();
+			}
+
+			@Override
+			public X next() {
+				if (!hasNext()) throw new NoSuchElementException();
+				return (X) shape(batch.get(next++));
+			}
+		};
+		return StreamSupport.stream(Spliterators.spliteratorUnknownSize(rows, Spliterator.ORDERED), false).onClose(results::close);
+	}
+
+	private Scope scope() {
+		return hints.containsKey(VIEW) || hints.containsKey(STAGE) ? new Scope(text(hints.get(STAGE)), text(hints.get(VIEW))) : null;
+	}
+
+	private boolean readOnly() {
+		return hints.get(READ_ONLY) != null && Boolean.parseBoolean(hints.get(READ_ONLY).toString().trim());
+	}
+
 	private List<Object> run(int from, int most) {
-		Scope scope = hints.containsKey(VIEW) || hints.containsKey(STAGE)
-			? new Scope(text(hints.get(STAGE)), text(hints.get(VIEW))) : null;
-		boolean readOnly = hints.get(READ_ONLY) != null && Boolean.parseBoolean(hints.get(READ_ONLY).toString().trim());
+		Scope scope = scope();
+		boolean readOnly = readOnly();
 		var fetch = GraphNode.fetch(session.factory().entityModel(), hints);
 		if (plan == null) {
 			Class<?> entity = resultClass != null && session.factory().entityModel().get(resultClass) != null ? resultClass : null;

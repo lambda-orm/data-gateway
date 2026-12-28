@@ -73,7 +73,7 @@ public interface Gateway {
 		 *
 		 * @param query a query of λORM
 		 * @param data its variables
-		 * @param each what to do with each row; an error of the query comes before any of them
+		 * @param each what to do with each row, while the others arrive: a connection that is cut is an error after some of them
 		 * @return null when its result was a list; else its result
 		 */
 		default JsonNode rows(String query, Map<String, ?> data, Consumer<JsonNode> each) {
@@ -120,11 +120,32 @@ public interface Gateway {
 	 * @param query a query of λORM
 	 * @param data its variables
 	 * @param scope its stage and view
-	 * @param each what to do with each row; an error of the query comes before any of them
+	 * @param each what to do with each row, while the others arrive: a connection that is cut is an error after some of them
 	 * @return null when its result was a list; else its result
 	 */
 	default JsonNode rows(String query, Map<String, ?> data, Scope scope, Consumer<JsonNode> each) {
 		return each(query(query, data, scope), each);
+	}
+
+	/** The rows of a read in streaming */
+	interface Rows extends AutoCloseable {
+		/** @return the next batch (a list), or null at the end */
+		JsonNode next();
+
+		@Override
+		void close();
+	}
+
+	/**
+	 * A read whose rows are given while the gateway reads them, a batch at a time.
+	 *
+	 * @param query a query of λORM
+	 * @param data its variables
+	 * @param scope its stage and view
+	 * @return its rows, or null when this port, or the source of the query, can't give them so
+	 */
+	default Rows stream(String query, Map<String, ?> data, Scope scope) {
+		return null;
 	}
 
 	/** The rows of a result already read, each one let go once it is given */
