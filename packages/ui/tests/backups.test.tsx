@@ -5,6 +5,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ActionList } from '../src/components/ActionList'
 import { BackupsOwner, useBackupActions } from '../src/components/BackupActions'
+import { BackupDestination } from '../src/components/BackupDestination'
+import { StorageFields } from '../src/components/StorageFields'
 import { BackupsPanel } from '../src/components/BackupsPanel'
 import { CommandsPanel } from '../src/components/CommandsPanel'
 import { StageBackupsPanel } from '../src/components/StageBackupsPanel'
@@ -45,9 +47,9 @@ describe('where the backups go', () => {
 		expect(writtenDestinationOf(old)).toEqual(file)
 		expect(writtenDestinationOf({ ...old, backup: '${ALL}' })).toBe('${ALL}')
 		expect(writtenDestinationOf({ name: 'main', connection: '${CNX}' })).toBeUndefined()
-		expect(sourceTo(old, destinationOf({ type: 'file', path: '/c' }))).toEqual({ name: 'main', connection: { host: 'db' }, backup: { type: 'file', path: '/c' } })
+		expect(sourceTo(old, { storage: 'disk', folder: 'a/ ' })).toEqual({ name: 'main', connection: { host: 'db' }, backup: { storage: 'disk', folder: 'a' } })
 		expect(sourceTo(old, undefined)).toEqual({ name: 'main', connection: { host: 'db' } })
-		expect(sourceTo({ name: 'main', connection: '${CNX}' }, destinationOf(file))).toEqual({ name: 'main', connection: '${CNX}', backup: file })
+		expect(sourceTo({ name: 'main', connection: '${CNX}' }, { storage: 'disk', path: 'daily' })).toEqual({ name: 'main', connection: '${CNX}', backup: { storage: 'disk', path: 'daily' } })
 	})
 })
 
@@ -81,6 +83,7 @@ const adminOf = (sources: unknown[]) => ({
 	patchSchema: vi.fn(async () => ({ version: '2', references: [], added: 1, removed: 0 })),
 	variables: vi.fn(async () => ({ variables: [] })),
 	setVariables: vi.fn(async () => ({ variables: [] })),
+	storages: vi.fn(async () => [{ name: 'disk', type: 'file', paths: ['daily', 'monthly'] }]),
 	stageRouting: vi.fn(async () => ({ stage: 'default', sources: [{ name: 'main', dialect: 'PostgreSQL' }, { name: 'rates', dialect: 'Http' }, { name: 'other', dialect: 'MySQL' }] }) as any)
 })
 
@@ -148,29 +151,22 @@ describe('BackupsPanel', () => {
 		expect(backups.list).not.toHaveBeenCalled()
 	})
 
-	test('its destination, from here: also with the connection in a variable; a secret, in one of its own', async () => {
+	test('its destination, from here: also with the connection in a variable', async () => {
 		const source = { name: 'main', dialect: 'PostgreSQL', connection: '${CNX}' }
 		const { backups } = gatewayOf({ destination: null })
 		const admin = show(backups, ['backup', 'infrastructure.write'], adminOf([source]))
 		expect(await screen.findByText(/doesn’t say where/)).toBeTruthy()
 		expect((screen.getByRole('button', { name: 'Back up now' }) as HTMLButtonElement).disabled).toBe(true)
 		fireEvent.click(await enabled('Destination…'))
-		await waitFor(() => expect((screen.getByLabelText('backup type') as HTMLSelectElement).disabled).toBe(false))
-		fireEvent.change(screen.getByLabelText('backup type'), { target: { value: 'ftp' } })
+		await screen.findByRole('option', { name: 'disk' })
+		await waitFor(() => expect((screen.getByLabelText('backup storage') as HTMLSelectElement).disabled).toBe(false))
 		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
-		fireEvent.change(screen.getByLabelText('backup host'), { target: { value: 'ftp.acme.com' } })
-		fireEvent.change(screen.getByLabelText('backup password'), { target: { value: 'secret' } })
-		expect(screen.getByRole('note').textContent).toContain('lambdaORM.yaml')
-		fireEvent.click(screen.getByRole('button', { name: /From a variable: Password/ }))
-		expect(screen.queryByRole('note')).toBeNull()
-		fireEvent.click(screen.getByRole('button', { name: 'Save in the .env' }))
-		await waitFor(() => expect(admin.setVariables).toHaveBeenCalledWith('shop', { set: { ORM_MAIN_BACKUP_PASSWORD: 'secret' } }))
+		fireEvent.change(screen.getByLabelText('backup storage'), { target: { value: 'disk' } })
 		backups.list.mockClear()
 		fireEvent.click(await enabled('Save'))
 		await waitFor(() => expect(backups.list).toHaveBeenCalled())
 		expect(admin.patchSchema).toHaveBeenCalledWith('shop', {
-			op: 'set', at: ['infrastructure', 'sources', 'main'], expected: source,
-			value: { ...source, backup: { type: 'ftp', host: 'ftp.acme.com', password: '${ORM_MAIN_BACKUP_PASSWORD}' } }
+			op: 'set', at: ['infrastructure', 'sources', 'main'], expected: source, value: { ...source, backup: { storage: 'disk', path: 'daily' } }
 		})
 		expect(screen.queryByRole('dialog')).toBeNull()
 	})
@@ -180,11 +176,11 @@ describe('BackupsPanel', () => {
 		await enabled('Back up now')
 		expect(screen.queryByRole('button', { name: 'Destination…' })).toBeNull()
 		cleanup()
-		const admin = adminOf([{ name: 'main', connection: { backup: { type: 'file', path: '/b' } } }])
+		const admin = adminOf([{ name: 'main', connection: '${C}', backup: { storage: 'disk', path: 'daily' } }])
 		admin.patchSchema.mockRejectedValueOnce(new Error('it changed since it was read'))
 		show(gatewayOf().backups, ['backup', 'infrastructure.write'], admin)
 		fireEvent.click(await enabled('Destination…'))
-		await waitFor(() => expect((screen.getByLabelText('backup path') as HTMLInputElement).value).toBe('/b'))
+		await waitFor(() => expect((screen.getByLabelText('backup path') as HTMLSelectElement).value).toBe('daily'))
 		fireEvent.click(await enabled('Save'))
 		expect((await screen.findByRole('alert')).textContent).toContain('it changed')
 	})
@@ -256,16 +252,17 @@ describe('StageBackupsPanel', () => {
 	})
 
 	test('the destination of each of its sources, but the ones without backup', async () => {
-		const admin = adminOf([{ name: 'main', connection: '${A}' }, { name: 'other', connection: '${B}', backup: { type: 'file', path: '/o' } }])
+		const admin = adminOf([{ name: 'main', connection: '${A}' }, { name: 'other', connection: '${B}', backup: { storage: 'disk', path: 'daily' } }])
 		render(<StageBackupsPanel admin={admin} api={{ whoami: async () => ({ ...WHO_ALL, permissions: ['backup', 'infrastructure.write'] }) }} backups={gateway().backups} schema="shop" stage="default" locale="en" />)
 		fireEvent.click(await enabled('Destination…'))
 		const select = screen.getByLabelText('source') as HTMLSelectElement
 		expect([...select.options].map(o => o.value)).toEqual(['main', 'other'])
 		fireEvent.change(select, { target: { value: 'other' } })
-		await waitFor(() => expect((screen.getByLabelText('backup path') as HTMLInputElement).value).toBe('/o'))
-		fireEvent.change(screen.getByLabelText('backup path'), { target: { value: '/n' } })
+		await waitFor(() => expect((screen.getByLabelText('backup path') as HTMLSelectElement).value).toBe('daily'))
+		await screen.findByRole('option', { name: 'monthly' })
+		fireEvent.change(screen.getByLabelText('backup path'), { target: { value: 'monthly' } })
 		fireEvent.click(await enabled('Save'))
-		await waitFor(() => expect(admin.patchSchema).toHaveBeenCalledWith('shop', expect.objectContaining({ at: ['infrastructure', 'sources', 'other'], value: { name: 'other', connection: '${B}', backup: { type: 'file', path: '/n' } } })))
+		await waitFor(() => expect(admin.patchSchema).toHaveBeenCalledWith('shop', expect.objectContaining({ at: ['infrastructure', 'sources', 'other'], value: { name: 'other', connection: '${B}', backup: { storage: 'disk', path: 'monthly' } } })))
 	})
 
 	test('it is a tab of the stage, in a gateway that has them', async () => {
@@ -365,4 +362,64 @@ test('the REST of the gateway: its paths and methods', async () => {
 		'POST http://gw/shop/sources/main/backups/b1/restore {"target":"copy"}', 'DELETE http://gw/shop/sources/main/backups/b1',
 		'POST http://gw/shop/stages/default/backups {}', 'POST http://gw/shop/stages/default/backups/s1/cancel {}', 'DELETE http://gw/shop/stages/default/backups/s1'
 	])
+})
+
+describe('a storage of the gateway', () => {
+	const storages = [{ name: 'archive', type: 's3', paths: ['daily', 'weekly'] }]
+	const open = (source: any, props: { list?: typeof storages, current?: string } = {}) => {
+		const admin = { ...adminOf([source]), storages: vi.fn(async () => props.list ?? storages) }
+		const onSaved = vi.fn()
+		render(<BackupDestination admin={admin} schema="shop" sources={['main']} current={props.current} onSaved={onSaved} onClose={() => undefined} locale="en" />)
+		return { admin, onSaved }
+	}
+	const storage = () => screen.getByLabelText('backup storage') as HTMLSelectElement
+
+	test('is the only thing that can be chosen, with a path and a folder that stays inside', async () => {
+		const { admin, onSaved } = open({ name: 'main', dialect: 'PostgreSQL', connection: { host: 'db', backup: { type: 's3', bucket: 'b', path: 'old' } } })
+		await screen.findByRole('option', { name: 'archive' })
+		await waitFor(() => expect([...storage().options].map(o => o.textContent)).toEqual(['S3 b/old (as it is now)', 'archive']))
+		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.change(storage(), { target: { value: 'archive' } })
+		fireEvent.change(screen.getByLabelText('backup path'), { target: { value: 'weekly' } })
+		for (const wrong of ['../x', '/etc', 'a//b']) {
+			fireEvent.change(screen.getByLabelText('backup folder'), { target: { value: wrong } })
+			expect(screen.getByRole('note').textContent).toContain('inside the storage')
+			expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+		}
+		fireEvent.change(screen.getByLabelText('backup folder'), { target: { value: 'erp/night' } })
+		expect(screen.getByText('They will go to archive / weekly / erp/night / shop')).toBeTruthy()
+		fireEvent.click(await enabled('Save'))
+		await waitFor(() => expect(onSaved).toHaveBeenCalled())
+		expect(admin.patchSchema).toHaveBeenCalledWith('shop', expect.objectContaining({
+			value: { name: 'main', dialect: 'PostgreSQL', connection: { host: 'db' }, backup: { storage: 'archive', path: 'weekly', folder: 'erp/night' } }
+		}))
+	})
+
+	test('the storage itself, and going back to none', async () => {
+		const { admin } = open({ name: 'main', connection: '${C}', backup: { storage: 'archive', path: 'daily' } })
+		await screen.findByRole('option', { name: 'weekly' })
+		fireEvent.change(screen.getByLabelText('backup path'), { target: { value: '' } })
+		fireEvent.click(await enabled('Save'))
+		await waitFor(() => expect(admin.patchSchema).toHaveBeenLastCalledWith('shop', expect.objectContaining({ value: { name: 'main', connection: '${C}', backup: { storage: 'archive' } } })))
+		fireEvent.change(storage(), { target: { value: '' } })
+		fireEvent.click(await enabled('Save'))
+		await waitFor(() => expect(admin.patchSchema).toHaveBeenLastCalledWith('shop', expect.objectContaining({ value: { name: 'main', connection: '${C}' } })))
+	})
+
+	test('one that is no longer there is still shown; without storages it says where they are defined', async () => {
+		open({ name: 'main', connection: '${C}', backup: { storage: 'tape', path: 'old' } })
+		await waitFor(() => expect(storage().selectedOptions[0].textContent).toBe('tape'))
+		expect((screen.getByLabelText('backup path') as HTMLSelectElement).selectedOptions[0].textContent).toBe('old')
+		cleanup()
+		open({ name: 'main', connection: '${C}' }, { list: [], current: '/backups' })
+		expect(await screen.findByText(/Administration › Storages/)).toBeTruthy()
+		await waitFor(() => expect(storage().selectedOptions[0].textContent).toBe('/backups (as it is now)'))
+	})
+
+	test('its form keeps what it doesn’t know', () => {
+		const onChange = vi.fn()
+		render(<StorageFields value={{ type: 's3', bucket: 'b', other: 1 }} name="archive" editable onChange={onChange} locale="en" />)
+		fireEvent.change(screen.getByLabelText('storage region'), { target: { value: 'eu-west-1' } })
+		expect(onChange).toHaveBeenCalledWith({ type: 's3', bucket: 'b', region: 'eu-west-1', other: 1 })
+	})
 })

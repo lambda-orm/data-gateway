@@ -27,6 +27,8 @@ export interface ConnectionMessages {
 	variableName: string
 	variableDefined: string
 	variableNotDefined: string
+	/** a file of the deployment gives it: it isn't changed here */
+	variableGiven: string
 	/** not in the .env, and yet Test connects: the gateway has it from its environment */
 	variableFromEnvironment: string
 	plainSecret: string
@@ -79,6 +81,7 @@ const ROWS: Row[] = [
 	['noForm', 'This connection can’t be shown as a form: edit its JSON.', 'Esta conexión no se puede mostrar como formulario: editá su JSON.', 'Esta conexão não pode ser mostrada como formulário: edite seu JSON.', 'Cette connexion ne peut pas être affichée en formulaire : modifiez son JSON.', 'Questa connessione non può essere mostrata come modulo: modifica il suo JSON.', 'Diese Verbindung lässt sich nicht als Formular zeigen: bearbeite ihr JSON.', 'Deze verbinding kan niet als formulier worden getoond: bewerk haar JSON.', 'Aquesta connexió no es pot mostrar com a formulari: edita’n el JSON.', 'Esta conexión non se pode amosar como formulario: edita o seu JSON.', 'Konexio hau ezin da formulario gisa erakutsi: editatu bere JSONa.'],
 	['variableName', 'Variable of the .env', 'Variable del .env', 'Variável do .env', 'Variable du .env', 'Variabile del .env', 'Variable der .env', 'Variabele van de .env', 'Variable del .env', 'Variable do .env', '.env-eko aldagaia'],
 	['variableDefined', 'defined in the .env', 'definida en el .env', 'definida no .env', 'définie dans le .env', 'definita nel .env', 'in der .env definiert', 'gedefinieerd in de .env', 'definida al .env', 'definida no .env', '.env-en definituta'],
+	['variableGiven', 'given by the deployment: it is changed there', 'la da el despliegue: se cambia ahí', 'dada pela implantação: muda-se lá', 'donnée par le déploiement : elle se change là', 'data dal deployment: si cambia lì', 'vom Deployment vorgegeben: dort wird sie geändert', 'gegeven door de deployment: ze wordt daar gewijzigd', 'la dona el desplegament: es canvia allà', 'dáa o despregamento: cámbiase alí', 'hedapenak ematen du: han aldatzen da'],
 	['variableFromEnvironment', 'not in the .env: the gateway has it from its environment', 'no está en el .env: el gateway la tiene de su entorno', 'não está no .env: o gateway a tem do seu ambiente', 'absente du .env : le gateway l’a dans son environnement', 'non è nel .env: il gateway la ha dal suo ambiente', 'nicht in der .env: das Gateway hat sie aus seiner Umgebung', 'niet in de .env: de gateway heeft hem uit zijn omgeving', 'no és al .env: el gateway la té del seu entorn', 'non está no .env: o gateway tena do seu contorno', 'ez dago .env-en: gatewayak bere ingurunetik du'],
 	['variableNotDefined', 'not defined in the .env (unless the gateway has it from its environment)', 'no definida en el .env', 'não definida no .env', 'non définie dans le .env', 'non definita nel .env', 'nicht in der .env definiert', 'niet gedefinieerd in de .env', 'no definida al .env', 'non definida no .env', 'ez dago .env-en definituta'],
 	['plainSecret', 'The password will be written in lambdaORM.yaml as it is. Keep the connection in a variable of the .env instead.', 'La contraseña se va a escribir tal cual en lambdaORM.yaml. Mejor guardá la conexión en una variable del .env.', 'A senha será escrita como está no lambdaORM.yaml. Prefira guardar a conexão em uma variável do .env.', 'Le mot de passe sera écrit tel quel dans lambdaORM.yaml. Gardez plutôt la connexion dans une variable du .env.', 'La password verrà scritta così com’è in lambdaORM.yaml. Meglio tenere la connessione in una variabile del .env.', 'Das Passwort wird unverändert in lambdaORM.yaml geschrieben. Lege die Verbindung besser in einer Variable der .env ab.', 'Het wachtwoord wordt zo in lambdaORM.yaml geschreven. Bewaar de verbinding liever in een variabele van de .env.', 'La contrasenya s’escriurà tal qual a lambdaORM.yaml. Millor desa la connexió en una variable del .env.', 'O contrasinal escribirase tal cal en lambdaORM.yaml. Mellor garda a conexión nunha variable do .env.', 'Pasahitza dagoen bezala idatziko da lambdaORM.yaml-en. Hobe da konexioa .env-eko aldagai batean gordetzea.'],
@@ -101,5 +104,18 @@ const BY_LOCALE = Object.fromEntries(ORDER.map((locale, i) => [locale, Object.fr
 
 export const connectionMessagesOf = (locale: string | undefined): ConnectionMessages =>
 	BY_LOCALE[locale as Locale] ?? BY_LOCALE[(locale ?? '').slice(0, 2) as Locale] ?? BY_LOCALE.en
+
+/** the same for a variable of the gateway itself, that is not in the .env of a schema: its value is given by the deployment */
+const OF_THE_GATEWAY: [keyof ConnectionMessages, ...string[]][] = [
+	['variableDefined', 'it has a value', 'tiene un valor', 'tem um valor', 'elle a une valeur', 'ha un valore', 'sie hat einen Wert', 'ze heeft een waarde', 'té un valor', 'ten un valor', 'balio bat du'],
+	['variableNotDefined', 'it has no value yet', 'todavía no tiene un valor', 'ainda não tem um valor', 'elle n’a pas encore de valeur', 'non ha ancora un valore', 'sie hat noch keinen Wert', 'ze heeft nog geen waarde', 'encara no té un valor', 'aínda non ten un valor', 'oraindik ez du baliorik'],
+	['variableName', 'Variable', 'Variable', 'Variável', 'Variable', 'Variabile', 'Variable', 'Variabele', 'Variable', 'Variable', 'Aldagaia']
+]
+
+export const gatewayVariableMessagesOf = (locale: string | undefined): ConnectionMessages => {
+	const messages = connectionMessagesOf(locale)
+	const at = Math.max(0, ORDER.findIndex(l => BY_LOCALE[l] === messages))
+	return { ...messages, ...Object.fromEntries(OF_THE_GATEWAY.map(row => [row[0], row[at + 1]])) }
+}
 
 export { format }

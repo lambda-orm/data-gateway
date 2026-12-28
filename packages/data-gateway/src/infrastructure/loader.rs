@@ -148,7 +148,11 @@ pub fn resolve(config: &Config) -> (Vec<SchemaDescriptor>, Vec<String>) {
 }
 
 /// What a schema runs with: the schema's, else the global
-pub fn settings_of(config: &Config, schema: &SchemaDescriptor) -> SchemaSettings {
+pub fn settings_of(
+    config: &Config,
+    schema: &SchemaDescriptor,
+    environment: &std::sync::Arc<crate::application::settings::Settings>,
+) -> SchemaSettings {
     let o = &schema.overrides;
     let exposed: Vec<String> = config.transports.names().into_iter().map(str::to_owned).collect();
     let transports = match &o.transports {
@@ -192,6 +196,7 @@ pub fn settings_of(config: &Config, schema: &SchemaDescriptor) -> SchemaSettings
             Some(own) => crate::domain::files::read_files(Some(own), "files", &mut Vec::new()),
             None => config.files.clone(),
         }),
+        environment: std::sync::Arc::clone(environment),
     }
 }
 

@@ -108,9 +108,34 @@ export const destinationOf = (backup: unknown): Destination | undefined => {
 	return form && { type: type as DestinationType, form }
 }
 
-/** what each one can't go without */
-const NEEDED: Record<DestinationType, string> = { file: 'path', ftp: 'host', s3: 'bucket' }
-export const isComplete = ({ type, form }: Destination): boolean => !!form.values[NEEDED[type]]
+/** a storage of the gateway, one of its paths (by its name; none: the storage itself) and a folder inside it: a backup goes there without saying how it is reached */
+export interface StoragePath { storage: string, path?: string, folder?: string }
+
+/** a storage as who configures a source sees it: its name and its paths, not its connection */
+export interface StorageChoice { name: string, type: string, description?: string, paths: string[] }
+
+export const storagePathOf = (backup: unknown): StoragePath | undefined => {
+	const { storage, path, folder } = (typeof backup === 'object' && backup !== null ? backup : {}) as Record<string, unknown>
+	const text = (value: unknown) => typeof value === 'string' && value ? value : undefined
+	return text(storage) ? { storage: storage as string, path: text(path), folder: text(folder) } : undefined
+}
+
+/** as it is written: only what it says */
+const writtenStorageOf = ({ storage, path, folder }: StoragePath): Record<string, string> =>
+	({ storage, ...(path ? { path } : {}), ...(folder?.trim() ? { folder: folder.trim().replace(/\/+$/, '') } : {}) })
+
+/** a folder is inside its storage: relative, and it never leaves it (the gateway refuses it too) */
+export const isInside = (folder: string): boolean => {
+	const path = folder.trim().replace(/\/+$/, '')
+	return !path || (!/[\\]/.test(path) && path.split('/').every(part => part !== '' && part !== '.' && part !== '..'))
+}
+
+/** a destination written whole in the source, not in a storage: what it is and where, without its credentials */
+export const ownPlaceOf = (backup: unknown): string | undefined => {
+	const own = destinationOf(backup)
+	const { host, bucket, path } = own?.form.values ?? {}
+	return own && [own.type === 'file' ? '' : own.type.toUpperCase(), [host ?? bucket, path].filter(Boolean).join('/')].filter(Boolean).join(' ')
+}
 
 export const backupOf = ({ type, form }: Destination): Record<string, unknown> => ({ type, ...DESTINATIONS[type].write(form) })
 
@@ -120,12 +145,12 @@ const inConnection = (source: any): unknown => typeof source?.connection === 'ob
 export const writtenDestinationOf = (source: any): unknown => source?.backup ?? inConnection(source)
 
 /** the source with another destination, or without one: the one of its connection leaves, or it would still count */
-export const sourceTo = (source: any, destination: Destination | undefined): Record<string, unknown> => {
+export const sourceTo = (source: any, destination: StoragePath | undefined): Record<string, unknown> => {
 	const next = { ...source }
 	delete next.backup
 	if (inConnection(source) !== undefined) {
 		next.connection = { ...source.connection }
 		delete next.connection.backup
 	}
-	return destination ? { ...next, backup: backupOf(destination) } : next
+	return destination ? { ...next, backup: writtenStorageOf(destination) } : next
 }

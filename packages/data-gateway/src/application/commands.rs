@@ -863,7 +863,7 @@ impl CommandService {
         if version_of(&before) != written.expected {
             return Err(changed());
         }
-        let mut orm = load_orm(&schema.workspace).await?;
+        let mut orm = load_orm(schema).await?;
         let ran = match command {
             "pull" => Box::pin(orm.pull(&pull_options(options, written.pull.as_ref()))).await,
             _ => {

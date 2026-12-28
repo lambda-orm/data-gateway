@@ -245,7 +245,7 @@ pub async fn run(
         let _ = std::fs::write(&file, &before);
         error
     };
-    let orm = load_orm(&schema.workspace).await.map_err(restore)?;
+    let orm = load_orm(schema).await.map_err(restore)?;
     let scoped = QueryOptions {
         entities: Some(entities.clone()),
         ..options.clone()

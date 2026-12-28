@@ -325,3 +325,20 @@ details.dg-card summary { cursor: pointer; font-weight: 600; }
 .dg-schema-about { min-width: 220px; }
 .dg-tool-tabs { align-items: flex-end; padding-bottom: 4px; }
 .dg-tool-tabs .dg-toggle { margin-bottom: 2px; }
+
+/* the settings of a gateway: the fields of a storage as the others of its form, its paths in one row each */
+.dg-form .lw-form-field { align-items: stretch; justify-content: flex-start; width: 100%; max-width: none; margin: 0; }
+.dg-form .lw-form-field > span { text-align: left; min-width: 0; }
+.dg-form .lw-form-field input[type="text"], .dg-form .lw-form-field input[type="password"], .dg-form .lw-form-field select { width: 100%; max-width: none; box-sizing: border-box; }
+.dg-form .lw-form-field input[type="checkbox"] { align-self: flex-start; }
+.dg-form .lw-connection-field { display: flex; align-items: flex-end; gap: 6px; width: 100%; }
+.dg-form .lw-connection-field > .lw-form-field { flex: 1; min-width: 0; }
+.dg-form .dg-storage-path { flex-wrap: nowrap; }
+.dg-storage-path input { flex: 1; min-width: 0; width: auto; }
+.dg-storage-path input + input { flex: 2; }
+.dg-settings-action { display: flex; flex-direction: column; gap: 10px; }
+.dg-settings-preview { display: flex; flex-direction: column; gap: 12px; }
+/* a page of the administration inside a tab of the settings: the tab already says its name */
+.dg-pane .dg-pane { padding: 0; }
+.dg-pane .dg-pane > h2 { display: none; }
+.dg-app .lw-space .dg-pane .dg-form-actions button[aria-pressed="true"] { border-color: var(--lw-accent); color: var(--lw-accent); }

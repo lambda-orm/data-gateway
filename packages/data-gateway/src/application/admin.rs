@@ -6,6 +6,7 @@
 //! (docs/pending/DATA_GATEWAY.md).
 
 mod code;
+mod config_files;
 pub(crate) mod connections;
 mod elements;
 mod history;
@@ -13,6 +14,7 @@ mod known_schemas;
 mod openapi;
 mod projects;
 mod routing;
+pub mod settings;
 mod source_import;
 mod source_removal;
 mod view_files;
@@ -22,6 +24,7 @@ mod workbench_reports;
 mod workspaces;
 
 pub use code::{Built, BuiltFile};
+pub use config_files::{Files as ConfigFiles, is_configuration_path, recognized};
 pub use history::ulid as history_id;
 pub use workspaces::{EMPTY_SCHEMA, SchemaMaker, Workspaces};
 
@@ -96,6 +99,8 @@ pub struct AdminService {
     access: Option<Arc<super::access::AccessAdmin>>,
     /// where new workspaces go (orm.workspacePath)
     workspaces: Option<Workspaces>,
+    /// the configuration of the gateway, its storages and its repository (docs/SETTINGS.md)
+    settings: Option<settings::SettingsFile>,
     /// who created each workspace here: the sections of its schema are theirs until a restart (then a role of the
     /// configuration, `<route>.default.owner`, gives them; persisting it is the administration of roles, pending)
     created: std::sync::Mutex<BTreeMap<String, String>>,
@@ -122,7 +127,7 @@ fn camel(permission: &str) -> String {
     }
 }
 
-fn modified_of(meta: &std::fs::Metadata) -> String {
+pub(crate) fn modified_of(meta: &std::fs::Metadata) -> String {
     let ms = meta
         .modified()
         .ok()
@@ -132,7 +137,7 @@ fn modified_of(meta: &std::fs::Metadata) -> String {
 }
 
 /// The names of the variables a text uses (`${NAME}`, `$NAME`)
-fn variables_of(text: &str) -> BTreeSet<String> {
+pub fn variables_of(text: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let bytes = text.as_bytes();
     let mut i = 0;
@@ -184,6 +189,7 @@ impl AdminService {
             ui: Arc::new(MemoryUiStates::default()),
             access: None,
             workspaces: None,
+            settings: None,
             created: std::sync::Mutex::new(BTreeMap::new()),
         }
     }
@@ -621,7 +627,10 @@ impl AdminService {
                 used.entry(variable).or_default().push(name.to_owned());
             }
         }
-        let defined: BTreeSet<String> = dot_env_names(&env).into_iter().collect();
+        // the ones the deployment gives win, and are not changed here
+        let given = schema.settings.environment.secrets();
+        let mut defined: BTreeSet<String> = dot_env_names(&env).into_iter().collect();
+        defined.extend(given.keys().filter(|name| used.contains_key(*name)).cloned());
         let names: BTreeSet<&String> = used.keys().chain(defined.iter()).collect();
         let variables: Vec<Value> = names
             .into_iter()
@@ -630,7 +639,8 @@ impl AdminService {
                     "name": name,
                     "defined": defined.contains(name),
                     "usedBy": used.get(name).cloned().unwrap_or_default(),
-                    "used": used.contains_key(name)
+                    "used": used.contains_key(name),
+                    "given": given.contains_key(name)
                 })
             })
             .collect();

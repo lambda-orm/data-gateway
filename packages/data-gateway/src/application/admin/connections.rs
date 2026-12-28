@@ -15,7 +15,6 @@ use super::{AdminService, tracing_info};
 use crate::domain::auth::Principal;
 use crate::domain::error::{GatewayError, GatewayResult};
 use crate::infrastructure::connection_test::probe;
-use crate::infrastructure::loader::read_dot_env;
 
 const DEFAULT_TIMEOUT_MS: u64 = 10_000;
 const MAX_TIMEOUT_MS: u64 = 60_000;
@@ -64,21 +63,16 @@ fn unset_variables(names: &[String]) -> GatewayError {
     ))
 }
 
-/// A value with its variables solved, from the environment of the gateway and then from the .env of the schema; one that
-/// is not set stays as it is written
-pub fn solved(value: &h3lp::Value, dot_env: &BTreeMap<String, String>) -> h3lp::Value {
-    let replacer = |name: &str| {
-        std::env::var(name)
-            .ok()
-            .or_else(|| dot_env.get(name).cloned())
-            .map(h3lp::Value::from)
-    };
+/// A value with its variables solved, from the ones of the schema (`Settings::variables`) and then from the environment of
+/// the gateway; one that is not set stays as it is written
+pub fn solved(value: &h3lp::Value, variables: &BTreeMap<String, String>) -> h3lp::Value {
+    let replacer = |name: &str| crate::application::settings::value_of(name, variables).map(h3lp::Value::from);
     h3lp::utils::template(value, &replacer, true)
 }
 
-/// The connection of a source as λORM loads it: its variables (`${NAME}`, `$NAME`) solved from the environment of the
-/// gateway (its .env and orm.schemas[].env, read when it started) and then from the .env of the schema as it is now (a
-/// variable just set in the IDE), a text of JSON parsed, the path of the file of SQLite as `{ file }`. A variable that is
+/// The connection of a source as λORM loads it: its variables (`${NAME}`, `$NAME`) solved from the secrets of the
+/// deployment as they are now, the environment of the gateway (its .env and orm.schemas[].env, read when it started) and
+/// the .env of the schema as it is now (a variable just set in the IDE), a text of JSON parsed, the path of the file of SQLite as `{ file }`. A variable that is
 /// not set says which one; the value itself is never in a message (it may have a password).
 pub fn connection_of(
     dialect: Dialect,
@@ -210,9 +204,7 @@ impl AdminService {
             dialect.as_str(),
             schema.label()
         ));
-        let dot_env: BTreeMap<String, String> = std::fs::read_to_string(schema.workspace.join(".env"))
-            .map(|text| read_dot_env(&text).into_iter().collect())
-            .unwrap_or_default();
+        let dot_env = self.values_of(&schema);
         let solved = match connection_of(dialect, body.get("connection").unwrap_or(&Value::Null), &dot_env) {
             Ok(solved) => solved,
             // what is wrong with the connection is its answer too: the form shows it as the result of Test
@@ -359,7 +351,7 @@ infrastructure:
         let schema = Arc::new(ServedSchema::new(
             "shop".into(),
             workspace,
-            settings_of(&config, &descriptor),
+            settings_of(&config, &descriptor, &Default::default()),
             Arc::clone(&catalog),
             events,
         ));

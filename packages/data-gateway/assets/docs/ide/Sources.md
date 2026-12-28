@@ -147,8 +147,10 @@ comparison.
 ## Backups {#backups}
 
 The copies of this source, of the engines λORM can copy, where the source says. **Destination…** says it
-(gateway and IDE 9.46.0 and 1.46.0): a folder of the gateway, an FTP or an S3, with its fields; a secret goes to the `.env` with its button `${ }`. It is
-written in the source, beside its connection, and needs `infrastructure.write`. **Back up now** starts a backup, and its row says how it goes: its tables, rows and size.
+(gateway and IDE 9.47.0 and 1.47.0): one of the [storages of the gateway](Administration.md#storages), one of its paths (or the storage itself) and,
+optionally, a folder inside. How the storage is reached is only said in the administration. It is written in the source, beside
+its connection, and needs `infrastructure.write`. A source that already had a destination of its own keeps it until a storage is
+chosen. **Back up now** starts a backup, and its row says how it goes: its tables, rows and size.
 
 | Button | What it does |
 | --- | --- |

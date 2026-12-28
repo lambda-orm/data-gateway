@@ -313,7 +313,7 @@ Open `http://localhost:8090`: the IDE opens on a **New connection**. Fill it in:
 
 **Test** says who the key is; **Connect** adds the connection. Its page shows who the key is there: its role in the
 schema, what it reads and writes and its actions. Its REST API, WebSocket and
-MCP can be tried from **Administration › Endpoints** in the explorer.
+MCP can be tried from **Administration › Interfaces › Endpoints** in the explorer.
 
 On the left, the **explorer**: the connection, its schema, the domain, its entities with their properties and relations. The
 **+** of the bar → **New query** asks for its name and opens it, on the schema `/`: write it (the editor completes the entities and properties as you type), its data, and **execute**

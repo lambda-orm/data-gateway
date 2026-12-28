@@ -23,7 +23,7 @@ user for each role. You only give each user a key.
   that removes columns) is run by a person, and no agent approves writes.
 - `agent-security` changes the model (`domain.write` to mark `pii`, `infrastructure.write` for the views) but not the
   databases: it has no `ddl`.
-- The tools each role sees: *Administration › Security › Authorization › Permissions* in the IDE, or
+- The tools each role sees: *Administration › Security › Permissions* in the IDE, or
   [Tools](Tools.md). Roughly: analyst ≈ 30, security ≈ 45, modeler and performance ≈ 47, developer ≈ 50, admin all.
 
 ## Which role {#which-role}
@@ -47,7 +47,7 @@ The users of the agents **come without a key**: none of them can come in until y
 - **From the environment of the gateway**: `DATA_GATEWAY_AGENT_ANALYST_KEY`, `…_DEVELOPER_KEY`, `…_MODELER_KEY`,
   `…_PERFORMANCE_KEY`, `…_SECURITY_KEY`, `…_ADMIN_KEY`. A user whose variable isn't defined has no key. Generate them as
   any secret (`openssl rand -hex 32`) and keep them with the other secrets of the deployment.
-- **From the IDE**: *Administration › Users*, the user, **Edit**, **Create a key**: a name, and its value, shown only
+- **From the IDE**: *Administration › Security › Users*, the user, **Edit**, **Create a key**: a name, and its value, shown only
   once.
 
 The agent sends it in `X-Api-Key` ([Connect an agent](Connect.md)). To cut an agent, disable its key (or its user):
@@ -58,7 +58,7 @@ the next request fails with `401`.
 The roles `agents.*` are roles **of a view of λORM**, `agents`. A new workspace is created with it; for one that doesn't
 have it:
 
-- **IDE**: *Administration › Security › Authorization › Roles by schema*, the schema, **Add the view agents**;
+- **IDE**: *Administration › Security › Roles by schema*, the schema, **Add the view agents**;
 - **MCP**: the tool `model_agents_view` (with `infrastructure.write`; `agent-security` has it);
 - **REST**: `POST /admin/workspaces/{path}/agents-view` of management.
 

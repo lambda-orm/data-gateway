@@ -1,4 +1,5 @@
-import { SourceRelated, SourceRemoval, FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariable, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, WizardPreviewRequest, KnownProjectPlan, KnownSchemaDetail, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
+import type { StorageChoice } from '../domain/backups'
+import { SourceRelated, SourceRemoval, FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariables, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, WizardPreviewRequest, KnownProjectPlan, KnownSchemaDetail, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
 import type { StoredReport } from '../domain/performanceTest'
 import { GatewayRequestError, HeadersProvider } from './restQueryApi'
@@ -130,11 +131,16 @@ export class RestAdminApi implements AdminApiPort {
 	}
 
 	public async variables (schema: string) {
-		return (await this.request(`/workspaces/${schemaSegment(schema)}/variables`)).body as { variables: SchemaVariable[] }
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/variables`)).body as SchemaVariables
 	}
 
 	public async setVariables (schema: string, change: { set?: Record<string, string>, remove?: string[] }) {
-		return (await this.request(`/workspaces/${schemaSegment(schema)}/variables`, { method: 'PUT', body: change })).body as { variables: SchemaVariable[] }
+		return (await this.request(`/workspaces/${schemaSegment(schema)}/variables`, { method: 'PUT', body: change })).body as SchemaVariables
+	}
+
+	public async storages (): Promise<StorageChoice[]> {
+		const { storages } = (await this.request('/storages')).body as { storages: { storage: { name: string, type: string, description?: string | null, paths?: { name: string }[] | null } }[] }
+		return storages.map(({ storage: s }) => ({ name: s.name, type: s.type, ...(s.description ? { description: s.description } : {}), paths: (s.paths ?? []).map(p => p.name) }))
 	}
 
 	public async build (schema: string, language: 'node', parts: CodeParts = {}) {

@@ -180,7 +180,8 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 		connects: result?.ok === true,
 		...(canAdmin ? { save: (name: string, field: string, text: string) => saveInVariable(name, variableValueOf(encoded, field, text)) } : {})
 	})
-	const defined = variables ? variables.find(v => v.name === variable)?.defined === true : undefined
+	const known = variables?.find(v => v.name === variable)
+	const defined = variables ? known?.defined === true : undefined
 	const secret = mode !== 'variable' && plainSecretIn(current())
 	const testTitle = !admin.testConnection && !admin.checkSources ? m.testUnavailable : canCheck ? m.testSaved : m.testDraft
 	const testDisabled = testing || !dialect || (!canCheck && !canTest)
@@ -221,7 +222,7 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 						<input aria-label="variable" readOnly={!editable} value={editable ? variable : `\${${variable}}`} placeholder="ORM_MAIN_CNX" onChange={e => changeVariable(e.target.value)} />
 					</label>
 					{/* not in the .env: the gateway may have it from its own environment (a container's), then Test connects */}
-					{defined !== undefined && <p className={defined || result?.ok ? 'lw-hint' : 'lw-warning-text'}><code>{variable}</code> {defined ? m.variableDefined : result?.ok ? m.variableFromEnvironment : m.variableNotDefined}</p>}
+					{defined !== undefined && <p className={defined || result?.ok ? 'lw-hint' : 'lw-warning-text'}><code>{variable}</code> {known?.given ? m.variableGiven : defined ? m.variableDefined : result?.ok ? m.variableFromEnvironment : m.variableNotDefined}</p>}
 					{editable && canAdmin && VARIABLE_NAME.test(variable) && fields.length > 0 && (valueForm
 						? (
 							<div className="lw-form-group">

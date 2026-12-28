@@ -1,5 +1,15 @@
 # Changelog
 
+### 1.47.0 (2026-12-28)
+
+- **Settings in the Administration of a gateway**: its information, its configuration as YAML, its git repository, and the actions pull, push, download
+  and upload over all its files, which show first what changes.
+- **Storages in the Administration**: a folder, an FTP or an S3, with its paths and a test. The destination of the backups is one of them, with a path and a folder inside; it is no longer written in the source.
+- **Variables in Security**: where each variable of the configuration and of the schemas has its value (a file of the deployment, the environment, the `.env`
+  or nowhere) and when it changed. All of it needs the gateway 9.47.0.
+- **The menu of the Administration in order**: Persist is a tab of Settings; Users, the roles and Sessions are in Security, without Authorization nor Activity; Endpoints and AI in Interfaces; Writes that wait on its own.
+- After reloading the page, the Administration no longer shows Observability of a gateway that doesn't have it.
+
 ### 1.46.0 (2026-12-28)
 
 - **Where the backups go is said in the tab Backups**, of a source or of a stage, with the button **Destination…**; it was in the form of the

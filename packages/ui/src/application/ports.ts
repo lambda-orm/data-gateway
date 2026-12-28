@@ -1,4 +1,4 @@
-import type { BackupStatus, RestoreRequest, SourceBackups, StageBackupStatus } from '../domain/backups'
+import type { BackupStatus, RestoreRequest, SourceBackups, StageBackupStatus, StorageChoice } from '../domain/backups'
 import type { TraceEvent } from '../domain/trace'
 import { WhoAmI } from '../domain/operations'
 import { DomainInfo } from '../domain/diagram'
@@ -357,8 +357,10 @@ export interface AdminApiPort {
 	/** several changes in order and one write: all of them, or none (a gateway before 9.38 doesn't have it) */
 	patchSchemaAll? (schema: string, patches: SchemaPatch[]): Promise<{ version: string, references: string[], added: number, removed: number }>
 	/** the variables of the connections (.env): which are defined and where they are used, never their value */
-	variables (schema: string): Promise<{ variables: SchemaVariable[] }>
-	setVariables (schema: string, change: { set?: Record<string, string>, remove?: string[] }): Promise<{ variables: SchemaVariable[] }>
+	variables (schema: string): Promise<SchemaVariables>
+	setVariables (schema: string, change: { set?: Record<string, string>, remove?: string[] }): Promise<SchemaVariables>
+	/** the storages of the gateway, to choose where the backups go (a gateway before 9.47 doesn't have them) */
+	storages? (): Promise<StorageChoice[]>
 	/** the code of the domain written in src/ of the workspace */
 	/** parts: only the model, or only the repositories (as -m and -r of the CLI); by default both */
 	build (schema: string, language: 'node', parts?: CodeParts): Promise<{ language: string, files: { path: string, written?: string, bytes: number }[] }>
@@ -706,6 +708,9 @@ export interface SchemaPatch {
 	expected?: unknown
 }
 
+/** The variables of a workspace */
+export interface SchemaVariables { variables: SchemaVariable[] }
+
 /** A variable of the connections of a workspace: never its value */
 export interface SchemaVariable {
 	name: string
@@ -715,6 +720,8 @@ export interface SchemaVariable {
 	usedBy: string[]
 	/** the lambdaORM.yaml names it */
 	used: boolean
+	/** its value is in a file of the deployment, that wins: it isn't changed here (a gateway before 9.47 doesn't say it) */
+	given?: boolean
 }
 
 /** Where the workspace of a person was (domain/session.ts): kept by the gateway for its credential, or in the browser */

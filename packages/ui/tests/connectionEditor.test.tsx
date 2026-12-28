@@ -197,6 +197,12 @@ describe('the connection of a source', () => {
 	})
 })
 
+test('a variable given by a file of the deployment says so', async () => {
+	const variables = async () => ({ variables: [{ name: 'CNX', defined: true, usedBy: [], used: true, given: true }] })
+	render(<ConnectionEditor admin={{ variables } as unknown as AdminApiPort} schema="shop" source="main" dialect="PostgreSQL" value="${CNX}" onChange={() => undefined} editable canAdmin saved />)
+	await screen.findByText(/given by the deployment/)
+})
+
 describe('the form of a source', () => {
 	test('a new source: its dialect, its connection by the form, Test before saving, and saved as λORM reads it', async () => {
 		const { admin, calls } = adminOf()

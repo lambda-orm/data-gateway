@@ -4,12 +4,14 @@
 pub mod auth;
 pub mod connection_test;
 pub mod events;
+pub mod git;
 pub mod http;
 pub mod jwt;
 pub mod loader;
 pub mod log;
 pub mod mcp_http;
 pub mod mcp_websocket;
+pub mod secret_files;
 pub mod state;
 pub mod telemetry;
 pub mod web;

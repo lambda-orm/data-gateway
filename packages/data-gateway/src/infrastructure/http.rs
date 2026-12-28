@@ -20,6 +20,7 @@ use super::web::{
     Gateway, Req, answer, answer_rows, empty, error_response, json_response, percent_decode, refusal_response,
     text_response,
 };
+use crate::application::admin::AdminService;
 use crate::application::operations::Ctx;
 use crate::application::schemas::ServedSchema;
 use crate::application::sessions::Authenticated;
@@ -934,6 +935,82 @@ where
     call(access, config, reason).await
 }
 
+/// `/admin/storages`: the storages of the gateway; `/{name}`: set, removed; `/test`: whether one answers
+async fn storages(admin: &AdminService, req: &Req, who: &Principal, method: &Method, rest: &[&str]) -> Response {
+    let result = match (method, rest) {
+        (&Method::GET, []) => admin.storages(who),
+        (&Method::POST, ["test"]) => match req.json() {
+            Ok(body) => admin.test_storage(who, &body).await,
+            Err(error) => Err(error),
+        },
+        (&Method::PUT, [name]) => match req.json() {
+            Ok(body) => admin.put_storage(who, name, &body).await,
+            Err(error) => Err(error),
+        },
+        (&Method::DELETE, [name]) => admin.remove_storage(who, name).await,
+        _ => Err(GatewayError::not_found("no such route in /admin/storages")),
+    };
+    answer(result, false)
+}
+
+/// The configuration of the gateway, downloaded
+fn config_zip(zip: Vec<u8>) -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, "application/zip"),
+        (
+            header::CONTENT_DISPOSITION,
+            "attachment; filename=\"data-gateway-config.zip\"",
+        ),
+        (header::CACHE_CONTROL, "no-store"),
+    ];
+    (headers, zip).into_response()
+}
+
+/// `/admin/settings`: its information; `config`, `variables`, `repository`; and `pull`, `push`, `download`, `upload`
+async fn settings(admin: &AdminService, req: &Req, who: &Principal, method: &Method, rest: &[&str]) -> Response {
+    let body = || req.json();
+    let result = match (method, rest) {
+        (&Method::GET, []) => admin.settings_information(who),
+        (&Method::GET, ["config"]) => admin
+            .settings_config(who)
+            .map(|(text, version)| json!({ "text": text, "version": version })),
+        (&Method::PUT, ["config"]) => match body() {
+            Ok(b) => {
+                let version = req.if_match().or_else(|| b["version"].as_str().map(str::to_owned));
+                admin
+                    .write_settings_config(who, b["text"].as_str(), version.as_deref())
+                    .await
+            }
+            Err(error) => Err(error),
+        },
+        (&Method::GET, ["variables"]) => admin.settings_variables(who),
+        (&Method::GET, ["repository"]) => admin.settings_repository(who),
+        (&Method::PUT, ["repository"]) => match body() {
+            Ok(b) => admin.put_settings_repository(who, &b).await,
+            Err(error) => Err(error),
+        },
+        (&Method::DELETE, ["repository"]) => admin.put_settings_repository(who, &Value::Null).await,
+        (&Method::POST, ["repository", "test"]) => match body() {
+            Ok(b) => admin.test_settings_repository(who, &b).await,
+            Err(error) => Err(error),
+        },
+        (&Method::GET, ["download"]) => match admin.download_config(who) {
+            Ok(zip) => return config_zip(zip),
+            Err(error) => Err(error),
+        },
+        (&Method::POST, ["upload"]) => admin.preview_upload(who, &req.body).await,
+        (&Method::POST, ["pull"]) => admin.preview_pull(who).await,
+        (&Method::POST, ["apply", id]) => admin.apply_config(who, id).await,
+        (&Method::POST, ["push", "preview"]) => admin.preview_push(who).await,
+        (&Method::POST, ["push"]) => match body() {
+            Ok(b) => admin.push_config(who, &b).await,
+            Err(error) => Err(error),
+        },
+        _ => Err(GatewayError::not_found("no such route in /admin/settings")),
+    };
+    answer(result, false)
+}
+
 async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -> Response {
     let admin = &t.gateway.admin;
     let segments: Vec<String> = rest
@@ -1128,6 +1205,9 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                 false,
             )
         }
+        // the settings of the gateway (docs/SETTINGS.md): its configuration, the storages, the repository, the variables
+        (method, ["storages", rest @ ..]) => storages(admin, req, who, &method, rest).await,
+        (method, ["settings", rest @ ..]) => settings(admin, req, who, &method, rest).await,
         (Method::GET, ["workspaces"]) => answer(admin.workspaces(who), false),
         (Method::POST, ["workspaces"]) => match body() {
             Ok(b) => match admin.create(who, &b).await {

@@ -335,6 +335,81 @@ state:
 - **From the administration** (not available yet; permission `persist`): [another database or another mapping](Admin.md#persist),
   with the state copied there; kept in `.data-gateway/persist.yaml`, over `state.source` and `state.mapping`.
 
+## The secrets of the deployment {#secrets}
+
+Since 9.47.0. The files of the configuration keep the variables (`$NAME`); the deployment gives their values. In the environment, a new
+value needs a restart. In a **folder of secrets**, it doesn't: a file for each variable, its name the one of the variable and its
+content the value. It is what Docker and Kubernetes mount, and what an agent of OpenBao or Vault writes.
+
+| | |
+| --- | --- |
+| `DATA_GATEWAY_SECRETS_DIR` | the folder; without it, `/run/secrets` if there is one. One that is said and can't be read stops the start |
+
+- **A variable takes its value** from the folder, then from the environment of the gateway, then from the `.env` of the schema.
+- **The folder is read every 2 seconds.** When a secret changes, the schemas that use it (in their `lambdaORM.yaml`, or in the storage of
+  their backups) are loaded again, and the others aren't touched. The one there was serves until the new one is ready.
+- **When a database refuses the password,** or can't be reached, the folder is read at once. A query is run again with the new password; a write
+  isn't, because part of it may have been done in another source: it fails, and the next one works.
+- The storages and the repository take the new value the next time they are used. What is read only when the gateway starts (the users and
+  their keys, `state`, the transports) goes on with the previous one until then:
+  **Security → Variables** of the IDE says which ones wait.
+- A file that disappears or is empty changes nothing: the value there was goes on.
+- The names of the secrets that changed are logged, never their values.
+
+With the agent of [OpenBao](https://openbao.org), a template for each variable, in a folder that both containers mount:
+
+```hcl
+template {
+  destination = "/run/secrets/SHOP_DB_PASSWORD"
+  contents    = "{{ with secret \"secret/data/shop\" }}{{ .Data.data.password }}{{ end }}"
+}
+```
+
+Mount the **folder**, not each file: an agent replaces the file, and a file mounted on its own stays the old one.
+
+To rotate the password of a database without a failed request, have two users and alternate them: the new password is given to the one
+that isn't in use, and the variable of the connection changes to it. With only one user, what fails is what is asked between the change in the
+database and the one in the folder.
+
+## The storages {#storages}
+
+Since 9.47.0. Where the gateway keeps files, said once: what uses them only names a storage and one of its paths. Today, the backups.
+
+```yaml
+storages:
+  - name: archive
+    type: s3                      # file | ftp | s3
+    bucket: acme-backups
+    region: eu-west-1
+    accessKeyId: $S3_KEY
+    secretAccessKey: $S3_SECRET
+    paths:
+      - { name: daily, path: backups/daily }
+  - name: disk
+    type: file                    # a folder of the gateway: in a container, a mounted volume
+    path: /backups
+    paths:
+      - { name: daily, path: daily }
+```
+
+In the `lambdaORM.yaml`, `backup: { storage: archive, path: daily, folder: erp/night }` of a source. `path` is the name of one of
+its paths (without it, the storage itself) and `folder`, optional, a folder inside. Each schema has its own folder there
+(`backups/daily/erp/night/<route>`). The paths are relative to the storage and never leave it. The keys of each type are those of the
+[backup of a source](Rest.md#backups); its credentials, always variables.
+
+## The repository {#repository}
+
+Since 9.47.0. A git repository with the configuration, for `pull` and `push` ([Settings](Admin.md#settings)):
+
+```yaml
+repository:
+  url: https://github.com/acme/gateways.git
+  branch: main                    # by default
+  folder: production              # by default, its root
+  username: git                   # by default
+  password: $GIT_TOKEN
+```
+
 ## Files of properties {#files}
 
 A property can keep the key of a file in a storage (S3 — AWS, or another with its

@@ -18,6 +18,7 @@ pub mod prompts;
 pub mod rpc;
 pub mod schemas;
 pub mod sessions;
+pub mod settings;
 pub mod subscriptions;
 pub mod tool_catalog;
 pub mod tool_examples;

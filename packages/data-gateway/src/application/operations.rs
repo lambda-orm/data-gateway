@@ -18,7 +18,7 @@ use super::domain_text;
 use super::schemas::{ServedSchema, now_iso};
 use crate::domain::auth::{Principal, choose_grant, choose_stage, is_owner, stages_of, with_implied};
 use crate::domain::capabilities;
-use crate::domain::error::{GatewayError, GatewayResult};
+use crate::domain::error::{GatewayError, GatewayResult, refuses_the_credential};
 
 /// the most rows of a batch of a read in streaming (options.batchSize)
 const BATCH_SIZE_MAX: u64 = 10_000;
@@ -631,12 +631,29 @@ impl ServedSchema {
         )?;
         let data = to_h3(body.get("data"))?;
         let started = Instant::now();
-        let result = if r.options.trace == Some(true) {
-            self.timed(execute_traced(&r, query, data)).await
-        } else {
-            self.timed(async { Ok(Box::pin(r.orm.execute(query, data, &r.options)).await?) })
-                .await
+        let run = async |r: &Resolved, data: h3lp::Value| {
+            if r.options.trace == Some(true) {
+                self.timed(execute_traced(r, query, data)).await
+            } else {
+                self.timed(async { Ok(Box::pin(r.orm.execute(query, data, &r.options)).await?) })
+                    .await
+            }
         };
+        let to_run_again = (built.kind == SentenceType::Dql).then(|| data.clone());
+        let mut result = run(&r, data).await;
+        // the password of the database was rotated: it is read again now. A read is run again with it; a write isn't (it
+        // may have changed something in another source)
+        if let Err(error) = &result
+            && refuses_the_credential(error)
+        {
+            self.follow_secrets().await;
+            if let Some(data) = to_run_again
+                && let Ok(again) = self.resolve(ctx, body.get("options"))
+                && !Arc::ptr_eq(&again.orm, &r.orm)
+            {
+                result = run(&again, data).await;
+            }
+        }
         if built.kind != SentenceType::Dql {
             self.audit(
                 ctx,

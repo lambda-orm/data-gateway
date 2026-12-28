@@ -11,17 +11,21 @@ use std::sync::Arc;
 
 use lambdaorm_data_gateway::application::access::{AccessAdmin, AccessStore, MemoryAccessStore, StateDescription};
 use lambdaorm_data_gateway::application::admin::UiStateStore;
+use lambdaorm_data_gateway::application::admin::settings::SettingsFile;
 use lambdaorm_data_gateway::application::admin::{AdminService, SchemaMaker, Workspaces};
 use lambdaorm_data_gateway::application::catalog::Catalog;
 use lambdaorm_data_gateway::application::commands::CommandService;
 use lambdaorm_data_gateway::application::schemas::{Directory, ServedSchema};
 use lambdaorm_data_gateway::application::sessions::{MemorySessionStore, SessionService, SessionStore};
+use lambdaorm_data_gateway::application::settings::{Secrets, Settings, value_of};
 use lambdaorm_data_gateway::domain::config::{Config, SchemaConfig, read_config};
+use lambdaorm_data_gateway::infrastructure::git::Git;
 use lambdaorm_data_gateway::infrastructure::http::HttpTransport;
 use lambdaorm_data_gateway::infrastructure::loader::{SchemaDescriptor, environment, resolve, settings_of};
 use lambdaorm_data_gateway::infrastructure::log;
 use lambdaorm_data_gateway::infrastructure::mcp_http::McpHttpTransport;
 use lambdaorm_data_gateway::infrastructure::mcp_websocket::McpWebSocketTransport;
+use lambdaorm_data_gateway::infrastructure::secret_files::SecretFiles;
 use lambdaorm_data_gateway::infrastructure::state::{
     OrmAccessStore, OrmSessionStore, OrmState, OrmUiStates, system_schema_text,
 };
@@ -29,11 +33,20 @@ use lambdaorm_data_gateway::infrastructure::telemetry;
 use lambdaorm_data_gateway::infrastructure::web::{Gateway, serve};
 use lambdaorm_data_gateway::infrastructure::websocket::WebSocketTransport;
 
+/// how often the secrets of the deployment are read again
+const SECRETS_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 const DEFAULT_CONFIG_PATH: &str = "/config/data-gateway.config.yaml";
+
+struct Prepared {
+    config: Config,
+    schemas: Vec<SchemaDescriptor>,
+    settings: Arc<Settings>,
+    file: PathBuf,
+}
 
 /// The configuration and its schemas, read before the runtime starts: the variables of the workspaces go into the
 /// environment of the process, which is safe only while there is one thread
-fn prepare() -> Result<(Config, Vec<SchemaDescriptor>), Vec<String>> {
+fn prepare() -> Result<Prepared, Vec<String>> {
     let location = std::env::var("DATA_GATEWAY_CONFIG_PATH")
         .ok()
         .filter(|p| !p.is_empty())
@@ -43,7 +56,16 @@ fn prepare() -> Result<(Config, Vec<SchemaDescriptor>), Vec<String>> {
             "configuration file not found: {location} (mount it, or set DATA_GATEWAY_CONFIG_PATH)"
         )]
     })?;
-    let read = read_config(&text, &|name| std::env::var(name).ok()).map_err(|e| vec![e])?;
+    // the secrets of the deployment, before the rest: they win over the environment, that can't change while it runs
+    let secrets = SecretFiles::of_environment()
+        .map_err(|e| vec![e])?
+        .map(|files| Arc::new(files) as Arc<dyn Secrets>);
+    let settings = Settings::new(secrets);
+    let raw: serde_json::Value =
+        serde_yaml_ng::from_str(&text).map_err(|e| vec![format!("the configuration is not YAML: {e}")])?;
+    settings.apply(&raw)?;
+    let given = settings.secret_values();
+    let read = read_config(&text, &|name| value_of(name, &given)).map_err(|e| vec![e])?;
     log::set_level(&read.config.log_level);
     log::set_format(&read.config.log_format);
     log::set_audit(read.config.audit, read.config.audit_include_data);
@@ -64,7 +86,12 @@ fn prepare() -> Result<(Config, Vec<SchemaDescriptor>), Vec<String>> {
     for warning in warnings {
         log::warn(&warning);
     }
-    Ok((read.config, schemas))
+    Ok(Prepared {
+        config: read.config,
+        schemas,
+        settings: Arc::new(settings),
+        file: PathBuf::from(location),
+    })
 }
 
 /// Where the sessions of management are kept: in the state of the gateway (`state.source`, else SQLite in
@@ -164,8 +191,16 @@ async fn session_store(config: &Config, memory: bool) -> Result<Stores, String> 
 
 /// The administration; with orm.workspacePath, the workspaces it creates go there, served with the settings of the
 /// configuration (an entry of orm.schemas at their route, else the global ones)
-fn admin_service(config: &Arc<Config>, directory: &Arc<Directory>, catalog: &Arc<Catalog>) -> AdminService {
-    let admin = AdminService::new(Arc::clone(directory), Arc::clone(catalog), config.admin.clone());
+fn admin_service(
+    config: &Arc<Config>,
+    directory: &Arc<Directory>,
+    catalog: &Arc<Catalog>,
+    settings: &Arc<Settings>,
+    file: PathBuf,
+) -> AdminService {
+    let admin = AdminService::new(Arc::clone(directory), Arc::clone(catalog), config.admin.clone())
+        .with_settings(SettingsFile::new(file, Arc::clone(settings), Arc::new(Git)));
+    let settings = Arc::clone(settings);
     let Some(root) = config.orm.workspace_path.as_deref() else {
         return admin;
     };
@@ -190,7 +225,7 @@ fn admin_service(config: &Arc<Config>, directory: &Arc<Directory>, catalog: &Arc
         Arc::new(ServedSchema::new(
             path.to_owned(),
             descriptor.workspace.clone(),
-            settings_of(&config, &descriptor),
+            settings_of(&config, &descriptor, &settings),
             Arc::clone(&catalog),
             events.clone(),
         ))
@@ -199,7 +234,7 @@ fn admin_service(config: &Arc<Config>, directory: &Arc<Directory>, catalog: &Arc
 }
 
 fn main() -> ExitCode {
-    let (config, schemas) = match prepare() {
+    let prepared = match prepare() {
         Ok(prepared) => prepared,
         Err(issues) => {
             for issue in issues {
@@ -209,7 +244,7 @@ fn main() -> ExitCode {
         }
     };
     // OpenTelemetry before the runtime (its exporters have clients and threads of their own) and before the schemas
-    let signals = telemetry::start(config.observability.as_ref());
+    let signals = telemetry::start(prepared.config.observability.as_ref());
     if !signals.is_empty() {
         log::info(&format!("OpenTelemetry: {}", signals.join(", ")));
     }
@@ -219,14 +254,20 @@ fn main() -> ExitCode {
         .thread_stack_size(8 << 20)
         .build()
         .expect("the tokio runtime");
-    let code = runtime.block_on(run(config, schemas));
+    let code = runtime.block_on(run(prepared));
     drop(runtime);
     // what is pending is exported before the process ends
     telemetry::shutdown();
     code
 }
 
-async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
+async fn run(prepared: Prepared) -> ExitCode {
+    let Prepared {
+        config,
+        schemas: descriptors,
+        settings,
+        file,
+    } = prepared;
     let config = Arc::new(config);
     let catalog = Arc::new(Catalog::new(
         &config,
@@ -239,7 +280,7 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
             Arc::new(ServedSchema::new(
                 d.path.clone(),
                 d.workspace.clone(),
-                settings_of(&config, d),
+                settings_of(&config, d, &settings),
                 Arc::clone(&catalog),
                 events.clone(),
             ))
@@ -266,6 +307,12 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
                 error.message
             ));
         }
+    }
+    if let Some(place) = settings.secrets_place() {
+        log::info(&format!(
+            "the secrets of {place} are followed: a schema is loaded again when one it uses changes"
+        ));
+        directory.spawn_follow_secrets(SECRETS_EVERY);
     }
     let mut ui_states: Option<Arc<dyn UiStateStore>> = None;
     let mut access: Option<Arc<AccessAdmin>> = None;
@@ -306,7 +353,7 @@ async fn run(config: Config, descriptors: Vec<SchemaDescriptor>) -> ExitCode {
         directory: Arc::clone(&directory),
         catalog: Arc::clone(&catalog),
         admin: Arc::new({
-            let admin = admin_service(&config, &directory, &catalog);
+            let admin = admin_service(&config, &directory, &catalog, &settings, file);
             let admin = match ui_states {
                 Some(store) => admin.with_ui_states(store),
                 None => admin,
