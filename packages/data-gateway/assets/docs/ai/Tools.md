@@ -1,6 +1,6 @@
 # Tools
 
-The MCP of a schema has **57 tools** (one more for each named query), in families. **An agent sees only the
+The MCP of a schema has **72 tools** (one more for each named query), in families. **An agent sees only the
 ones its credential may use**: the list it gets from `tools/list` depends on its roles and on the configuration of the
 gateway. Every tool has an input schema, an output schema and examples, so the model knows what to send and what it
 gets back.
@@ -75,6 +75,29 @@ don't block anything.
 | `stage_exists` | whether a stage's databases exist | `read` |  |  |
 | `stage_export` | every row of a stage | `read` |  |  |
 | `stage_import` | loads rows into a stage | `stage.import` | yes |  |
+
+### Backups {#backups}
+
+Of a source whose connection says where they go ([Backups](../data-gateway/Rest.md#backups)). They run in the gateway: the
+tool answers at once, and `backup_get` says how it goes.
+
+| Tool | What it does | Permission | Writes | Needs |
+| --- | --- | --- | --- | --- |
+| `backup_list` | the backups of a source and where they go | `backup` |  |  |
+| `backup_get` | how a backup or a restore goes | `backup` |  |  |
+| `backup_start` | starts one | `backup` | yes | `mcp.workWrites` |
+| `backup_stop` | stops it, keeping what it finished | `backup` | yes | `mcp.workWrites` |
+| `backup_resume` | goes on with a stopped one | `backup` | yes | `mcp.workWrites` |
+| `backup_cancel` | stops it and deletes what it wrote | `backup` (of a restore, `restore`) | yes | `mcp.workWrites` |
+| `backup_restore` | restores one | `restore`; with `replace`, also `destructive` | yes | `mcp.workWrites` |
+| `backup_delete` | deletes one | `backup` and `destructive` | yes | `mcp.workWrites` |
+| `stage_backup_list` | the backups of a whole stage | `backup` |  |  |
+| `stage_backup_get` | how it goes, with each of its sources | `backup` |  |  |
+| `stage_backup_start` | starts all its sources in parallel, with the same id | `backup` | yes | `mcp.workWrites` |
+| `stage_backup_stop` | stops them all, keeping what each one finished | `backup` | yes | `mcp.workWrites` |
+| `stage_backup_resume` | goes on with those that aren't completed | `backup` | yes | `mcp.workWrites` |
+| `stage_backup_cancel` | cancels them all; nothing is kept | `backup` | yes | `mcp.workWrites` |
+| `stage_backup_delete` | deletes it, of all its sources | `backup` and `destructive` | yes | `mcp.workWrites` |
 
 ### The gateway {#gateway}
 

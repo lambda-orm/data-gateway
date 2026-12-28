@@ -303,7 +303,8 @@ impl From<lambdaorm::Error> for GatewayError {
             | "NotImplemented" => 400,
             "ViewError" | "AuthorizationError" => 403,
             "CrossSourceError" | "TooManyRowsError" => 422,
-            "DestructiveChangeError" => 409,
+            "DestructiveChangeError" | "ConflictError" => 409,
+            "NotFoundError" => 404,
             "ConnectionError" => 503,
             _ => 500,
         };

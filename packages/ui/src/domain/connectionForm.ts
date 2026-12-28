@@ -31,7 +31,8 @@ export interface ConnectionForm {
 	extra: Record<string, Json>
 }
 
-interface Spec {
+/** How a connection is read as a form and written from it */
+export interface ConnectionSpec {
 	fields: ConnectionField[]
 	/** the values of a new connection (the port of the dialect) */
 	initial: ConnectionValues
@@ -99,7 +100,7 @@ const textOf = (value: Json): string => value === undefined || value === null ? 
 type PathField = ConnectionField & { path: string[] }
 
 /** A dialect whose fields are keys of its object (some inside others: options.port) */
-const byPaths = (fields: PathField[], initial: ConnectionValues, fixed: (written: Record<string, Json>) => void = () => {}): Spec => ({
+export const byPaths = (fields: PathField[], initial: ConnectionValues, fixed: (written: Record<string, Json>) => void = () => {}): ConnectionSpec => ({
 	fields,
 	initial,
 	read: connection => {
@@ -148,10 +149,10 @@ const byPaths = (fields: PathField[], initial: ConnectionValues, fixed: (written
 	}
 })
 
-const at = (key: string, kind: FieldKind, path: string[] = [key], more: Partial<ConnectionField> = {}): PathField => ({ key, kind, path, label: key, ...more })
-const plain = (key: string, kind: FieldKind, more: Partial<PathField> = {}): PathField => ({ key, kind, path: [key], ...more })
+export const at = (key: string, kind: FieldKind, path: string[] = [key], more: Partial<ConnectionField> = {}): PathField => ({ key, kind, path, label: key, ...more })
+export const plain = (key: string, kind: FieldKind, more: Partial<PathField> = {}): PathField => ({ key, kind, path: [key], ...more })
 
-const sql = (port: number, pool: string): Spec => byPaths([
+const sql = (port: number, pool: string): ConnectionSpec => byPaths([
 	at('host', 'text', undefined, { placeholder: 'localhost' }),
 	at('port', 'number', undefined, { placeholder: String(port) }),
 	at('database', 'text'),
@@ -163,7 +164,7 @@ const sql = (port: number, pool: string): Spec => byPaths([
 /** host:port/service of Oracle (Easy Connect); a descriptor (DESCRIPTION=…) is not a form */
 const ORACLE_CONNECT = /^([^:/()\s]+)(?::(\d+|\$\{?\w+\}?))?(?:\/(.+))?$/
 
-const oracle: Spec = {
+const oracle: ConnectionSpec = {
 	fields: [
 		{ key: 'host', kind: 'text', label: 'host', placeholder: 'localhost' },
 		{ key: 'port', kind: 'number', label: 'port', placeholder: '1521' },
@@ -211,7 +212,7 @@ const MONGO_URL = /^mongodb(\+srv)?:\/\/(?:([^:@/]*)(?::([^@/]*))?@)?([^/?]*)(?:
 const encode = (text: string) => isReference(text) ? text : encodeURIComponent(text)
 const decode = (text: string) => { try { return decodeURIComponent(text) } catch { return text } }
 
-const mongo: Spec = {
+const mongo: ConnectionSpec = {
 	fields: [
 		{ key: 'host', kind: 'text', label: 'host', placeholder: 'localhost' },
 		{ key: 'port', kind: 'number', label: 'port', placeholder: '27017' },
@@ -274,7 +275,7 @@ const mongo: Spec = {
 	}
 }
 
-const sqlite: Spec = {
+const sqlite: ConnectionSpec = {
 	...byPaths([at('file', 'text', undefined, { placeholder: 'data/database.sqlite' })], {}),
 	// λORM takes the path alone too
 	read: connection => connection === undefined || connection === null || connection === ''
@@ -282,7 +283,7 @@ const sqlite: Spec = {
 		: typeof connection === 'string' ? { values: { file: connection }, extra: {} } : byPaths([at('file', 'text')], {}).read(connection)
 }
 
-const postgres = (port: number): Spec => byPaths([
+const postgres = (port: number): ConnectionSpec => byPaths([
 	at('host', 'text', undefined, { placeholder: 'localhost' }),
 	at('port', 'number', undefined, { placeholder: String(port) }),
 	at('database', 'text'),
@@ -298,29 +299,29 @@ const user = [at('user', 'text'), at('password', 'password')]
 const database = at('database', 'text')
 
 /** a store that is asked by HTTP: its url, what is its own, and what goes with each request */
-const http = (placeholder: string, ...own: PathField[]): Spec => byPaths([
+const http = (placeholder: string, ...own: PathField[]): ConnectionSpec => byPaths([
 	url(placeholder), ...own, plain('headers', 'json', { placeholder: '{"X-Scope-OrgID": "acme"}' }), at('timeout', 'number', undefined, { literal: true })
 ], {})
 /** how far back a query without a range of time looks */
 const lookback = plain('lookback', 'text', { placeholder: '1h' })
 
 /** several nodes, sentinels or a translation of addresses go in its extra (JSON) */
-const redis: Spec = byPaths([
+const redis: ConnectionSpec = byPaths([
 	at('host', 'text', undefined, { placeholder: 'localhost' }),
 	at('port', 'number', undefined, { placeholder: '6379' }),
 	database, ...user,
 	at('tls', 'checkbox', undefined, { default: false }),
 	plain('cluster', 'checkbox', { default: false })
 ], { host: 'localhost', port: '6379' })
-const cassandra: Spec = byPaths([
+const cassandra: ConnectionSpec = byPaths([
 	at('host', 'text', undefined, { placeholder: 'localhost' }),
 	at('port', 'number', undefined, { placeholder: '9042' }),
 	plain('keyspace', 'text'), ...user,
 	plain('singleNode', 'checkbox', { default: false })
 ], { host: 'localhost', port: '9042' })
-const elastic: Spec = byPaths([url('http://localhost:9200'), ...user, plain('apiKey', 'password')], {})
+const elastic: ConnectionSpec = byPaths([url('http://localhost:9200'), ...user, plain('apiKey', 'password')], {})
 
-const SPECS: Record<string, Spec> = {
+const SPECS: Record<string, ConnectionSpec> = {
 	PostgreSQL: postgres(5432),
 	TimescaleDB: postgres(5432),
 	Greenplum: postgres(5432),
@@ -487,6 +488,8 @@ export const initialForm = (dialect: string | undefined): ConnectionForm => ({ v
 export const formForDialect = (from: string | undefined, to: string | undefined, form: ConnectionForm | undefined): ConnectionForm => {
 	const next = initialForm(to)
 	if (!form) return next
+	// where its backups go is not of the dialect
+	if (form.extra.backup !== undefined) next.extra.backup = form.extra.backup
 	const keys = new Set(fieldsOf(to).map(f => f.key))
 	for (const [k, v] of Object.entries(form.values)) {
 		if (!keys.has(k) || v === '' || v === undefined) continue

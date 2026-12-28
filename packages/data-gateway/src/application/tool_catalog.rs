@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::admin_mcp::{admin_tools, tool_permissions};
 use super::mcp::{schema_tool_requires, schema_tools};
 use super::work_tools::tools as work_tools;
-use crate::domain::auth::{DATA_PERMISSIONS, GATEWAY_ACTIONS, SECTION_PERMISSIONS};
+use crate::domain::auth::{DATA_PERMISSIONS, GATEWAY_ACTIONS, OTHER_ACTIONS, SECTION_PERMISSIONS};
 
 /// The tools: { name, server (schema | management), title, permissions (any of them shows it; none: every
 /// credential), writes, requires (what the configuration must say too) }
@@ -42,7 +42,7 @@ pub fn by_permission(tools: &[Value]) -> BTreeMap<String, Vec<String>> {
     let mut out: BTreeMap<String, Vec<String>> = DATA_PERMISSIONS
         .iter()
         .chain(SECTION_PERMISSIONS)
-        .chain(&["workbench.write", "ddl", "approve", "destructive"])
+        .chain(OTHER_ACTIONS)
         .chain(GATEWAY_ACTIONS)
         .map(|p| ((*p).to_owned(), Vec::new()))
         .collect();

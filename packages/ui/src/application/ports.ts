@@ -1,3 +1,4 @@
+import type { BackupStatus, RestoreRequest, SourceBackups, StageBackupStatus } from '../domain/backups'
 import type { TraceEvent } from '../domain/trace'
 import { WhoAmI } from '../domain/operations'
 import { DomainInfo } from '../domain/diagram'
@@ -22,7 +23,37 @@ export type Options = Record<string, unknown>
  * What the workbench needs from a data-gateway. RestQueryApi does it over the REST API; another adapter can go through
  * a backend of its own (a Portal). A failure throws an Error with name, message and, when there is one, status / code.
  */
+/** The backups of the sources (docs/BACKUP.md): they run in the gateway; starting one answers at once, with how it goes */
+export interface BackupsApiPort {
+	list (schema: string, source: string): Promise<SourceBackups>
+	status (schema: string, source: string, kind: BackupStatus['kind'], id: string): Promise<BackupStatus>
+	start (schema: string, source: string, request?: { objects?: string[] }): Promise<BackupStatus>
+	/** it keeps what is done, to resume it */
+	stop (schema: string, source: string, id: string): Promise<BackupStatus>
+	resume (schema: string, source: string, id: string): Promise<BackupStatus>
+	/** it stops, and what a backup wrote is deleted */
+	cancel (schema: string, source: string, kind: BackupStatus['kind'], id: string): Promise<BackupStatus>
+	restore (schema: string, source: string, id: string, request?: RestoreRequest): Promise<BackupStatus>
+	delete (schema: string, source: string, id: string): Promise<void>
+}
+
+/** The backups of a stage: all its sources at once, with the same id. A source is restored with BackupsApiPort */
+export interface StageBackupsApiPort {
+	list (schema: string, stage: string): Promise<{ stage: string, backups: StageBackupStatus[] }>
+	status (schema: string, stage: string, id: string): Promise<StageBackupStatus>
+	/** they all start or none does */
+	start (schema: string, stage: string): Promise<StageBackupStatus>
+	stop (schema: string, stage: string, id: string): Promise<StageBackupStatus>
+	resume (schema: string, stage: string, id: string): Promise<StageBackupStatus>
+	/** nothing is kept, neither of the sources that had finished */
+	cancel (schema: string, stage: string, id: string): Promise<StageBackupStatus>
+	delete (schema: string, stage: string, id: string): Promise<void>
+}
+
 export interface QueryApiPort {
+	/** absent: a gateway of another adapter, without them */
+	readonly backups?: BackupsApiPort
+	readonly stageBackups?: StageBackupsApiPort
 	schemas (): Promise<SchemaInfo[]>
 	whoami (schema: string): Promise<WhoAmI>
 	/** The domain as TypeScript declarations (GET /{schema}/typings) */

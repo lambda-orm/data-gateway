@@ -60,6 +60,10 @@ const KINDS: &[&str] = &["folder", "query", "diagram", "panel", "performanceTest
 #[allow(clippy::too_many_lines)]
 pub fn tools() -> Vec<WorkTool> {
     let project = || text("The name of the project (application.projects of the lambdaORM.yaml)");
+    let source = || text("The source of the schema (infrastructure.sources of the lambdaORM.yaml)");
+    let stage = || text("The stage of the schema (infrastructure.stages of the lambdaORM.yaml)");
+    let id = || text("The id of the backup (what starting it answered, or its list)");
+    let kind = || json!({ "type": "string", "enum": ["backup", "restore"], "description": "backup (by default), or the restore of that backup" });
     let folders = || names("The folders of the element inside the project, from the project down (none: at its top)");
     vec![
         // ─── documentation ───────────────────────────────────────────────────
@@ -600,6 +604,258 @@ pub fn tools() -> Vec<WorkTool> {
                 json!({ "id": "<the id of the job>" }),
             )],
         },
+        // ─── backups ─────────────────────────────────────────────────────────
+        WorkTool {
+            name: "backup_list",
+            title: "Backups",
+            description: "The backups of a source of the schema, the last one first, where they go (destination: a folder of the gateway, an FTP or an S3; null: the connection of the source has no backup section) and the restores of this gateway. A stopped one can go on (backup_resume); a completed one can be restored (backup_restore).",
+            properties: json!({ "source": source() }),
+            required: &["source"],
+            permissions: &["backup"],
+            writes: false,
+            annotations: read_only(),
+            examples: vec![ex(
+                "The backups",
+                "Those of the source main",
+                json!({ "source": "main" }),
+            )],
+        },
+        WorkTool {
+            name: "backup_get",
+            title: "Backup",
+            description: "How a backup or a restore goes: its state (running, stopping, stopped, cancelling, cancelled, completed, failed), the objects (tables, collections) and rows done of the estimated, its bytes, whether all of it is of one instant (consistent), its error and its warnings (what of the database is not copied). Ask again while it runs.",
+            properties: json!({ "source": source(), "id": id(), "kind": kind() }),
+            required: &["source", "id"],
+            permissions: &["backup"],
+            writes: false,
+            annotations: read_only(),
+            examples: vec![
+                ex(
+                    "A backup",
+                    "How it goes",
+                    json!({ "source": "main", "id": "20261228T101500Z-1a2b3c4d" }),
+                ),
+                ex(
+                    "A restore",
+                    "How the restore of that backup in main goes",
+                    json!({ "source": "main", "id": "20261228T101500Z-1a2b3c4d", "kind": "restore" }),
+                ),
+            ],
+        },
+        WorkTool {
+            name: "backup_start",
+            title: "Start a backup",
+            description: "Starts the backup of a source (its structure and its data) where its connection says (backup: { type: file | ftp | s3, … }) and answers at once with its id: follow it with backup_get. One at a time for a source.",
+            properties: json!({
+                "source": source(),
+                "objects": names("Only these tables or collections, by their name in the database (none: every one)")
+            }),
+            required: &["source"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![
+                ex("The whole source", "Everything main has", json!({ "source": "main" })),
+                ex(
+                    "Two tables",
+                    "Only two tables",
+                    json!({ "source": "main", "objects": ["orders", "customers"] }),
+                ),
+            ],
+        },
+        WorkTool {
+            name: "backup_stop",
+            title: "Stop a backup",
+            description: "Stops a backup that runs, keeping the objects it finished: backup_resume goes on from there.",
+            properties: json!({ "source": source(), "id": id() }),
+            required: &["source", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![ex(
+                "Stop",
+                "Stops it",
+                json!({ "source": "main", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "backup_resume",
+            title: "Resume a backup",
+            description: "Goes on with a backup that was stopped or failed, from the last object it finished. What it copies now is of now: the backup is no longer of one instant (consistent: false).",
+            properties: json!({ "source": source(), "id": id() }),
+            required: &["source", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![ex(
+                "Resume",
+                "Goes on with it",
+                json!({ "source": "main", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "backup_cancel",
+            title: "Cancel a backup",
+            description: "Cancels a backup that runs: nothing of it is kept. With kind restore (it needs the action restore), a restore: the database undoes what it can, and what it can't stays.",
+            properties: json!({ "source": source(), "id": id(), "kind": kind() }),
+            required: &["source", "id"],
+            permissions: &["backup", "restore"],
+            writes: true,
+            annotations: destructive(),
+            examples: vec![ex(
+                "Cancel",
+                "Cancels it",
+                json!({ "source": "main", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "backup_restore",
+            title: "Restore a backup",
+            description: "Restores a completed backup in its source, or in another of the same dialect (target), and answers at once: follow it with backup_get (kind restore, source: the target). If the database already has any of its objects it doesn't start, unless replace, which drops them first (it needs destructive): confirm it with the person before.",
+            properties: json!({
+                "source": source(),
+                "id": id(),
+                "target": text("The source it is restored in (none: its own)"),
+                "replace": { "type": "boolean", "description": "Drop the objects of the backup the database already has, with their data" },
+                "objects": names("Only these objects of the backup (none: every one)")
+            }),
+            required: &["source", "id"],
+            permissions: &["restore"],
+            writes: true,
+            annotations: destructive(),
+            examples: vec![
+                ex(
+                    "In another source",
+                    "Restores it in an empty database",
+                    json!({ "source": "main", "id": "20261228T101500Z-1a2b3c4d", "target": "copy" }),
+                ),
+                ex(
+                    "Over what there is",
+                    "Drops what the backup has and restores it",
+                    json!({ "source": "main", "id": "20261228T101500Z-1a2b3c4d", "replace": true }),
+                ),
+            ],
+        },
+        WorkTool {
+            name: "backup_delete",
+            title: "Delete a backup",
+            description: "Deletes a backup from where it is kept: it can't be restored any more (it needs backup and destructive).",
+            properties: json!({ "source": source(), "id": id() }),
+            required: &["source", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: destructive(),
+            examples: vec![ex(
+                "Delete",
+                "Deletes it",
+                json!({ "source": "main", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_list",
+            title: "Backups of a stage",
+            description: "The backups of a whole stage (stage_backup_start), the last one first, each with how each of its sources went. Those of a source alone are in backup_list.",
+            properties: json!({ "stage": stage() }),
+            required: &["stage"],
+            permissions: &["backup"],
+            writes: false,
+            annotations: read_only(),
+            examples: vec![ex(
+                "The backups",
+                "Those of the stage default",
+                json!({ "stage": "default" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_get",
+            title: "Backup of a stage",
+            description: "How the backup of a stage goes: its state (running, stopping, stopped, cancelling, cancelled, completed, failed), its totals, and in sources how each one goes. skipped: the sources of the stage that have no backup (an API), and why. Ask again while it runs.",
+            properties: json!({ "stage": stage(), "id": id() }),
+            required: &["stage", "id"],
+            permissions: &["backup"],
+            writes: false,
+            annotations: read_only(),
+            examples: vec![ex(
+                "How it goes",
+                "One of the stage default",
+                json!({ "stage": "default", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_start",
+            title: "Start the backup of a stage",
+            description: "Starts the backup of every source of a stage in parallel, with the same id, and answers at once: follow it with stage_backup_get. They all start or none does: each one needs its connection to say where it goes (backup: { type: file | ftp | s3, … }). Each source is of its own instant. One of its sources is restored with backup_restore and that id.",
+            properties: json!({ "stage": stage() }),
+            required: &["stage"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![ex(
+                "The whole stage",
+                "Every source of default",
+                json!({ "stage": "default" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_stop",
+            title: "Stop the backup of a stage",
+            description: "Stops every source of the backup of a stage, keeping what each one finished: stage_backup_resume goes on from there.",
+            properties: json!({ "stage": stage(), "id": id() }),
+            required: &["stage", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![ex(
+                "Stop",
+                "Stops all its sources",
+                json!({ "stage": "default", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_resume",
+            title: "Resume the backup of a stage",
+            description: "Goes on with the backup of a stage that was stopped or failed: the sources that were completed stay as they are, and the others go on in parallel.",
+            properties: json!({ "stage": stage(), "id": id() }),
+            required: &["stage", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![ex(
+                "Resume",
+                "Goes on with what is left",
+                json!({ "stage": "default", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_cancel",
+            title: "Cancel the backup of a stage",
+            description: "Cancels the backup of a stage that runs: nothing of it is kept, neither of the sources that had finished.",
+            properties: json!({ "stage": stage(), "id": id() }),
+            required: &["stage", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: destructive(),
+            examples: vec![ex(
+                "Cancel",
+                "Cancels all its sources",
+                json!({ "stage": "default", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_delete",
+            title: "Delete the backup of a stage",
+            description: "Deletes the backup of a stage from where each of its sources is kept: none can be restored any more (it needs backup and destructive).",
+            properties: json!({ "stage": stage(), "id": id() }),
+            required: &["stage", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: destructive(),
+            examples: vec![ex(
+                "Delete",
+                "Deletes it in all its sources",
+                json!({ "stage": "default", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
     ]
 }
 
@@ -756,6 +1012,16 @@ impl Work<'_> {
             "command_run" => Ok(self.commands.run(who, &path, required(args, "command")?, args).await?.1),
             "job_list" => self.commands.jobs(who, &path),
             "job_get" => self.commands.job(who, &path, required(args, "id")?),
+            stage if stage.starts_with("stage_backup_") => {
+                self.schema
+                    .stage_backup(ctx, stage.trim_start_matches("stage_backup_"), args)
+                    .await
+            }
+            backup if backup.starts_with("backup_") => {
+                self.schema
+                    .backup(ctx, backup.trim_start_matches("backup_"), args)
+                    .await
+            }
             other => Err(GatewayError::not_found(format!("unknown tool \"{other}\""))),
         }
     }

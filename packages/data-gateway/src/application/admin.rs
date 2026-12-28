@@ -855,7 +855,7 @@ fn now_stamp() -> String {
     super::schemas::now_iso().replace([':', '.'], "-")
 }
 
-fn tracing_info(message: &str) {
+pub(crate) fn tracing_info(message: &str) {
     crate::infrastructure::log::info(message);
 }
 

@@ -17,8 +17,8 @@ use super::catalog::{Catalog, StoredAccessItem, hash_key, hash_password};
 use super::schemas::now_iso;
 use crate::domain::access::{is_name, is_password_hash, is_view_role, read_admin_role, read_role, read_user};
 use crate::domain::auth::{
-    DATA_PERMISSIONS, GATEWAY_ACTIONS, Principal, SECTION_PERMISSIONS, expand_actions, is_admin_role, is_owner,
-    qualify, schema_actions,
+    DATA_PERMISSIONS, GATEWAY_ACTIONS, OTHER_ACTIONS, Principal, SECTION_PERMISSIONS, expand_actions, is_admin_role,
+    is_owner, qualify, schema_actions,
 };
 use crate::domain::config::{AuthenticationConfig, Config, UserConfig, UserKeyConfig};
 use crate::domain::error::{GatewayError, GatewayResult};
@@ -207,7 +207,7 @@ pub fn describe_access(config: &Config) -> Value {
     }
     let mut permissions: Vec<&str> = DATA_PERMISSIONS.to_vec();
     permissions.extend(SECTION_PERMISSIONS);
-    permissions.extend(["workbench.write", "ddl", "approve", "destructive"]);
+    permissions.extend(OTHER_ACTIONS);
     permissions.extend(GATEWAY_ACTIONS);
     let tools = super::tool_catalog::tools();
     let by_permission = super::tool_catalog::by_permission(&tools);

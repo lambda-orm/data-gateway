@@ -250,6 +250,8 @@ async fn connection(t: Arc<WebSocketTransport>, socket: WebSocket, ctx: Ctx, sch
                 let Ok(event) = event else { continue };
                 let ours = match &schema {
                     None => event.method == "workspace.changed",
+                    // how the backups go, only to who may see them
+                    Some(s) if event.method.starts_with("backup.") || event.method.starts_with("stageBackup.") => s.path == event.path && s.sees_backups(&ctx),
                     Some(s) => s.path == event.path,
                 };
                 if ours {

@@ -4,6 +4,7 @@
 pub mod access;
 pub mod admin;
 pub mod admin_mcp;
+pub mod backups;
 pub mod catalog;
 pub mod commands;
 pub mod docs;

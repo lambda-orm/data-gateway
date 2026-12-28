@@ -40,6 +40,10 @@ pub const SECTION_PERMISSIONS: &[&str] = &[
 /// The actions of a role of the administration: of the gateway, not of a schema.
 pub const GATEWAY_ACTIONS: &[&str] = &["roles", "observability", "persist", "schema.admin", "session.admin"];
 
+/// The other actions of a role of a schema: the workbench, the commands, the approvals and the backups of its sources
+/// (`backup`: to make them and see them; `restore`: to bring one back; what loses data, `destructive` too).
+pub const OTHER_ACTIONS: &[&str] = &["workbench.write", "ddl", "approve", "destructive", "backup", "restore"];
+
 /// Every action of a role of a schema: every permission but read and write and those of the gateway.
 pub fn schema_actions() -> Vec<String> {
     let mut all: Vec<&str> = DATA_PERMISSIONS
@@ -48,7 +52,7 @@ pub fn schema_actions() -> Vec<String> {
         .copied()
         .collect();
     all.extend(SECTION_PERMISSIONS);
-    all.extend(["workbench.write", "ddl", "approve", "destructive"]);
+    all.extend(OTHER_ACTIONS);
     all.into_iter().map(str::to_owned).collect()
 }
 
