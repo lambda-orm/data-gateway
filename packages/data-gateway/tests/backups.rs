@@ -60,9 +60,13 @@ fn schema(dir: &Path) -> Value {
             "mappings": [{ "name": "main" }],
             "sources": [
                 source("main", Some(json!({ "type": "file", "path": dir.join("backups").to_string_lossy() }))),
-                source("copy", None)
+                source("copy", None),
+                source("other", Some(json!({ "type": "file", "path": dir.join("backups").to_string_lossy() })))
             ],
-            "stages": [stage("default", "main"), stage("copy", "copy")]
+            "stages": [
+                stage("default", "main"), stage("copy", "copy"),
+                { "name": "both", "sources": [{ "name": "main" }, { "name": "other" }] }
+            ]
         }
     })
 }
@@ -282,11 +286,11 @@ async fn the_tools_and_the_swagger() {
         let tools = listed["tools"].as_array().unwrap().iter();
         tools
             .filter_map(|t| t["name"].as_str())
-            .filter(|n| n.starts_with("backup_"))
+            .filter(|n| n.contains("backup_"))
             .map(str::to_owned)
             .collect()
     };
-    assert_eq!(names("owner").await.len(), 8);
+    assert_eq!(names("owner").await.len(), 15);
     assert!(names("reader").await.is_empty());
     let started = g.tool("owner", "backup_start", json!({ "source": "main" })).await;
     let id = started["structuredContent"]["id"]
@@ -317,7 +321,73 @@ async fn the_tools_and_the_swagger() {
         ("/sources/{source}/backups/{id}/restore", "post"),
         ("/sources/{source}/restores/{id}", "get"),
         ("/sources/{source}/restores/{id}/cancel", "post"),
+        ("/stages/{stage}/backups", "get"),
+        ("/stages/{stage}/backups", "post"),
+        ("/stages/{stage}/backups/{id}", "get"),
+        ("/stages/{stage}/backups/{id}", "delete"),
+        ("/stages/{stage}/backups/{id}/stop", "post"),
+        ("/stages/{stage}/backups/{id}/resume", "post"),
+        ("/stages/{stage}/backups/{id}/cancel", "post"),
     ] {
         assert!(swagger["paths"][path][method].is_object(), "{method} {path}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stage_with_all_its_sources() {
+    let g = Gateway::start().await;
+    let backups = "/stages/both/backups";
+    let (status, started) = g.rest("owner", Method::POST, backups, None).await;
+    assert_eq!((status, &started["stage"]), (202, &json!("both")), "{started}");
+    assert_eq!(started["sources"].as_array().unwrap().len(), 2);
+    let id = started["id"].as_str().unwrap().to_owned();
+    let done = g.ended(&format!("{backups}/{id}")).await;
+    assert_eq!(
+        (&done["state"], &done["rows"]),
+        (&json!("completed"), &json!(20)),
+        "{done}"
+    );
+    let (_, listed) = g.rest("owner", Method::GET, backups, None).await;
+    assert_eq!(listed["backups"][0]["id"], json!(id), "{listed}");
+    // in each source it is one more, with the same id
+    let (_, of_source) = g
+        .rest("owner", Method::GET, &format!("/sources/other/backups/{id}"), None)
+        .await;
+    assert_eq!(of_source["stage"], "both", "{of_source}");
+    for action in ["stop", "cancel", "resume"] {
+        let (status, answer) = g
+            .rest("owner", Method::POST, &format!("{backups}/{id}/{action}"), None)
+            .await;
+        assert_eq!(
+            (status, &answer["error"]),
+            (409, &json!("ConflictError")),
+            "{action}: {answer}"
+        );
+    }
+    assert_eq!(g.rest("owner", Method::POST, "/stages/nope/backups", None).await.0, 404);
+    // the source of copy doesn't say where they go: it doesn't start
+    let (status, answer) = g.rest("owner", Method::POST, "/stages/copy/backups", None).await;
+    assert_eq!(status, 400, "{answer}");
+    // by its tools
+    let args = json!({ "stage": "both", "id": id });
+    let found = g.tool("owner", "stage_backup_get", args.clone()).await;
+    assert_eq!(found["structuredContent"]["state"], "completed", "{found}");
+    let deleted = g.tool("owner", "stage_backup_delete", args).await;
+    assert_eq!(deleted["structuredContent"]["deleted"], true, "{deleted}");
+    assert_eq!(
+        g.rest("owner", Method::GET, &format!("{backups}/{id}"), None).await.0,
+        404
+    );
+
+    // a role: its own stages, and only with its actions
+    assert_eq!(
+        g.rest("reader", Method::POST, "/stages/default/backups", None).await.0,
+        403
+    );
+    assert_eq!(g.rest("keeper", Method::POST, backups, None).await.0, 403);
+    let (status, own) = g.rest("keeper", Method::POST, "/stages/default/backups", None).await;
+    assert_eq!(status, 202, "{own}");
+    let own = format!("/stages/default/backups/{}", own["id"].as_str().unwrap());
+    g.ended(&own).await;
+    assert_eq!(g.rest("keeper", Method::DELETE, &own, None).await.0, 403);
 }

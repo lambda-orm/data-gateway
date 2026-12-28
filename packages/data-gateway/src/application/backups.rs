@@ -11,7 +11,8 @@ use std::time::Duration;
 use futures::future::BoxFuture;
 use lambdaorm::Orm;
 use lambdaorm::backup::{
-    BackupEvent, BackupKind, BackupListener, BackupOptions, BackupStatus, Backups, RestoreOptions,
+    BackupEvent, BackupKind, BackupListener, BackupMoment, BackupOptions, BackupStatus, Backups, RestoreOptions,
+    StageBackupEvent, StageBackupStatus,
 };
 use lambdaorm::orm::infrastructure::default_dependencies;
 use serde_json::{Value, json};
@@ -24,29 +25,44 @@ use crate::domain::error::{GatewayError, GatewayResult};
 /// What can be asked of the backups, as the tools of MCP (`backup_<name>`) and the WebSocket (`backups.<name>`) name it
 pub const OPERATIONS: &[&str] = &["list", "get", "start", "stop", "resume", "cancel", "delete", "restore"];
 
+/// What can be asked of the backups of a stage (all its sources at once): `stage_backup_<name>` and `stageBackups.<name>`
+pub const STAGE_OPERATIONS: &[&str] = &["list", "get", "start", "stop", "resume", "cancel", "delete"];
+
 /// How long a gateway that ends waits for the backups running to stop
 const STOP_WAIT: Duration = Duration::from_secs(10);
 
-/// Tells the events of management how each backup goes: `backup.started`, `backup.finished`
+/// Tells the events of management how each backup goes: `backup.started`, `backup.finished`, and those of a stage,
+/// `stageBackup.started`, `stageBackup.finished`
 struct Told {
     path: String,
     events: broadcast::Sender<GatewayEvent>,
 }
 
-impl BackupListener for Told {
-    fn notify<'a>(&'a self, event: &'a BackupEvent) -> BoxFuture<'a, lambdaorm::Result<()>> {
-        let method = if event.moment.as_str() == "start" {
-            "backup.started"
+impl Told {
+    fn tell(&self, of: &str, moment: BackupMoment, event: serde_json::Result<Value>) {
+        let how = if moment == BackupMoment::Start {
+            "started"
         } else {
-            "backup.finished"
+            "finished"
         };
-        let mut params = serde_json::to_value(event).unwrap_or_default();
+        let mut params = event.unwrap_or_default();
         params["schema"] = Value::from(self.path.as_str());
         let _ = self.events.send(GatewayEvent {
-            method: method.into(),
+            method: format!("{of}.{how}"),
             params,
             path: self.path.clone(),
         });
+    }
+}
+
+impl BackupListener for Told {
+    fn notify<'a>(&'a self, event: &'a BackupEvent) -> BoxFuture<'a, lambdaorm::Result<()>> {
+        self.tell("backup", event.moment, serde_json::to_value(event));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn notify_stage<'a>(&'a self, event: &'a StageBackupEvent) -> BoxFuture<'a, lambdaorm::Result<()>> {
+        self.tell(event.kind, event.moment, serde_json::to_value(event));
         Box::pin(async { Ok(()) })
     }
 }
@@ -63,7 +79,7 @@ pub(super) fn of_schema(path: &str, events: &broadcast::Sender<GatewayEvent>) ->
 
 /// Waits until none runs: they use the connections of the λORM that is closed
 pub(super) async fn ended(backups: &Backups) {
-    while !backups.running().is_empty() {
+    while !backups.is_idle() {
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
 }
@@ -165,6 +181,65 @@ impl ServedSchema {
                 ctx.principal.name
             )))
         }
+    }
+
+    /// The λORM of the schema, if who calls has these actions and the stage is one of its own
+    fn stage_backup_orm(&self, ctx: &Ctx, stage: &str, actions: &[&str]) -> GatewayResult<Arc<Orm>> {
+        let r = self.resolve(ctx, None)?;
+        for action in actions {
+            r.require(ctx, action)?;
+        }
+        if r.orm.state().get_schema_stage(stage).is_none() {
+            return Err(GatewayError::not_found(format!("the schema has no stage {stage}")));
+        }
+        if !r.scope.stages.iter().any(|s| s == stage) {
+            return Err(GatewayError::forbidden(format!(
+                "\"{}\" doesn't have the stage {stage}",
+                ctx.principal.name
+            )));
+        }
+        Ok(r.orm)
+    }
+
+    /// One of the `STAGE_OPERATIONS` on the backups of a stage: all its sources at once, with the same id
+    pub async fn stage_backup(&self, ctx: &Ctx, operation: &str, params: &Value) -> GatewayResult<Value> {
+        let stage = required(params, "stage")?;
+        let id = || required(params, "id");
+        let actions: &[&str] = if operation == "delete" {
+            &["backup", "destructive"]
+        } else {
+            &["backup"]
+        };
+        let orm = self.stage_backup_orm(ctx, stage, actions)?;
+        let json_of = |status: StageBackupStatus| serde_json::to_value(status).unwrap_or_default();
+        let (done, answer) = match operation {
+            "list" => {
+                let all: Vec<Value> = orm.stage_backup_list(stage).await?.into_iter().map(json_of).collect();
+                return Ok(json!({ "stage": stage, "backups": all }));
+            }
+            "get" => return Ok(json_of(orm.stage_backup_status(stage, id()?).await?)),
+            "start" => ("starts", json_of(orm.stage_backup(stage).await?)),
+            "resume" => ("resumes", json_of(orm.stage_backup_resume(stage, id()?).await?)),
+            "stop" => ("stops", json_of(orm.stage_backup_stop(stage, id()?)?)),
+            "cancel" => ("cancels", json_of(orm.stage_backup_cancel(stage, id()?)?)),
+            "delete" => {
+                orm.stage_backup_delete(stage, id()?).await?;
+                ("deletes", json!({ "id": id()?, "stage": stage, "deleted": true }))
+            }
+            other => {
+                return Err(GatewayError::not_found(format!(
+                    "\"{other}\" isn't an operation of the backups of a stage ({})",
+                    STAGE_OPERATIONS.join(", ")
+                )));
+            }
+        };
+        super::admin::tracing_info(&format!(
+            "backup: \"{}\" {done} the backup {} of the stage \"{stage}\" of {}",
+            ctx.principal.name,
+            answer["id"].as_str().unwrap_or_default(),
+            self.label()
+        ));
+        Ok(answer)
     }
 
     /// Whether who calls is told how the backups go

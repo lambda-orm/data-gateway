@@ -531,6 +531,9 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
         (Method::GET, ["stages"]) => answer(schema.stages(&ctx), beautiful),
         (Method::GET, ["stages", name]) => answer(schema.stage(&ctx, name), beautiful),
         (Method::GET, ["views"]) => answer(schema.views(&ctx), beautiful),
+        (method, ["stages", stage, "backups", rest @ ..]) => {
+            stage_backups(t, req, schema, &ctx, &method, stage, rest).await
+        }
         (Method::GET, ["stages", stage, "exists"]) => answer(schema.stage_exists(&ctx, stage), beautiful),
         (Method::GET, ["stages", stage, "export"]) => answer(schema.stage_export(&ctx, stage).await, beautiful),
         (Method::POST, ["stages", stage, "import"]) => {
@@ -554,13 +557,13 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
     }
 }
 
-/// The body of a request on the backups (it may have none), with its source and the id of the route
-fn backup_params(req: &Req, source: &str, more: &[(&str, &str)]) -> GatewayResult<Value> {
+/// The body of a request on the backups (it may have none), with its source or stage and the id of the route
+fn backup_params(req: &Req, of: (&str, &str), more: &[(&str, &str)]) -> GatewayResult<Value> {
     let mut params = if req.body.is_empty() { json!({}) } else { req.json()? };
     let Some(map) = params.as_object_mut() else {
         return Err(GatewayError::bad_request("the body is an object"));
     };
-    map.insert("source".into(), Value::from(source));
+    map.insert(of.0.to_owned(), Value::from(of.1));
     for (key, value) in more {
         map.insert((*key).to_owned(), Value::from(*value));
     }
@@ -579,6 +582,10 @@ async fn backup_answer(
         Ok(params) => schema.backup(ctx, operation, &params).await,
         Err(error) => Err(error),
     };
+    backup_response(req, operation, result)
+}
+
+fn backup_response(req: &Req, operation: &str, result: GatewayResult<Value>) -> Response {
     match result {
         Ok(status) if matches!(operation, "start" | "resume" | "restore") => {
             json_response(202, &status, req.beautiful())
@@ -607,7 +614,39 @@ async fn backups(
         }
         _ => return not_a_route(t, req),
     };
-    backup_answer(req, schema, ctx, operation, backup_params(req, source, &more)).await
+    backup_answer(
+        req,
+        schema,
+        ctx,
+        operation,
+        backup_params(req, ("source", source), &more),
+    )
+    .await
+}
+
+/// `/stages/{stage}/backups`: list, start; `/{id}`: how it goes, delete, stop, resume, cancel. All its sources at once
+async fn stage_backups(
+    t: &HttpTransport,
+    req: &Req,
+    schema: &Arc<ServedSchema>,
+    ctx: &Ctx,
+    method: &Method,
+    stage: &str,
+    rest: &[&str],
+) -> Response {
+    let (operation, more) = match (method, rest) {
+        (&Method::GET, []) => ("list", vec![]),
+        (&Method::POST, []) => ("start", vec![]),
+        (&Method::GET, [id]) => ("get", vec![("id", *id)]),
+        (&Method::DELETE, [id]) => ("delete", vec![("id", *id)]),
+        (&Method::POST, [id, action @ ("stop" | "resume" | "cancel")]) => (*action, vec![("id", *id)]),
+        _ => return not_a_route(t, req),
+    };
+    let result = match backup_params(req, ("stage", stage), &more) {
+        Ok(params) => schema.stage_backup(ctx, operation, &params).await,
+        Err(error) => Err(error),
+    };
+    backup_response(req, operation, result)
 }
 
 /// `/sources/{source}/restores/{id}`: how the restore of a backup in this source goes; `/cancel`
@@ -626,7 +665,14 @@ async fn restores(
         _ => return not_a_route(t, req),
     };
     let more = [("id", id), ("kind", "restore")];
-    backup_answer(req, schema, ctx, operation, backup_params(req, source, &more)).await
+    backup_answer(
+        req,
+        schema,
+        ctx,
+        operation,
+        backup_params(req, ("source", source), &more),
+    )
+    .await
 }
 
 /// A read in streaming as NDJSON: a row a line, then {"@end":{"rows":n}}; an error before the first batch is the usual

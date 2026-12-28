@@ -559,6 +559,26 @@ curl http://localhost:8080/entities/Categories -H "X-Api-Key: $KEY"
   connection doesn't say where they go.
 - A resumed backup is no longer of one instant: `consistent` is `false`.
 
+### The backups of a stage {#stage-backups}
+
+(9.45.0) All its sources at once, each to its destination and with the same id.
+
+| Method | Path | Does | Actions |
+| --- | --- | --- | --- |
+| `GET` | `/{schema}/stages/{stage}/backups` | the backups of the stage, the last one first | `backup` |
+| `POST` | `/{schema}/stages/{stage}/backups` | starts all its sources in parallel (202) | `backup` |
+| `GET` | `/{schema}/stages/{stage}/backups/{id}` | how it goes: the totals, and each source in `sources` | `backup` |
+| `POST` | `/{schema}/stages/{stage}/backups/{id}/stop` | stops all of them; what each one finished is kept | `backup` |
+| `POST` | `/{schema}/stages/{stage}/backups/{id}/resume` | goes on with those that aren't completed (202) | `backup` |
+| `POST` | `/{schema}/stages/{stage}/backups/{id}/cancel` | cancels all of them: nothing is kept, neither of the ones that had finished | `backup` |
+| `DELETE` | `/{schema}/stages/{stage}/backups/{id}` | deletes it, of all its sources | `backup`, `destructive` |
+
+- **They all start or none does**: 400 if the connection of one doesn't say where it goes, 409 if one is busy. The
+  sources without backup (an API) are in `skipped`.
+- It is `completed` when every source is. If one fails, the others go on, and the stage can be resumed.
+- Each source is of its own instant: there is no common one to several databases.
+- A source is restored on its own, with the same id: `POST /{schema}/sources/{source}/backups/{id}/restore`.
+
 ### Large schemas
 
 With hundreds of entities, the whole domain is too much to read to write one query. `/search` finds names by part of
@@ -620,6 +640,7 @@ curl -X POST http://localhost:8080/stages/default/import -H "X-Api-Key: $BACKEND
 | entities | `GET /entities[/{entity}]` | `schema_entities` | `schema.entities`, `schema.entity` | `read` |
 | enums | `GET /enums[/{enum}]` | `schema_enums` | `schema.enums`, `schema.enum` | `read` |
 | backups | `/sources/{source}/backups…`, `/sources/{source}/restores…` | `backup_*` | `backups.*` | `backup`, `restore`, `destructive` |
+| backups of a stage | `/stages/{stage}/backups…` | `stage_backup_*` | `stageBackups.*` | `backup`, `destructive` |
 | sources | `GET /sources[/{source}]` | `schema_sources` | `schema.sources`, `schema.source` | `read` |
 | mappings | `GET /mappings[/{mapping}[/{entity}]]` | `schema_mappings` | `schema.mappings`, `schema.mapping`, `schema.entityMapping` | `read` |
 | views | `GET /views` | `schema_views` | `schema.views` | `read` |

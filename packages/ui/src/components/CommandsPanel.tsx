@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { AdminApiPort, CommandName, CommandPreview, CommandsSummary, Job, Migration, SchemaScope } from '../application/ports'
+import { AdminApiPort, CommandName, CommandPreview, CommandsSummary, Job, Migration, QueryApiPort, SchemaScope } from '../application/ports'
 import { adminMessagesOf, format } from '../domain/adminI18n'
 import { sourceMessagesOf } from '../domain/sourceI18n'
 import { PreviewSentence, sentenceText } from '../domain/sourceView'
@@ -8,6 +8,8 @@ import { viewRoleOf } from '../domain/queryOptions'
 import { toYaml } from '../domain/results'
 import { Icons, Modal } from './dialogs'
 import { BuildDialog } from './BuildDialog'
+import { StageBackupsPanel } from './StageBackupsPanel'
+import { backupMessagesOf } from '../domain/backupI18n'
 import { FormPlaceContext } from './FormPlace'
 import { ActionItem, ActionList } from './ActionList'
 import { useBarItems } from './BarMenu'
@@ -41,6 +43,11 @@ export interface CommandsPanelProps {
 	onChosen?: () => void
 	/** changes when its role or its stage is chosen elsewhere (the options of a query): its choices follow */
 	scopeRevision?: number
+	/** of a stage: its backups (a gateway that has them) */
+	api?: Pick<QueryApiPort, 'whoami' | 'stageBackups'>
+	theme?: 'light' | 'dark'
+	/** it changes when the schema is reloaded */
+	revision?: string | number
 }
 
 const PREVIEWED: CommandName[] = ['push', 'drop', 'import', 'pull', 'introspect', 'incorporate', 'migrate', 'seed']
@@ -125,12 +132,12 @@ const download = (name: string, value: unknown) => {
  * job; push, drop and import first show what they will do (the sentences by source, the rows of each entity) and run
  * exactly that. The last jobs, with their result.
  */
-export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen, scopeRevision, stageName, editRequest, described }) => {
+export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, canSave = false, locale, pollMs = 1000, canBuild = false, title, children, onChosen, scopeRevision, stageName, editRequest, described, api, theme, revision }) => {
 	// the form of a command that needs a file (import) or a choice (build)
 	const [form, setForm] = useState<'import' | 'build'>()
 	const [built, setBuilt] = useState<{ path: string, written?: string }[]>()
 	const m = adminMessagesOf(locale)
-	const [tab, setTab, showTab] = useRecentTab<'information' | 'rules' | 'config' | 'actions'>(!children ? ['actions'] : stageName ? ['information', 'rules', 'config', 'actions'] : ['information', 'actions'], children ? 'information' : 'actions')
+	const [tab, setTab, showTab] = useRecentTab<'information' | 'rules' | 'config' | 'actions' | 'backups'>(!children ? ['actions'] : stageName ? ['information', 'rules', 'config', 'actions', ...(api?.stageBackups ? ['backups' as const] : [])] : ['information', 'actions'], children ? 'information' : 'actions')
 	const [bar, setBar] = useState<HTMLElement | null>(null)
 	useEffect(() => { if (editRequest !== undefined) showTab('information') }, [editRequest])
 	const [summary, setSummary] = useState<CommandsSummary>()
@@ -341,6 +348,8 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 		</>
 	)
 	const inForm = described ?? !!children
+	// the tabs of its form; the others are not part of it
+	const formTab = tab === 'actions' || tab === 'backups' ? undefined : tab
 
 	return (
 		<section className="lw-commands" aria-label={`${m.commands} — ${schema || '/'}`}>
@@ -348,9 +357,9 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 				<div className="lw-title-row"><h2 className="lw-title">{title ?? m.commands}</h2></div>
 				{children && (
 					<div className="lw-toolbar" role="tablist" aria-label={title ?? m.commands}>
-						{(stageName ? ['information', 'rules', 'config', 'actions'] as const : ['information', 'actions'] as const).map(key => (
+						{(stageName ? ['information', 'rules', 'config', 'actions', ...(api?.stageBackups ? ['backups'] as const : [])] as const : ['information', 'actions'] as const).map(key => (
 							<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => setTab(key)}>
-								{key === 'information' ? <Icons.info size={14} /> : key === 'rules' ? <Icons.mappings size={14} /> : key === 'config' ? <Icons.config size={14} /> : <Icons.run size={14} />}{key === 'information' ? sourceMessagesOf(locale).information : key === 'rules' ? m.rules : key === 'config' ? m.viewConfig : m.actions}
+								{key === 'information' ? <Icons.info size={14} /> : key === 'rules' ? <Icons.mappings size={14} /> : key === 'config' ? <Icons.config size={14} /> : key === 'backups' ? <Icons.exportData size={14} /> : <Icons.run size={14} />}{key === 'information' ? sourceMessagesOf(locale).information : key === 'rules' ? m.rules : key === 'config' ? m.viewConfig : key === 'backups' ? backupMessagesOf(locale).title : m.actions}
 							</button>
 						))}
 					</div>
@@ -360,7 +369,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 			{!inForm && (tab === 'information' || !children) && works}
 			{/* kept while the actions are seen: a form half written stays */}
-			{children && <div hidden={tab === 'actions'}><FormPlaceContext.Provider value={{ bar, show: () => showTab(tab === 'actions' ? 'information' : tab), part: stageName ? tab === 'actions' ? 'information' : tab : undefined, works }}>{children}</FormPlaceContext.Provider></div>}
+			{children && <div hidden={!formTab}><FormPlaceContext.Provider value={{ bar, show: () => showTab(formTab ?? 'information'), part: stageName ? formTab ?? 'information' : undefined, works }}>{children}</FormPlaceContext.Provider></div>}
 			{form === 'build' && <BuildDialog admin={admin} schema={schema} locale={locale} onClose={() => setForm(undefined)} onBuilt={setBuilt} />}
 			{form === 'import' && (
 				<Modal title="import…" onClose={() => setForm(undefined)}>
@@ -372,6 +381,9 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 						</div>
 					</div>
 				</Modal>
+			)}
+			{tab === 'backups' && stageName && api?.stageBackups && (
+				<StageBackupsPanel api={api} backups={api.stageBackups} schema={schema} stage={stageName} theme={theme} locale={locale} revision={revision} />
 			)}
 			{tab === 'actions' && (
 				<>

@@ -15,6 +15,8 @@ export interface BackupStatus {
 	/** of a restore, the source it is restored in */
 	source: string
 	dialect: string
+	/** the stage, when it is part of the backup of one: the other sources have the same id */
+	stage?: string
 	state: BackupState
 	startedAt: string
 	finishedAt?: string
@@ -28,6 +30,14 @@ export interface BackupStatus {
 	consistent: boolean
 	error?: string
 	warnings?: string[]
+}
+
+/** How the backup of a stage goes: its totals, and each of its sources */
+export interface StageBackupStatus extends Pick<BackupStatus, 'id' | 'state' | 'startedAt' | 'finishedAt' | 'objects' | 'objectsDone' | 'rows' | 'estimatedRows' | 'bytes' | 'error' | 'warnings'> {
+	stage: string
+	sources: BackupStatus[]
+	/** the sources that have no backup (an API), and why */
+	skipped: { source: string, reason: string }[]
 }
 
 export interface SourceBackups {
@@ -49,10 +59,10 @@ const DIALECTS = new Set([
 export const hasBackup = (dialect: string | undefined): boolean => DIALECTS.has(dialect ?? '')
 
 /** it hasn't ended: it is asked again how it goes */
-export const isGoing = (status: BackupStatus): boolean => ['running', 'stopping', 'cancelling'].includes(status.state)
+export const isGoing = (status: Pick<BackupStatus, 'state'>): boolean => ['running', 'stopping', 'cancelling'].includes(status.state)
 
 /** how much is done, from 0 to 1: by its rows when the database estimates them, else by its objects; undefined: unknown */
-export const progressOf = (status: BackupStatus): number | undefined => {
+export const progressOf = (status: Pick<BackupStatus, 'state' | 'rows' | 'estimatedRows' | 'objects' | 'objectsDone'>): number | undefined => {
 	if (status.state === 'completed') return 1
 	const [done, all] = status.estimatedRows > 0 ? [status.rows, status.estimatedRows] : [status.objectsDone, status.objects]
 	// an estimate falls short: it isn't whole until it says so

@@ -156,6 +156,9 @@ go** takes there when it doesn't). **Back up now** starts one, and its row says 
 | **Restore…** | in this source, or in another one of the same dialect. If it already has any of the tables it doesn't start, unless **Replace the tables it already has** (`destructive`) |
 | **Delete…** | deletes it from where it is kept (`destructive`) |
 
+The tab **Backups** of a [stage](Administration.md#stages) does it for all its sources at once: they start together with the
+same id, and are stopped, resumed, cancelled and deleted together. Each source is restored from its own tab.
+
 It needs the action `backup`, and `restore` to restore. They run in the gateway: the page can be closed.
 
 ## Remove a source {#remove-a-source}

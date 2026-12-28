@@ -7,7 +7,7 @@ const namesOf = (list: unknown): string[] => Array.isArray(list)
 	? list.map(item => typeof item === 'string' ? item : (item as { name?: unknown })?.name).filter((name): name is string => typeof name === 'string')
 	: []
 import type { TraceEvent } from '../domain/trace'
-import { BackupsApiPort, Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload, MappingInfo, StreamOutcome } from '../application/ports'
+import { BackupsApiPort, StageBackupsApiPort, Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload, MappingInfo, StreamOutcome } from '../application/ports'
 
 export type HeadersProvider = () => Record<string, string> | Promise<Record<string, string>>
 
@@ -36,18 +36,28 @@ export class RestQueryApi implements QueryApiPort {
 	}
 
 	public readonly backups: BackupsApiPort = {
-		list: (schema, source) => this.request(this.sourceUrl(schema, source, 'backups')),
-		status: (schema, source, kind, id) => this.request(this.sourceUrl(schema, source, `${kind}s`, id)),
-		start: (schema, source, request = {}) => this.request(this.sourceUrl(schema, source, 'backups'), request),
-		stop: (schema, source, id) => this.request(this.sourceUrl(schema, source, 'backups', id, 'stop'), {}),
-		resume: (schema, source, id) => this.request(this.sourceUrl(schema, source, 'backups', id, 'resume'), {}),
-		cancel: (schema, source, kind, id) => this.request(this.sourceUrl(schema, source, `${kind}s`, id, 'cancel'), {}),
-		restore: (schema, source, id, request = {}) => this.request(this.sourceUrl(schema, source, 'backups', id, 'restore'), request),
-		delete: (schema, source, id) => this.request(this.sourceUrl(schema, source, 'backups', id), undefined, 'json', 'DELETE')
+		list: (schema, source) => this.request(this.elementUrl(schema, 'sources', source, 'backups')),
+		status: (schema, source, kind, id) => this.request(this.elementUrl(schema, 'sources', source, `${kind}s`, id)),
+		start: (schema, source, request = {}) => this.request(this.elementUrl(schema, 'sources', source, 'backups'), request),
+		stop: (schema, source, id) => this.request(this.elementUrl(schema, 'sources', source, 'backups', id, 'stop'), {}),
+		resume: (schema, source, id) => this.request(this.elementUrl(schema, 'sources', source, 'backups', id, 'resume'), {}),
+		cancel: (schema, source, kind, id) => this.request(this.elementUrl(schema, 'sources', source, `${kind}s`, id, 'cancel'), {}),
+		restore: (schema, source, id, request = {}) => this.request(this.elementUrl(schema, 'sources', source, 'backups', id, 'restore'), request),
+		delete: (schema, source, id) => this.request(this.elementUrl(schema, 'sources', source, 'backups', id), undefined, 'json', 'DELETE')
 	}
 
-	private sourceUrl (schema: string, source: string, ...path: string[]): string {
-		return this.url(schema, ['', 'sources', source, ...path].map(encodeURIComponent).join('/'))
+	public readonly stageBackups: StageBackupsApiPort = {
+		list: (schema, stage) => this.request(this.elementUrl(schema, 'stages', stage, 'backups')),
+		status: (schema, stage, id) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id)),
+		start: (schema, stage) => this.request(this.elementUrl(schema, 'stages', stage, 'backups'), {}),
+		stop: (schema, stage, id) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id, 'stop'), {}),
+		resume: (schema, stage, id) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id, 'resume'), {}),
+		cancel: (schema, stage, id) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id, 'cancel'), {}),
+		delete: (schema, stage, id) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id), undefined, 'json', 'DELETE')
+	}
+
+	private elementUrl (schema: string, ...path: string[]): string {
+		return this.url(schema, ['', ...path].map(encodeURIComponent).join('/'))
 	}
 
 	private async request (url: string, body?: unknown, accept: 'json' | 'text' = 'json', method = body !== undefined ? 'POST' : 'GET'): Promise<any> {

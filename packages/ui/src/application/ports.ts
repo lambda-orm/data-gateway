@@ -1,4 +1,4 @@
-import type { BackupStatus, RestoreRequest, SourceBackups } from '../domain/backups'
+import type { BackupStatus, RestoreRequest, SourceBackups, StageBackupStatus } from '../domain/backups'
 import type { TraceEvent } from '../domain/trace'
 import { WhoAmI } from '../domain/operations'
 import { DomainInfo } from '../domain/diagram'
@@ -37,9 +37,23 @@ export interface BackupsApiPort {
 	delete (schema: string, source: string, id: string): Promise<void>
 }
 
+/** The backups of a stage: all its sources at once, with the same id. A source is restored with BackupsApiPort */
+export interface StageBackupsApiPort {
+	list (schema: string, stage: string): Promise<{ stage: string, backups: StageBackupStatus[] }>
+	status (schema: string, stage: string, id: string): Promise<StageBackupStatus>
+	/** they all start or none does */
+	start (schema: string, stage: string): Promise<StageBackupStatus>
+	stop (schema: string, stage: string, id: string): Promise<StageBackupStatus>
+	resume (schema: string, stage: string, id: string): Promise<StageBackupStatus>
+	/** nothing is kept, neither of the sources that had finished */
+	cancel (schema: string, stage: string, id: string): Promise<StageBackupStatus>
+	delete (schema: string, stage: string, id: string): Promise<void>
+}
+
 export interface QueryApiPort {
 	/** absent: a gateway of another adapter, without them */
 	readonly backups?: BackupsApiPort
+	readonly stageBackups?: StageBackupsApiPort
 	schemas (): Promise<SchemaInfo[]>
 	whoami (schema: string): Promise<WhoAmI>
 	/** The domain as TypeScript declarations (GET /{schema}/typings) */

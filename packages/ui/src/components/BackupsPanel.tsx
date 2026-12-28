@@ -5,6 +5,7 @@ import { BackupStatus, isGoing, progressOf, SourceBackups } from '../domain/back
 import { format } from '../domain/i18n'
 import { formatBytes } from '../domain/results'
 import { Icons, Modal } from './dialogs'
+import { useFollow, usePermissions } from './useBackups'
 
 export interface BackupsPanelProps {
 	api: Pick<QueryApiPort, 'whoami'>
@@ -38,18 +39,12 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 	const [found, setFound] = useState<SourceBackups>()
 	// the restores asked here in other sources: the list of this one doesn't have them
 	const [elsewhere, setElsewhere] = useState<BackupStatus[]>([])
-	const [permissions, setPermissions] = useState<string[]>()
 	const [asked, setAsked] = useState<Asked>()
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string>()
+	const permissions = usePermissions(api, schema, revision, setError)
 	const can = (permission: string) => !!permissions?.includes(permission)
 	const allowed = can('backup')
-
-	useEffect(() => {
-		let live = true
-		api.whoami(schema).then(who => { if (live) setPermissions(who.permissions) }, e => { if (live) setError(errorOf(e)) })
-		return () => { live = false }
-	}, [api, schema, revision])
 
 	// the last read asked is the one that stays
 	const reading = useRef(0)
@@ -76,20 +71,7 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 	const all = [...(found?.backups ?? []), ...(found?.restores ?? []), ...elsewhere]
 	const going = all.filter(isGoing)
 
-	// how the ones that haven't ended go; when one ends, the list again (a cancelled backup is no longer there)
-	useEffect(() => {
-		if (going.length === 0) return
-		let live = true
-		const timer = setTimeout(async () => {
-			const now = await Promise.all(going.map(s => backups.status(schema, s.source, s.kind, s.id).catch(() => undefined)))
-			if (!live) return
-			now.forEach(s => s && put(s))
-			if (now.some(s => !s || !isGoing(s))) await read()
-			else setTick(n => n + 1)
-		}, pollMs)
-		return () => { live = false; clearTimeout(timer) }
-	})
-	const [, setTick] = useState(0)
+	useFollow({ going, ask: s => backups.status(schema, s.source, s.kind, s.id), isGoing, put, read, pollMs })
 
 	const run = async (task: () => Promise<BackupStatus | void>) => {
 		setBusy(true)
@@ -120,6 +102,7 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 						<td>
 							<span className={s.state === 'failed' ? 'lw-error-text' : undefined}>{m[s.state]}</span>
 							{s.kind === 'backup' && !s.consistent && !isGoing(s) && <span className="lw-type"> · {m.notConsistent}</span>}
+							{s.stage && s.kind === 'backup' && <span className="lw-type"> · {format(m.ofStage, { name: s.stage })}</span>}
 							{isGoing(s) && <div><progress aria-label={`${label} ${s.id}`} value={progressOf(s)} /> <span className="lw-type">{s.current}</span></div>}
 							{s.error && <div className="lw-error-text">{s.error}</div>}
 							{!!s.warnings?.length && <details><summary>{m.warnings} ({s.warnings.length})</summary><ul>{s.warnings.map(w => <li key={w}>{w}</li>)}</ul></details>}

@@ -61,7 +61,8 @@ const KINDS: &[&str] = &["folder", "query", "diagram", "panel", "performanceTest
 pub fn tools() -> Vec<WorkTool> {
     let project = || text("The name of the project (application.projects of the lambdaORM.yaml)");
     let source = || text("The source of the schema (infrastructure.sources of the lambdaORM.yaml)");
-    let id = || text("The id of the backup (backup_start, backup_list)");
+    let stage = || text("The stage of the schema (infrastructure.stages of the lambdaORM.yaml)");
+    let id = || text("The id of the backup (what starting it answered, or its list)");
     let kind = || json!({ "type": "string", "enum": ["backup", "restore"], "description": "backup (by default), or the restore of that backup" });
     let folders = || names("The folders of the element inside the project, from the project down (none: at its top)");
     vec![
@@ -750,6 +751,111 @@ pub fn tools() -> Vec<WorkTool> {
                 json!({ "source": "main", "id": "20261228T101500Z-1a2b3c4d" }),
             )],
         },
+        WorkTool {
+            name: "stage_backup_list",
+            title: "Backups of a stage",
+            description: "The backups of a whole stage (stage_backup_start), the last one first, each with how each of its sources went. Those of a source alone are in backup_list.",
+            properties: json!({ "stage": stage() }),
+            required: &["stage"],
+            permissions: &["backup"],
+            writes: false,
+            annotations: read_only(),
+            examples: vec![ex(
+                "The backups",
+                "Those of the stage default",
+                json!({ "stage": "default" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_get",
+            title: "Backup of a stage",
+            description: "How the backup of a stage goes: its state (running, stopping, stopped, cancelling, cancelled, completed, failed), its totals, and in sources how each one goes. skipped: the sources of the stage that have no backup (an API), and why. Ask again while it runs.",
+            properties: json!({ "stage": stage(), "id": id() }),
+            required: &["stage", "id"],
+            permissions: &["backup"],
+            writes: false,
+            annotations: read_only(),
+            examples: vec![ex(
+                "How it goes",
+                "One of the stage default",
+                json!({ "stage": "default", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_start",
+            title: "Start the backup of a stage",
+            description: "Starts the backup of every source of a stage in parallel, with the same id, and answers at once: follow it with stage_backup_get. They all start or none does: each one needs its connection to say where it goes (backup: { type: file | ftp | s3, … }). Each source is of its own instant. One of its sources is restored with backup_restore and that id.",
+            properties: json!({ "stage": stage() }),
+            required: &["stage"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![ex(
+                "The whole stage",
+                "Every source of default",
+                json!({ "stage": "default" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_stop",
+            title: "Stop the backup of a stage",
+            description: "Stops every source of the backup of a stage, keeping what each one finished: stage_backup_resume goes on from there.",
+            properties: json!({ "stage": stage(), "id": id() }),
+            required: &["stage", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![ex(
+                "Stop",
+                "Stops all its sources",
+                json!({ "stage": "default", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_resume",
+            title: "Resume the backup of a stage",
+            description: "Goes on with the backup of a stage that was stopped or failed: the sources that were completed stay as they are, and the others go on in parallel.",
+            properties: json!({ "stage": stage(), "id": id() }),
+            required: &["stage", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![ex(
+                "Resume",
+                "Goes on with what is left",
+                json!({ "stage": "default", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_cancel",
+            title: "Cancel the backup of a stage",
+            description: "Cancels the backup of a stage that runs: nothing of it is kept, neither of the sources that had finished.",
+            properties: json!({ "stage": stage(), "id": id() }),
+            required: &["stage", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: destructive(),
+            examples: vec![ex(
+                "Cancel",
+                "Cancels all its sources",
+                json!({ "stage": "default", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
+        WorkTool {
+            name: "stage_backup_delete",
+            title: "Delete the backup of a stage",
+            description: "Deletes the backup of a stage from where each of its sources is kept: none can be restored any more (it needs backup and destructive).",
+            properties: json!({ "stage": stage(), "id": id() }),
+            required: &["stage", "id"],
+            permissions: &["backup"],
+            writes: true,
+            annotations: destructive(),
+            examples: vec![ex(
+                "Delete",
+                "Deletes it in all its sources",
+                json!({ "stage": "default", "id": "20261228T101500Z-1a2b3c4d" }),
+            )],
+        },
     ]
 }
 
@@ -906,6 +1012,11 @@ impl Work<'_> {
             "command_run" => Ok(self.commands.run(who, &path, required(args, "command")?, args).await?.1),
             "job_list" => self.commands.jobs(who, &path),
             "job_get" => self.commands.job(who, &path, required(args, "id")?),
+            stage if stage.starts_with("stage_backup_") => {
+                self.schema
+                    .stage_backup(ctx, stage.trim_start_matches("stage_backup_"), args)
+                    .await
+            }
             backup if backup.starts_with("backup_") => {
                 self.schema
                     .backup(ctx, backup.trim_start_matches("backup_"), args)

@@ -157,6 +157,9 @@ A click on a stage opens **Stage name**. It is edited as a whole: what is change
   takes one out, **Add source** adds one.
 - **Config:** the stage as the `lambdaORM.yaml` has it, in YAML.
 - **Actions:** the commands on all the databases of the stage.
+- **Backups:** (gateway 9.45.0) the backups of all its sources at once, with how each one goes: **Back up now**, **Stop**,
+  **Resume**, **Cancel…** and **Delete…**. Each source is restored from [its own tab](Sources.md). It needs the action
+  `backup`; deleting one, `destructive` too.
 
 ![The rules of a stage](images/ide-schema-stage.png)
 

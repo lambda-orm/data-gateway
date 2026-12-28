@@ -556,6 +556,238 @@ paths:
       tags:
       - schema
       x-eov-operation-handler: controllers/SchemaController
+  /stages/{stage}/backups:
+    get:
+      operationId: stageBackups
+      summary: The backups of a stage, the last one first, each with how each of its sources went
+      parameters:
+      - explode: false
+        in: path
+        name: stage
+        required: true
+        description: The stage of the schema
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageBackups'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup or the stage (ForbiddenError)
+        "404":
+          description: There is no stage or backup with that name (NotFoundError)
+      tags:
+      - backup
+    post:
+      operationId: stageBackupStart
+      summary: Starts the backup of every source of a stage in parallel, with the same id. They all start or none does
+      parameters:
+      - explode: false
+        in: path
+        name: stage
+        required: true
+        description: The stage of the schema
+        schema:
+          type: string
+        style: simple
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageBackupStatus'
+          description: Ok
+        "400":
+          description: The connection of one of its sources does not say where the backups go, or none of them has a backup
+        "403":
+          description: The credential lacks the action backup or the stage (ForbiddenError)
+        "404":
+          description: There is no stage or backup with that name (NotFoundError)
+        "409":
+          description: One of its sources already has one running (ConflictError)
+      tags:
+      - backup
+  /stages/{stage}/backups/{id}:
+    get:
+      operationId: stageBackupStatus
+      summary: How the backup of a stage goes, with each of its sources
+      parameters:
+      - explode: false
+        in: path
+        name: stage
+        required: true
+        description: The stage of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup, the same in all its sources
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageBackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup or the stage (ForbiddenError)
+        "404":
+          description: There is no stage or backup with that name (NotFoundError)
+      tags:
+      - backup
+    delete:
+      operationId: stageBackupDelete
+      summary: Deletes the backup of a stage, of all its sources (the actions backup and destructive)
+      parameters:
+      - explode: false
+        in: path
+        name: stage
+        required: true
+        description: The stage of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup, the same in all its sources
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageBackupDeleted'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup or the stage (ForbiddenError)
+        "404":
+          description: There is no stage or backup with that name (NotFoundError)
+        "409":
+          description: It is in use (ConflictError)
+      tags:
+      - backup
+  /stages/{stage}/backups/{id}/stop:
+    post:
+      operationId: stageBackupStop
+      summary: Stops every source of the backup of a stage, keeping what each one finished (resume goes on from there)
+      parameters:
+      - explode: false
+        in: path
+        name: stage
+        required: true
+        description: The stage of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup, the same in all its sources
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageBackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup or the stage (ForbiddenError)
+        "404":
+          description: There is no stage or backup with that name (NotFoundError)
+        "409":
+          description: It is not running (ConflictError)
+      tags:
+      - backup
+  /stages/{stage}/backups/{id}/resume:
+    post:
+      operationId: stageBackupResume
+      summary: Goes on with the backup of a stage that was stopped or failed. The sources that were completed stay as they are
+      parameters:
+      - explode: false
+        in: path
+        name: stage
+        required: true
+        description: The stage of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup, the same in all its sources
+        schema:
+          type: string
+        style: simple
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageBackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup or the stage (ForbiddenError)
+        "404":
+          description: There is no stage or backup with that name (NotFoundError)
+        "409":
+          description: It is running or completed (ConflictError)
+      tags:
+      - backup
+  /stages/{stage}/backups/{id}/cancel:
+    post:
+      operationId: stageBackupCancel
+      summary: Cancels the backup of a stage. Nothing of it is kept, neither of the sources that had finished
+      parameters:
+      - explode: false
+        in: path
+        name: stage
+        required: true
+        description: The stage of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup, the same in all its sources
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageBackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup or the stage (ForbiddenError)
+        "404":
+          description: There is no stage or backup with that name (NotFoundError)
+        "409":
+          description: It is not running (ConflictError)
+      tags:
+      - backup
   /sources/{source}/backups:
     get:
       operationId: backups
@@ -1189,6 +1421,7 @@ components:
         kind: { type: string, enum: [backup, restore] }
         source: { type: string, description: The source (of a restore, the one it is restored in) }
         dialect: { type: string }
+        stage: { type: string, description: 'The stage, when it is part of the backup of one: the other sources have the same id' }
         state: { type: string, enum: [running, stopping, stopped, cancelling, cancelled, completed, failed] }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }
@@ -1216,6 +1449,45 @@ components:
         backups: { type: array, items: { $ref: '#/components/schemas/BackupStatus' } }
         restores: { type: array, items: { $ref: '#/components/schemas/BackupStatus' } }
       required: [source, destination, backups, restores]
+    StageBackupStatus:
+      type: object
+      properties:
+        id: { type: string, description: The same in all its sources }
+        stage: { type: string }
+        state: { type: string, enum: [running, stopping, stopped, cancelling, cancelled, completed, failed], description: 'completed: every source is' }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        objects: { type: integer }
+        objectsDone: { type: integer }
+        rows: { type: integer, format: int64 }
+        estimatedRows: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
+        error: { type: string, description: Why its sources failed }
+        warnings: { type: array, items: { type: string } }
+        sources: { type: array, items: { $ref: '#/components/schemas/BackupStatus' } }
+        skipped:
+          type: array
+          description: The sources of the stage that have no backup (an API)
+          items:
+            type: object
+            properties:
+              source: { type: string }
+              reason: { type: string }
+            required: [source, reason]
+      required: [id, stage, state, startedAt, objects, objectsDone, rows, estimatedRows, bytes, sources, skipped]
+    StageBackups:
+      type: object
+      properties:
+        stage: { type: string }
+        backups: { type: array, items: { $ref: '#/components/schemas/StageBackupStatus' } }
+      required: [stage, backups]
+    StageBackupDeleted:
+      type: object
+      properties:
+        id: { type: string }
+        stage: { type: string }
+        deleted: { type: boolean }
+      required: [id, stage, deleted]
     BackupRequest:
       type: object
       properties:

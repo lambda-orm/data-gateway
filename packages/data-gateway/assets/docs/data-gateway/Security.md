@@ -339,7 +339,7 @@ entity, and each query is checked entity by entity ([above](#views)). The rest a
 | `stage.import` | a schema | importing a stage; the commands `import` and `seed` |
 | `ddl` | a schema | changing the structure of the databases of a stage (`push`, `drop`, `migrate`) |
 | `destructive` | a schema | (4.4.0) with `ddl`, a push or a migration that loses data (`allowDestructive`) |
-| `backup` | a schema | (9.45.0) seeing, starting, stopping, resuming and cancelling the [backups](Rest.md#backups) of the sources; deleting one needs `destructive` too |
+| `backup` | a schema | (9.45.0) seeing, starting, stopping, resuming and cancelling the [backups](Rest.md#backups) of the sources and of the [stages](Rest.md#stage-backups) of its roles; deleting one needs `destructive` too |
 | `restore` | a schema | (9.45.0) restoring a backup in a source; replacing the tables it has needs `destructive` too |
 | `approve` | a schema | (4.3.0) approving or rejecting the [writes that wait](#approvals), never its own |
 | `workbench.write` | a schema | saving queries, scripts and diagrams in the workspaces, without touching the schema |

@@ -48,13 +48,36 @@ In `transports.http` and `transports.management`, under the schema; they are in 
 - A resumed backup is no longer of one instant: `consistent` is `false`.
 - A role with `stages` reaches only the sources of those stages, also as `target`.
 
+## Of a stage
+
+All the sources of a stage at once, each to its destination and with the same id.
+
+| Method | Path | Does | Actions |
+| --- | --- | --- | --- |
+| `GET` | `/stages/{stage}/backups` | the backups of the stage, the last one first | `backup` |
+| `POST` | `/stages/{stage}/backups` | starts all its sources in parallel (202) | `backup` |
+| `GET` | `/stages/{stage}/backups/{id}` | how it goes: the totals, and each source in `sources` | `backup` |
+| `POST` | `/stages/{stage}/backups/{id}/stop` | stops all of them; what each one finished is kept | `backup` |
+| `POST` | `/stages/{stage}/backups/{id}/resume` | goes on with those that aren't completed (202) | `backup` |
+| `POST` | `/stages/{stage}/backups/{id}/cancel` | cancels all of them: nothing is kept, neither of the ones that had finished | `backup` |
+| `DELETE` | `/stages/{stage}/backups/{id}` | deletes it, of all its sources | `backup`, `destructive` |
+
+- **They all start or none does**: 400 if the connection of one doesn't say where it goes, 409 if one is busy. The
+  sources without backup (an API) are in `skipped`.
+- It is `completed` when every source is. If one fails, the others go on, and the stage can be resumed.
+- Each source is of its own instant: there is no common one to several databases.
+- A source is restored on its own, with the same id: `POST /sources/{source}/backups/{id}/restore`.
+
+## WebSocket and MCP
+
 In the WebSocket, `backups.list`, `.get`, `.start`, `.stop`, `.resume`, `.cancel`, `.delete` and `.restore`; in MCP, the
-tools `backup_*` (the ones that change something need `mcp.workWrites`).
+tools `backup_*`. Of a stage, `stageBackups.*` (no `restore`) and `stage_backup_*`. (The ones that change something need `mcp.workWrites`).
 
 ## Listeners
 
 The WebSocket of management tells `backup.started` and `backup.finished` (completed, stopped, cancelled or failed) to who
-has the action `backup`. A project of the schema can also react, with a listener `on: [backup]`, `on: [restore]` or both:
+has the action `backup`; of a stage, `stageBackup.started` and `stageBackup.finished`. A project of the schema can also
+react, with a listener `on: [backup]`, `on: [restore]`, `on: [stageBackup]` or several:
 
 ```yaml
 - name: log
@@ -65,7 +88,8 @@ has the action `backup`. A project of the schema can also react, with a listener
   error: "Logs.insert({ source: source, id: id, error: error })"
 ```
 
-`stop` and `cancel` are the other two moments. A `start` that fails keeps the backup from starting.
+A listener of `stageBackup` gets `stage`, `id`, `state`, the totals and `sources`; its `start` comes before those of the
+sources, and its end after the last one. `stop` and `cancel` are the other two moments. A `start` that fails keeps the backup from starting.
 
 ## When the gateway ends
 

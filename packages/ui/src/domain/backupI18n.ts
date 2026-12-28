@@ -32,6 +32,10 @@ export interface BackupMessages extends Record<BackupState, string> {
 	replaceNote: string
 	needsDestructive: string
 	forbidden: string
+	stageNote: string
+	/** a source of the stage that has no backup */
+	skipped: string
+	ofStage: string
 }
 
 const ORDER: Locale[] = ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', 'eu']
@@ -66,6 +70,9 @@ const ROWS: [keyof BackupMessages, ...string[]][] = [
 	['replaceNote', 'The tables of the backup that {source} has are dropped, with their data of now.', 'Las tablas del backup que {source} ya tiene se borran, con sus datos de ahora.', 'As tabelas do backup que {source} já tem são excluídas, com seus dados atuais.', 'Les tables de la sauvegarde présentes dans {source} sont supprimées, avec leurs données actuelles.', 'Le tabelle del backup presenti in {source} vengono eliminate, con i dati attuali.', 'Die Tabellen des Backups, die {source} hat, werden mit ihren jetzigen Daten gelöscht.', 'De tabellen van de back-up die {source} heeft, worden met hun huidige gegevens verwijderd.', 'Les taules de la còpia que {source} ja té s’esborren, amb les dades d’ara.', 'As táboas da copia que {source} xa ten bórranse, cos seus datos de agora.', '{source}(e)k dituen babeskopiako taulak ezabatzen dira, oraingo datuekin.'],
 	['needsDestructive', 'Needs the permission destructive.', 'Necesita el permiso destructive.', 'Requer a permissão destructive.', 'Nécessite la permission destructive.', 'Richiede il permesso destructive.', 'Benötigt die Berechtigung destructive.', 'Vereist de machtiging destructive.', 'Necessita el permís destructive.', 'Precisa o permiso destructive.', 'destructive baimena behar du.'],
 	['forbidden', 'Your role can’t see the backups: it needs the permission backup.', 'Tu rol no puede ver los backups: necesita el permiso backup.', 'Seu papel não pode ver os backups: requer a permissão backup.', 'Votre rôle ne peut pas voir les sauvegardes : il faut la permission backup.', 'Il tuo ruolo non può vedere i backup: serve il permesso backup.', 'Deine Rolle kann die Backups nicht sehen: Sie braucht die Berechtigung backup.', 'Je rol kan de back-ups niet zien: de machtiging backup is nodig.', 'El teu rol no pot veure les còpies: necessita el permís backup.', 'O teu rol non pode ver as copias: precisa o permiso backup.', 'Zure rolak ezin ditu babeskopiak ikusi: backup baimena behar du.'],
+	['stageNote', 'All the sources of the stage, at once.', 'Todos los sources del stage, a la vez.', 'Todos os sources do stage, ao mesmo tempo.', 'Tous les sources du stage, en même temps.', 'Tutti i source dello stage, insieme.', 'Alle Sources des Stage, gleichzeitig.', 'Alle sources van de stage, tegelijk.', 'Tots els sources de l’stage, alhora.', 'Todos os sources do stage, á vez.', 'Stagearen source guztiak, batera.'],
+	['skipped', 'not copied', 'no se copia', 'não é copiado', 'non copié', 'non copiato', 'nicht kopiert', 'niet gekopieerd', 'no es copia', 'non se copia', 'ez da kopiatzen'],
+	['ofStage', 'of the stage {name}', 'del stage {name}', 'do stage {name}', 'du stage {name}', 'dello stage {name}', 'vom Stage {name}', 'van de stage {name}', 'de l’stage {name}', 'do stage {name}', '{name} stagearena'],
 	['running', 'running', 'en curso', 'em andamento', 'en cours', 'in corso', 'läuft', 'bezig', 'en curs', 'en curso', 'martxan'],
 	['stopping', 'stopping…', 'deteniéndose…', 'parando…', 'arrêt en cours…', 'in arresto…', 'hält an…', 'stopt…', 'aturant-se…', 'deténdose…', 'gelditzen…'],
 	['stopped', 'stopped', 'detenido', 'parado', 'arrêtée', 'fermato', 'angehalten', 'gestopt', 'aturada', 'detida', 'geldituta'],
