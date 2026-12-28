@@ -4,6 +4,7 @@ import { backupMessagesOf } from '../domain/backupI18n'
 import { BackupStatus, isGoing, progressOf, SourceBackups } from '../domain/backups'
 import { format } from '../domain/i18n'
 import { formatBytes } from '../domain/results'
+import { BackupDestination, DestinationAdmin } from './BackupDestination'
 import { Icons, Modal } from './dialogs'
 import { useFollow, usePermissions } from './useBackups'
 
@@ -20,8 +21,8 @@ export interface BackupsPanelProps {
 	disconnected?: boolean
 	/** the other sources a backup of this one can be restored in */
 	targets: string[]
-	/** to say in its connection where they go */
-	onConfigure?: () => void
+	/** to say where they go (with the action infrastructure.write) */
+	admin?: DestinationAdmin
 	pollMs?: number
 }
 
@@ -34,12 +35,13 @@ const keyOf = (s: BackupStatus) => `${s.kind} ${s.source} ${s.id}`
  * The backups of a source (docs/BACKUP.md): where they go, how each one goes, and starting, stopping, resuming,
  * cancelling, restoring and deleting them. What loses data is asked first.
  */
-export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema, source, theme, locale, revision, disconnected, targets, onConfigure, pollMs = 1000 }) => {
+export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema, source, theme, locale, revision, disconnected, targets, admin, pollMs = 1000 }) => {
 	const m = backupMessagesOf(locale)
 	const [found, setFound] = useState<SourceBackups>()
 	// the restores asked here in other sources: the list of this one doesn't have them
 	const [elsewhere, setElsewhere] = useState<BackupStatus[]>([])
 	const [asked, setAsked] = useState<Asked>()
+	const [configuring, setConfiguring] = useState(false)
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string>()
 	const permissions = usePermissions(api, schema, revision, setError)
@@ -132,16 +134,19 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 			<div className="lw-toolbar">
 				<button type="button" className="lw-primary" disabled={!found?.destination || !free || disconnected} onClick={() => run(() => backups.start(schema, source))}>{m.start}</button>
 				<button type="button" disabled={!allowed || busy} onClick={read}>{m.refresh}</button>
+				{admin && can('infrastructure.write') && <button type="button" disabled={!free} onClick={() => setConfiguring(true)}>{m.destination}…</button>}
 				{found?.destination && <span className="lw-type">{format(m.goTo, { place: found.destination.place })}</span>}
 			</div>
 			{!asked && notice}
-			{found && !found.destination && (
-				<p className="lw-muted">{m.noDestination} {onConfigure && <button type="button" onClick={onConfigure}>{m.configure}</button>}</p>
-			)}
+			{found && !found.destination && <p className="lw-muted">{m.noDestination}</p>}
 			{found?.destination && found.backups.length === 0 && <p className="lw-muted">{m.none}</p>}
 			{!!found?.backups.length && table(found.backups, m.title)}
 			{restores.length > 0 && <><h4>{m.restores}</h4>{table(restores, m.restores)}</>}
 
+			{configuring && admin && (
+				<BackupDestination admin={admin} schema={schema} sources={[source]} theme={theme} locale={locale}
+					onClose={() => setConfiguring(false)} onSaved={() => { setConfiguring(false); read() }} />
+			)}
 			{asked && asked.kind !== 'restore' && (
 				<Modal title={`${asked.kind === 'delete' ? m.delete : m.cancel}: ${when(asked.status.startedAt)}`} onClose={() => setAsked(undefined)} theme={theme}>
 					<p>{asked.kind === 'delete' ? format(m.deleteNote, { when: when(asked.status.startedAt) }) : m.cancelNote}</p>

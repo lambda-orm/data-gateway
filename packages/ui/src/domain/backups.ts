@@ -2,7 +2,7 @@ import type { ConnectionField, ConnectionForm, ConnectionSpec } from './connecti
 import { at, byPaths, plain } from './connectionForm'
 
 /**
- * The backups of a source and where they go (docs/BACKUP.md). The destination is part of its connection (`backup`): a
+ * The backups of a source and where they go (docs/BACKUP.md). The destination is in the source (`backup`): a
  * folder of where the gateway runs, an FTP or an S3.
  */
 
@@ -40,9 +40,18 @@ export interface StageBackupStatus extends Pick<BackupStatus, 'id' | 'state' | '
 	skipped: { source: string, reason: string }[]
 }
 
+/** A backup that can be restored: of a source, or of the sources of a stage */
+export interface RestoreChoice extends Pick<BackupStatus, 'id' | 'startedAt' | 'objects' | 'rows' | 'bytes' | 'stage'> { sources: string[] }
+
+/** the backups that can be restored, the last one first: only what is whole */
+export const restoreChoicesOf = (backups: (BackupStatus | StageBackupStatus)[]): RestoreChoice[] => backups
+	.filter(s => s.state === 'completed')
+	.sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+	.map(({ id, startedAt, objects, rows, bytes, stage, ...s }) => ({ id, startedAt, objects, rows, bytes, stage, sources: 'sources' in s ? s.sources.map(of => of.source) : [s.source] }))
+
 export interface SourceBackups {
 	source: string
-	/** null: its connection doesn't say where they go */
+	/** null: the source doesn't say where they go */
 	destination: { type: string, place: string } | null
 	backups: BackupStatus[]
 	restores: BackupStatus[]
@@ -90,7 +99,7 @@ export interface Destination { type: DestinationType, form: ConnectionForm }
 
 export const destinationFields = (type: DestinationType): ConnectionField[] => DESTINATIONS[type].fields
 
-/** the `backup` of a connection as a form; undefined: there is none, or it can't be shown as one (a variable, another type) */
+/** the `backup` of a source as a form; undefined: there is none, or it can't be shown as one (a variable, another type) */
 export const destinationOf = (backup: unknown): Destination | undefined => {
 	if (typeof backup !== 'object' || backup === null) return undefined
 	const { type, ...rest } = backup as Record<string, unknown>
@@ -99,4 +108,24 @@ export const destinationOf = (backup: unknown): Destination | undefined => {
 	return form && { type: type as DestinationType, form }
 }
 
+/** what each one can't go without */
+const NEEDED: Record<DestinationType, string> = { file: 'path', ftp: 'host', s3: 'bucket' }
+export const isComplete = ({ type, form }: Destination): boolean => !!form.values[NEEDED[type]]
+
 export const backupOf = ({ type, form }: Destination): Record<string, unknown> => ({ type, ...DESTINATIONS[type].write(form) })
+
+const inConnection = (source: any): unknown => typeof source?.connection === 'object' ? source.connection?.backup : undefined
+
+/** where a source of the lambdaORM.yaml says its backups go; in the gateway 9.45 it was part of its connection */
+export const writtenDestinationOf = (source: any): unknown => source?.backup ?? inConnection(source)
+
+/** the source with another destination, or without one: the one of its connection leaves, or it would still count */
+export const sourceTo = (source: any, destination: Destination | undefined): Record<string, unknown> => {
+	const next = { ...source }
+	delete next.backup
+	if (inConnection(source) !== undefined) {
+		next.connection = { ...source.connection }
+		delete next.connection.backup
+	}
+	return destination ? { ...next, backup: backupOf(destination) } : next
+}

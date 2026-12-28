@@ -537,7 +537,7 @@ curl http://localhost:8080/entities/Categories -H "X-Api-Key: $KEY"
 
 ### The backups of a source {#backups}
 
-(9.45.0) To where its connection says: `backup: { type: file | ftp | s3, … }`, a folder of the gateway, an FTP or an S3.
+(9.45.0) To where the source says: `backup: { type: file | ftp | s3, … }` (since 9.46.0; before, only in its connection), a folder of the gateway, an FTP or an S3.
 
 | Method | Path | Does | Actions |
 | --- | --- | --- | --- |
@@ -573,7 +573,7 @@ curl http://localhost:8080/entities/Categories -H "X-Api-Key: $KEY"
 | `POST` | `/{schema}/stages/{stage}/backups/{id}/cancel` | cancels all of them: nothing is kept, neither of the ones that had finished | `backup` |
 | `DELETE` | `/{schema}/stages/{stage}/backups/{id}` | deletes it, of all its sources | `backup`, `destructive` |
 
-- **They all start or none does**: 400 if the connection of one doesn't say where it goes, 409 if one is busy. The
+- **They all start or none does**: 400 if one doesn't say where it goes, 409 if one is busy. The
   sources without backup (an API) are in `skipped`.
 - It is `completed` when every source is. If one fails, the others go on, and the stage can be resumed.
 - Each source is of its own instant: there is no common one to several databases.

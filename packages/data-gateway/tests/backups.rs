@@ -42,10 +42,15 @@ impl Drop for Gateway {
 fn schema(dir: &Path) -> Value {
     let source = |name: &str, backup: Option<Value>| {
         let mut connection = json!({ "file": dir.join(format!("{name}.sqlite")).to_string_lossy() });
-        if let Some(backup) = backup {
+        // of the source, with a variable of the .env; the one of main, in its connection as in 9.45
+        if let Some(backup) = backup.clone().filter(|_| name == "main") {
             connection["backup"] = backup;
         }
-        json!({ "name": name, "dialect": "SQLjs", "mapping": "main", "connection": connection })
+        let mut source = json!({ "name": name, "dialect": "SQLjs", "mapping": "main", "connection": connection });
+        if let Some(backup) = backup.filter(|_| name != "main") {
+            source["backup"] = backup;
+        }
+        source
     };
     let stage = |name: &str, source: &str| json!({ "name": name, "sources": [{ "name": source }] });
     json!({
@@ -61,7 +66,7 @@ fn schema(dir: &Path) -> Value {
             "sources": [
                 source("main", Some(json!({ "type": "file", "path": dir.join("backups").to_string_lossy() }))),
                 source("copy", None),
-                source("other", Some(json!({ "type": "file", "path": dir.join("backups").to_string_lossy() })))
+                source("other", Some(json!({ "type": "file", "path": "${OTHER_BACKUPS}" })))
             ],
             "stages": [
                 stage("default", "main"), stage("copy", "copy"),
@@ -79,6 +84,8 @@ impl Gateway {
         let schema = schema(&dir);
         let yaml = serde_yaml_ng::to_string(&schema).unwrap();
         std::fs::write(workspace.join("shop/lambdaORM.yaml"), yaml).unwrap();
+        let env = format!("OTHER_BACKUPS={}\n", dir.join("backups").display());
+        std::fs::write(workspace.join("shop/.env"), env).unwrap();
         let mut orm = lambdaorm::Orm::new();
         orm.init_schema(serde_json::from_value(schema).unwrap()).unwrap();
         orm.start().await.unwrap();
@@ -354,6 +361,13 @@ async fn a_stage_with_all_its_sources() {
         .rest("owner", Method::GET, &format!("/sources/other/backups/{id}"), None)
         .await;
     assert_eq!(of_source["stage"], "both", "{of_source}");
+    // where it goes is of the source, by a variable of the .env
+    let (_, other) = g.rest("owner", Method::GET, "/sources/other/backups", None).await;
+    assert_eq!(
+        other["destination"]["place"],
+        json!(g.dir.join("backups").to_string_lossy()),
+        "{other}"
+    );
     for action in ["stop", "cancel", "resume"] {
         let (status, answer) = g
             .rest("owner", Method::POST, &format!("{backups}/{id}/{action}"), None)

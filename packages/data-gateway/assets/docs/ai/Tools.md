@@ -78,7 +78,7 @@ don't block anything.
 
 ### Backups {#backups}
 
-Of a source whose connection says where they go ([Backups](../data-gateway/Rest.md#backups)). They run in the gateway: the
+Of a source that says where they go ([Backups](../data-gateway/Rest.md#backups)). They run in the gateway: the
 tool answers at once, and `backup_get` says how it goes.
 
 | Tool | What it does | Permission | Writes | Needs |

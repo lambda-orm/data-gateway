@@ -142,6 +142,7 @@ async fn reader(schema: Value, source: &Chosen, variables: &BTreeMap<String, Str
         dialect: Some(source.dialect),
         mapping: None,
         connection: connection_of(source.dialect, &source.connection, variables)?,
+        ..Source::default()
     };
     if matches!(source.dialect.as_str(), "SQLjs" | "SQLite" | "SqlLite" | "LibSQL")
         && let Some(file) = solved.connection.get("file").and_then(h3lp::Value::as_str)

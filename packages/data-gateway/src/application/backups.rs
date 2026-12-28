@@ -1,5 +1,5 @@
-//! The backups of the sources of a schema and their restores (docs/BACKUP.md): λORM copies a source to where its
-//! connection says (`connection.backup`: a folder of the gateway, an FTP or an S3) and brings it back. Each one runs on
+//! The backups of the sources of a schema and their restores (docs/BACKUP.md): λORM copies a source to where it
+//! says (its `backup`, or the one of its connection: a folder of the gateway, an FTP or an S3) and brings it back. Each one runs on
 //! its own: it is asked for by its id, stopped, resumed or cancelled, by REST, WebSocket and MCP.
 //!
 //! The action `backup` of a role lets it make them and see them; `restore`, bring one back. What loses data (deleting
@@ -133,9 +133,9 @@ fn json_of(status: &BackupStatus) -> Value {
     serde_json::to_value(status).unwrap_or_default()
 }
 
-/// Where the backups of a source go, without its credentials; None: its connection doesn't say it
-fn destination(connection: &h3lp::Value) -> Option<Value> {
-    let config: Value = serde_json::from_str(&connection.get("backup")?.to_json()).ok()?;
+/// Where the backups of a source go, without its credentials; None: it doesn't say it
+fn destination(source: &lambdaorm_base::Source) -> Option<Value> {
+    let config: Value = serde_json::from_str(&source.backup_destination()?.to_json()).ok()?;
     let of = |key: &str| match config.get(key) {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Number(n)) => n.to_string(),
@@ -260,10 +260,7 @@ impl ServedSchema {
         match operation {
             "list" => {
                 let orm = self.backup_orm(ctx, source, &["backup"])?;
-                let place = orm
-                    .connections()
-                    .source(source)
-                    .and_then(|s| destination(&s.connection));
+                let place = orm.connections().source(source).and_then(|s| destination(&s));
                 let all = if place.is_some() {
                     orm.backup_list(source).await?
                 } else {
@@ -358,7 +355,7 @@ mod tests {
     #[test]
     fn a_destination_never_shows_its_credentials() {
         let of =
-            |config: Value| destination(&h3lp::Value::from_json(&json!({ "backup": config }).to_string()).unwrap());
+            |config: Value| destination(&serde_json::from_value(json!({ "name": "main", "backup": config })).unwrap());
         assert_eq!(
             of(json!({ "type": "file", "path": "/var/backups" })),
             Some(json!({ "type": "file", "place": "/var/backups" }))
@@ -367,6 +364,6 @@ mod tests {
         assert_eq!(of(ftp), Some(json!({ "type": "ftp", "place": "ftp://h:2121/a" })));
         let s3 = json!({ "type": "s3", "bucket": "b", "path": "p", "accessKeyId": "k", "secretAccessKey": "secret" });
         assert_eq!(of(s3), Some(json!({ "type": "s3", "place": "s3://b/p" })));
-        assert_eq!(destination(&h3lp::Value::from_json("{}").unwrap()), None);
+        assert_eq!(destination(&lambdaorm_base::Source::default()), None);
     }
 }

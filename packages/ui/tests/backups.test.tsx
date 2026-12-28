@@ -3,12 +3,13 @@
 import React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { ActionList } from '../src/components/ActionList'
+import { BackupsOwner, useBackupActions } from '../src/components/BackupActions'
 import { BackupsPanel } from '../src/components/BackupsPanel'
 import { CommandsPanel } from '../src/components/CommandsPanel'
 import { StageBackupsPanel } from '../src/components/StageBackupsPanel'
-import { ConnectionEditor } from '../src/components/ConnectionEditor'
 import { AdminApiPort, BackupsApiPort } from '../src/application/ports'
-import { backupOf, BackupStatus, destinationOf, hasBackup, progressOf, SourceBackups, StageBackupStatus } from '../src/domain/backups'
+import { backupOf, BackupStatus, destinationOf, hasBackup, progressOf, SourceBackups, sourceTo, StageBackupStatus, writtenDestinationOf } from '../src/domain/backups'
 import { formForDialect } from '../src/domain/connectionForm'
 import { RestQueryApi } from '../src/infrastructure/restQueryApi'
 import { WHO_ALL } from './fakes'
@@ -38,24 +39,15 @@ describe('where the backups go', () => {
 		expect(formForDialect('PostgreSQL', 'MySQL', { values: { host: 'h' }, extra: { backup, statement_timeout: 1 } }).extra).toEqual({ backup })
 	})
 
-	test('in the form of the connection: chosen, its fields, its password in a variable of its own; the extra stays', () => {
-		const seen = vi.fn()
-		const Harness = () => {
-			const [value, setValue] = React.useState<unknown>({ host: 'db', extraKey: 1 })
-			return <ConnectionEditor admin={{} as AdminApiPort} schema="shop" source="main" dialect="PostgreSQL" value={value} editable canAdmin saved={false} locale="en" onChange={v => { seen(v); setValue(v) }} />
-		}
-		render(<Harness />)
-		const last = () => seen.mock.calls[seen.mock.calls.length - 1][0]
-		fireEvent.change(screen.getByLabelText('backup type'), { target: { value: 'ftp' } })
-		fireEvent.change(screen.getByLabelText('backup host'), { target: { value: 'ftp.acme.com' } })
-		const toggles = screen.getAllByRole('button', { name: /Password/ })
-		fireEvent.click(toggles[toggles.length - 1])
-		expect(last()).toEqual({ host: 'db', extraKey: 1, backup: { type: 'ftp', host: 'ftp.acme.com', password: '${ORM_MAIN_BACKUP_PASSWORD}' } })
-		expect((screen.getByLabelText('extra') as HTMLTextAreaElement).value).not.toContain('backup')
-		fireEvent.change(screen.getByLabelText('extra'), { target: { value: '{"max": 3}' } })
-		expect(last().backup.host).toBe('ftp.acme.com')
-		fireEvent.change(screen.getByLabelText('backup type'), { target: { value: '' } })
-		expect(last().backup).toBeUndefined()
+	test('written in the source: the one of its connection (the gateway 9.45) leaves', () => {
+		const file = { type: 'file', path: '/b' }
+		const old = { name: 'main', connection: { host: 'db', backup: file } }
+		expect(writtenDestinationOf(old)).toEqual(file)
+		expect(writtenDestinationOf({ ...old, backup: '${ALL}' })).toBe('${ALL}')
+		expect(writtenDestinationOf({ name: 'main', connection: '${CNX}' })).toBeUndefined()
+		expect(sourceTo(old, destinationOf({ type: 'file', path: '/c' }))).toEqual({ name: 'main', connection: { host: 'db' }, backup: { type: 'file', path: '/c' } })
+		expect(sourceTo(old, undefined)).toEqual({ name: 'main', connection: { host: 'db' } })
+		expect(sourceTo({ name: 'main', connection: '${CNX}' }, destinationOf(file))).toEqual({ name: 'main', connection: '${CNX}', backup: file })
 	})
 })
 
@@ -83,9 +75,18 @@ const gatewayOf = (initial: Partial<SourceBackups> = {}) => {
 	return { backups, next, list }
 }
 
-const show = (backups: BackupsApiPort, permissions = ['backup', 'restore', 'destructive'], onConfigure = vi.fn(), pollMs = 5) => {
-	render(<BackupsPanel api={{ whoami: async () => ({ ...WHO_ALL, permissions }) }} backups={backups} schema="shop" source="main" targets={['copy']} locale="en" onConfigure={onConfigure} pollMs={pollMs} />)
-	return onConfigure
+/** the lambdaORM.yaml of a schema, and what is written in it */
+const adminOf = (sources: unknown[]) => ({
+	readSchema: vi.fn(async () => ({ text: JSON.stringify({ infrastructure: { sources } }), version: '1' })),
+	patchSchema: vi.fn(async () => ({ version: '2', references: [], added: 1, removed: 0 })),
+	variables: vi.fn(async () => ({ variables: [] })),
+	setVariables: vi.fn(async () => ({ variables: [] })),
+	stageRouting: vi.fn(async () => ({ stage: 'default', sources: [{ name: 'main', dialect: 'PostgreSQL' }, { name: 'rates', dialect: 'Http' }, { name: 'other', dialect: 'MySQL' }] }) as any)
+})
+
+const show = (backups: BackupsApiPort, permissions = ['backup', 'restore', 'destructive'], admin = adminOf([]), pollMs = 5) => {
+	render(<BackupsPanel api={{ whoami: async () => ({ ...WHO_ALL, permissions }) }} backups={backups} schema="shop" source="main" targets={['copy']} locale="en" admin={admin} pollMs={pollMs} />)
+	return admin
 }
 const enabled = async (name: string | RegExp) => {
 	await waitFor(() => expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(false))
@@ -147,11 +148,45 @@ describe('BackupsPanel', () => {
 		expect(backups.list).not.toHaveBeenCalled()
 	})
 
-	test('no destination: it says so and takes to the connection', async () => {
-		const onConfigure = show(gatewayOf({ destination: null }).backups)
-		fireEvent.click(await screen.findByRole('button', { name: 'Set where they go' }))
-		expect(onConfigure).toHaveBeenCalled()
+	test('its destination, from here: also with the connection in a variable; a secret, in one of its own', async () => {
+		const source = { name: 'main', dialect: 'PostgreSQL', connection: '${CNX}' }
+		const { backups } = gatewayOf({ destination: null })
+		const admin = show(backups, ['backup', 'infrastructure.write'], adminOf([source]))
+		expect(await screen.findByText(/doesn’t say where/)).toBeTruthy()
 		expect((screen.getByRole('button', { name: 'Back up now' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(await enabled('Destination…'))
+		await waitFor(() => expect((screen.getByLabelText('backup type') as HTMLSelectElement).disabled).toBe(false))
+		fireEvent.change(screen.getByLabelText('backup type'), { target: { value: 'ftp' } })
+		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.change(screen.getByLabelText('backup host'), { target: { value: 'ftp.acme.com' } })
+		fireEvent.change(screen.getByLabelText('backup password'), { target: { value: 'secret' } })
+		expect(screen.getByRole('note').textContent).toContain('lambdaORM.yaml')
+		fireEvent.click(screen.getByRole('button', { name: /From a variable: Password/ }))
+		expect(screen.queryByRole('note')).toBeNull()
+		fireEvent.click(screen.getByRole('button', { name: 'Save in the .env' }))
+		await waitFor(() => expect(admin.setVariables).toHaveBeenCalledWith('shop', { set: { ORM_MAIN_BACKUP_PASSWORD: 'secret' } }))
+		backups.list.mockClear()
+		fireEvent.click(await enabled('Save'))
+		await waitFor(() => expect(backups.list).toHaveBeenCalled())
+		expect(admin.patchSchema).toHaveBeenCalledWith('shop', {
+			op: 'set', at: ['infrastructure', 'sources', 'main'], expected: source,
+			value: { ...source, backup: { type: 'ftp', host: 'ftp.acme.com', password: '${ORM_MAIN_BACKUP_PASSWORD}' } }
+		})
+		expect(screen.queryByRole('dialog')).toBeNull()
+	})
+
+	test('who can’t change the schema doesn’t see the button; what the gateway refuses is said in the dialog', async () => {
+		show(gatewayOf().backups)
+		await enabled('Back up now')
+		expect(screen.queryByRole('button', { name: 'Destination…' })).toBeNull()
+		cleanup()
+		const admin = adminOf([{ name: 'main', connection: { backup: { type: 'file', path: '/b' } } }])
+		admin.patchSchema.mockRejectedValueOnce(new Error('it changed since it was read'))
+		show(gatewayOf().backups, ['backup', 'infrastructure.write'], admin)
+		fireEvent.click(await enabled('Destination…'))
+		await waitFor(() => expect((screen.getByLabelText('backup path') as HTMLInputElement).value).toBe('/b'))
+		fireEvent.click(await enabled('Save'))
+		expect((await screen.findByRole('alert')).textContent).toContain('it changed')
 	})
 })
 
@@ -220,6 +255,19 @@ describe('StageBackupsPanel', () => {
 		expect((await screen.findByRole('alert')).textContent).toContain('other: its connection')
 	})
 
+	test('the destination of each of its sources, but the ones without backup', async () => {
+		const admin = adminOf([{ name: 'main', connection: '${A}' }, { name: 'other', connection: '${B}', backup: { type: 'file', path: '/o' } }])
+		render(<StageBackupsPanel admin={admin} api={{ whoami: async () => ({ ...WHO_ALL, permissions: ['backup', 'infrastructure.write'] }) }} backups={gateway().backups} schema="shop" stage="default" locale="en" />)
+		fireEvent.click(await enabled('Destination…'))
+		const select = screen.getByLabelText('source') as HTMLSelectElement
+		expect([...select.options].map(o => o.value)).toEqual(['main', 'other'])
+		fireEvent.change(select, { target: { value: 'other' } })
+		await waitFor(() => expect((screen.getByLabelText('backup path') as HTMLInputElement).value).toBe('/o'))
+		fireEvent.change(screen.getByLabelText('backup path'), { target: { value: '/n' } })
+		fireEvent.click(await enabled('Save'))
+		await waitFor(() => expect(admin.patchSchema).toHaveBeenCalledWith('shop', expect.objectContaining({ at: ['infrastructure', 'sources', 'other'], value: { name: 'other', connection: '${B}', backup: { type: 'file', path: '/n' } } })))
+	})
+
 	test('it is a tab of the stage, in a gateway that has them', async () => {
 		const admin = { commands: async () => ({ stages: ['default'], can: {} }), jobs: async () => [] } as unknown as AdminApiPort
 		const api = { whoami: async () => ({ ...WHO_ALL, permissions: ['backup'] }), stageBackups: gateway().backups }
@@ -230,6 +278,70 @@ describe('StageBackupsPanel', () => {
 		cleanup()
 		render(<CommandsPanel admin={admin} schema="shop" stageName="default" locale="en"><p>its form</p></CommandsPanel>)
 		expect(screen.queryByRole('tab', { name: 'Backups' })).toBeNull()
+	})
+})
+
+describe('the actions backup and restore', () => {
+	const stageApi = (list: StageBackupStatus[]) => ({
+		list: vi.fn(async () => ({ stage: 'default', backups: list })), start: vi.fn(async () => ofStage({ state: 'running' })), status: vi.fn(async () => ofStage())
+	}) as any
+	const Actions: React.FC<{ api: any, owner: BackupsOwner, onBackups?: () => void }> = ({ api, owner, onBackups = () => undefined }) => {
+		const { actions, at, detail } = useBackupActions({ api, schema: 'shop', owner, locale: 'en', onBackups, pollMs: 5 })
+		return <ActionList actions={actions} at={at} detail={detail} locale="en" />
+	}
+	const apiOf = (backups: unknown, stageBackups?: unknown, permissions = ['backup', 'restore', 'destructive']) => ({ whoami: async () => ({ ...WHO_ALL, permissions }), backups, stageBackups })
+	const source = { source: 'main', targets: ['copy'] }
+
+	test('a backup of a source, followed there; why it did not start, with the way to its tab', async () => {
+		const { backups } = gatewayOf()
+		const onBackups = vi.fn()
+		render(<Actions api={apiOf(backups)} owner={source} onBackups={onBackups} />)
+		fireEvent.click(await enabled('backup'))
+		expect(await screen.findByText('completed')).toBeTruthy()
+		expect(backups.start).toHaveBeenCalledTimes(1)
+		backups.start.mockRejectedValueOnce(new Error('the source says nothing of where its backups go'))
+		fireEvent.click(await enabled('backup'))
+		expect((await screen.findByRole('alert')).textContent).toContain('says nothing')
+		fireEvent.click(screen.getByRole('button', { name: 'Backups' }))
+		expect(onBackups).toHaveBeenCalled()
+	})
+
+	test('the restore lists the whole backups, the last one first, and nothing runs until one is chosen', async () => {
+		const { backups } = gatewayOf({ backups: [status({ id: 'old', startedAt: '2026-12-01T10:00:00Z' }), status({ id: 'half', state: 'stopped' }), status({ id: 'new' })] })
+		render(<Actions api={apiOf(backups)} owner={source} />)
+		fireEvent.click(await enabled('restore…'))
+		expect((await screen.findAllByRole('radio')).map(r => r.getAttribute('aria-label'))).toEqual(['backup new', 'backup old'])
+		expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull()
+		fireEvent.click(screen.getByRole('radio', { name: 'backup old' }))
+		fireEvent.change(screen.getByLabelText('target'), { target: { value: 'copy' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+		expect(await screen.findByText('Restore → copy')).toBeTruthy()
+		expect(backups.restore).toHaveBeenCalledWith('shop', 'main', 'old', { target: 'copy', replace: false })
+	})
+
+	test('of a stage: the sources chosen; the one refused can be tried again alone', async () => {
+		const { backups } = gatewayOf()
+		backups.restore.mockImplementationOnce(async () => { throw new Error('it already has orders') })
+		render(<Actions api={apiOf(backups, stageApi([ofStage()]))} owner={{ stage: 'default' }} />)
+		fireEvent.click(await enabled('restore…'))
+		fireEvent.click(await screen.findByRole('radio', { name: 'backup s1' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+		expect((await screen.findByRole('alert')).textContent).toBe('main: it already has orders')
+		expect(screen.getByText('Restore → other')).toBeTruthy()
+		fireEvent.click(screen.getByLabelText('replace'))
+		expect(screen.getByText(/that main has are dropped/)).toBeTruthy()
+		fireEvent.click(await enabled('Restore'))
+		await waitFor(() => expect(backups.restore).toHaveBeenCalledTimes(3))
+		expect(backups.restore).toHaveBeenLastCalledWith('shop', 'main', 's1', { target: 'main', replace: true })
+	})
+
+	test('a backup of the stage, with each of its sources; without the permission restore, only the backup', async () => {
+		const stage = stageApi([])
+		render(<Actions api={apiOf(gatewayOf().backups, stage, ['backup'])} owner={{ stage: 'default' }} />)
+		fireEvent.click(await enabled('backup'))
+		expect(await screen.findByText('↳ other')).toBeTruthy()
+		expect(stage.start).toHaveBeenCalledWith('shop', 'default')
+		expect((screen.getByRole('button', { name: 'restore…' }) as HTMLButtonElement).disabled).toBe(true)
 	})
 })
 

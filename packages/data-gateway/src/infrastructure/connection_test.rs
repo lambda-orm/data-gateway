@@ -258,6 +258,7 @@ mod tests {
             dialect: Some(dialect),
             mapping: None,
             connection: serde_json::from_value(connection).unwrap(),
+            ..Source::default()
         }
     }
 

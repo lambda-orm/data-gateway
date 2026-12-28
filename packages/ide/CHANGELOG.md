@@ -1,5 +1,12 @@
 # Changelog
 
+### 1.46.0 (2026-12-28)
+
+- **Where the backups go is said in the tab Backups**, of a source or of a stage, with the button **Destination…**; it was in the form of the
+  connection, where a connection kept in a variable hid it. It needs the gateway 9.46.0.
+- **backup and restore in the tab Actions** of a source and of a stage. The restore lists the backups there are, to choose one; of a stage,
+  also which of its sources.
+
 ### 1.45.0 (2026-12-28)
 
 - **The backups of a source** in a tab of its own: started, followed, stopped, resumed, cancelled, restored (also in another source) and deleted.
