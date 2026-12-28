@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.49.0 (2026-12-28)
+
+- **The rows of a query to files of a storage, by MCP**: `export_storages` and `export_query`, for results too large for an agent to read. They need the
+  action `export`, and the second one `mcp.workWrites`.
+
 ### 9.48.0 (2026-12-28)
 
 - **Encrypted and signed backups**, the same for every engine (λORM 0.3.8): `encryption` of a storage, with the public keys, the key that signs and

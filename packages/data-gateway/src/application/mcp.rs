@@ -3,6 +3,7 @@
 //! JSON-RPC 2.0 messages in, answers out; the transport (Streamable HTTP) only carries them.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
@@ -442,7 +443,7 @@ pub fn rpc_failure(id: &Value, code: i64, message: &str) -> Value {
 
 /// The MCP server of a schema for one caller
 pub struct McpServer<'a> {
-    pub schema: &'a ServedSchema,
+    pub schema: &'a Arc<ServedSchema>,
     pub config: &'a McpConfig,
     pub uptime: f64,
     /// the code of management, for the tools of work (docs/AI_MCP_TOOL_WORK.md); none: they aren't offered

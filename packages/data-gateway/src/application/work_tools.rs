@@ -606,6 +606,42 @@ pub fn tools() -> Vec<WorkTool> {
                 json!({ "id": "<the id of the job>" }),
             )],
         },
+        // ─── the rows of a query to files ────────────────────────────────────
+        WorkTool {
+            name: "export_storages",
+            title: "Storages for the files of a query",
+            description: "The storages of the gateway where export_query can leave the rows of a query, with their paths, whether what they keep is encrypted and how it is compressed. Never where they are.",
+            properties: json!({}),
+            required: &[],
+            permissions: &["export"],
+            writes: false,
+            annotations: read_only(),
+            examples: vec![ex("The storages", "Every one, with its paths", json!({}))],
+        },
+        WorkTool {
+            name: "export_query",
+            title: "Query to files of a storage",
+            description: "Runs a query that only selects and leaves its rows in files of a storage (export_storages), JSON Lines, in one or in several. For results too large to read here: the answer has the names of the files and how many rows, not the rows. It answers when it ends, and one that is no longer waited for stops, keeping the files written.",
+            properties: json!({
+                "query": text("The query, as in orm_execute. It can't write"),
+                "data": { "type": "object", "description": "The values of its parameters" },
+                "options": { "type": "object", "description": "As in orm_execute: stage, view…" },
+                "to": { "type": "object", "description": "Where they go", "properties": { "storage": text("The storage"), "path": text("One of its paths, by its name"), "folder": text("A folder inside, relative") }, "required": ["storage"] },
+                "name": text("The name of the files, without extension: letters, digits, - _ and . (the gateway adds eight characters: it never writes over another)"),
+                "split": { "type": "object", "description": "When another file starts (none: only one, up to 128 MB before it is compressed)", "properties": { "rows": { "type": "integer", "minimum": 1 }, "bytes": { "type": "integer", "minimum": 1, "description": "Before they are compressed" } } },
+                "encrypt": { "type": "boolean", "description": "Encrypted or not (by default, as the storage says; one that requires it refuses false)" },
+                "compression": compression()
+            }),
+            required: &["query", "to"],
+            permissions: &["export"],
+            writes: true,
+            annotations: changes(),
+            examples: vec![ex(
+                "Several files",
+                "The orders, 100 000 in each file",
+                json!({ "query": "Orders", "to": { "storage": "archive", "path": "daily" }, "name": "Orders", "split": { "rows": 100_000 } }),
+            )],
+        },
         // ─── backups ─────────────────────────────────────────────────────────
         WorkTool {
             name: "backup_list",
@@ -877,7 +913,7 @@ pub fn writes(name: &str) -> bool {
 pub struct Work<'a> {
     pub admin: &'a AdminService,
     pub commands: &'a Arc<CommandService>,
-    pub schema: &'a ServedSchema,
+    pub schema: &'a Arc<ServedSchema>,
 }
 
 fn str_of<'v>(args: &'v Value, key: &str) -> Option<&'v str> {
@@ -1016,6 +1052,8 @@ impl Work<'_> {
             "command_run" => Ok(self.commands.run(who, &path, required(args, "command")?, args).await?.1),
             "job_list" => self.commands.jobs(who, &path),
             "job_get" => self.commands.job(who, &path, required(args, "id")?),
+            "export_storages" => self.schema.export_storages(ctx),
+            "export_query" => self.schema.export_whole(ctx, args).await,
             stage if stage.starts_with("stage_backup_") => {
                 super::backups::refuse_for_agents(args)?;
                 self.schema
