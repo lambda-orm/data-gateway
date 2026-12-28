@@ -3,16 +3,17 @@
 //! its own: it is asked for by its id, stopped, resumed or cancelled, by REST, WebSocket and MCP.
 //!
 //! The action `backup` of a role lets it make them and see them; `restore`, bring one back. What loses data (deleting
-//! a backup, a restore with `replace`) needs `destructive` too. A role works on the sources of its stages.
+//! a backup, a restore with `replace`), and restoring one that nobody signed, needs `destructive` too. A role works on the sources of its stages.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures::future::BoxFuture;
 use lambdaorm::Orm;
+use lambdaorm::backup::infrastructure::DefaultBackupStores;
 use lambdaorm::backup::{
-    BackupEvent, BackupKind, BackupListener, BackupMoment, BackupOptions, BackupStatus, Backups, RestoreOptions,
-    StageBackupEvent, StageBackupStatus,
+    BackupEvent, BackupIdentity, BackupKind, BackupListener, BackupMoment, BackupOptions, BackupStatus, BackupStores,
+    Backups, Compression, RestoreOptions, ResumeOptions, StageBackupEvent, StageBackupOptions, StageBackupStatus,
 };
 use lambdaorm::orm::infrastructure::default_dependencies;
 use serde_json::{Value, json};
@@ -96,15 +97,15 @@ pub(super) async fn stop_all(backups: &Backups) {
     let _ = tokio::time::timeout(STOP_WAIT, ended(backups)).await;
 }
 
-fn validation(message: impl Into<String>) -> GatewayError {
+pub(super) fn validation(message: impl Into<String>) -> GatewayError {
     GatewayError::new(400, "ValidationError", message)
 }
 
-fn text<'a>(params: &'a Value, name: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(params: &'a Value, name: &str) -> Option<&'a str> {
     params.get(name).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
-fn required<'a>(params: &'a Value, name: &str) -> GatewayResult<&'a str> {
+pub(super) fn required<'a>(params: &'a Value, name: &str) -> GatewayResult<&'a str> {
     text(params, name).ok_or_else(|| validation(format!("{name} is required (a string)")))
 }
 
@@ -127,6 +128,92 @@ fn kind_of(params: &Value) -> GatewayResult<BackupKind> {
         Some(Value::String(kind)) if kind == "restore" => Ok(BackupKind::Restore),
         Some(_) => Err(validation("kind is backup or restore")),
     }
+}
+
+pub(super) fn flag(params: &Value, name: &str) -> GatewayResult<Option<bool>> {
+    match params.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(value)) => Ok(Some(*value)),
+        Some(_) => Err(validation(format!("{name} is true or false"))),
+    }
+}
+
+/// How one that starts is compressed: `zstd`, or `{ algorithm, level }`
+pub(super) fn compression_of(params: &Value) -> GatewayResult<Option<Compression>> {
+    match params.get("compression") {
+        None | Some(Value::Null) => Ok(None),
+        Some(asked) => Compression::parse(asked).map(Some).map_err(validation),
+    }
+}
+
+/// Who asks for it: who is connected, never what the request says
+fn who(ctx: &Ctx) -> Option<String> {
+    Some(ctx.principal.name.clone()).filter(|name| !name.is_empty())
+}
+
+/// The private key of an encrypted backup: only passed on, never written nor kept
+fn identity_of(params: &Value) -> Option<BackupIdentity> {
+    text(params, "identity").map(BackupIdentity::new)
+}
+
+/// What an agent can't give: a private key would stay in its conversation, and what nobody signed runs whatever it has
+pub fn refuse_for_agents(params: &Value) -> GatewayResult<()> {
+    for name in ["identity", "unsigned"] {
+        if params.get(name).is_some() {
+            return Err(validation(format!(
+                "{name} isn't taken by MCP: a person restores or resumes that backup, in the IDE or by REST"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// What the source says of its own backups: `encrypt` of its destination
+fn asked_by(source: &lambdaorm_base::Source) -> Option<bool> {
+    let config: Value = serde_json::from_str(&source.backup_destination()?.to_json()).ok()?;
+    config.get("encrypt").and_then(Value::as_bool)
+}
+
+/// Whether what a source keeps can be encrypted, whether it has to and whether it is when nobody says it; null: nothing
+/// is said of it. What the source says never loosens what its storage requires.
+pub(super) fn encryption(source: &lambdaorm_base::Source) -> Value {
+    let asked = asked_by(source);
+    match DefaultBackupStores.protection(source) {
+        Ok(of) => {
+            let encrypts = of.as_ref().is_some_and(|of| of.encrypts());
+            let required = of.as_ref().is_some_and(|of| of.required());
+            if asked == Some(true) && !encrypts {
+                let error = format!(
+                    "{}: its backups have to be encrypted, and where they go has no keys",
+                    source.name
+                );
+                return json!({ "encrypts": false, "required": true, "default": true, "error": error });
+            }
+            if of.is_none() {
+                return Value::Null;
+            }
+            json!({ "encrypts": encrypts, "required": required, "default": required || (encrypts && asked != Some(false)) })
+        }
+        // λORM says it as well when one starts, with its own code
+        Err(error) => json!({ "encrypts": false, "required": true, "error": error.to_string() }),
+    }
+}
+
+/// Whether one that starts is encrypted: what is asked, or else what says where it goes
+pub(super) fn encrypt_in(asked: Option<bool>, encryption: &Value) -> GatewayResult<Option<bool>> {
+    if let (true, Some(error)) = (encryption["default"] == true, encryption["error"].as_str()) {
+        return Err(GatewayError::conflict(error));
+    }
+    Ok(asked.or_else(|| encryption["default"].as_bool()))
+}
+
+/// How the backups of a source are compressed when nobody says it; null: what it says is wrong, and none starts
+fn compression(source: &lambdaorm_base::Source) -> Value {
+    DefaultBackupStores
+        .compression(source)
+        .ok()
+        .and_then(|of| serde_json::to_value(of).ok())
+        .unwrap_or(Value::Null)
 }
 
 fn json_of(status: &BackupStatus) -> Value {
@@ -154,6 +241,38 @@ fn destination(source: &lambdaorm_base::Source) -> Option<Value> {
         _ => return None,
     };
     Some(json!({ "type": kind, "place": place }))
+}
+
+/// The sources of a stage that say where their backups go
+fn stage_sources(orm: &Orm, stage: &str) -> Vec<lambdaorm_base::Source> {
+    orm.state()
+        .get_schema_stage(stage)
+        .into_iter()
+        .flat_map(|s| s.sources.iter().flatten())
+        .filter_map(|of| orm.connections().source(&of.name))
+        .filter(|source| destination(source).is_some())
+        .collect()
+}
+
+/// The compression of a stage; null: its sources don't have the same
+fn stage_compression(orm: &Orm, stage: &str) -> Value {
+    let mut all = stage_sources(orm, stage).iter().map(compression).collect::<Vec<_>>();
+    all.dedup();
+    if all.len() == 1 { all.remove(0) } else { Value::Null }
+}
+
+/// The encryption of a stage: it can when all its sources can, and it has to when one of them has to
+fn stage_encryption(orm: &Orm, stage: &str) -> Value {
+    let all: Vec<Value> = stage_sources(orm, stage).iter().map(encryption).collect();
+    if all.iter().all(Value::is_null) {
+        return Value::Null;
+    }
+    let is = |of: &Value, key: &str| of[key] == true;
+    json!({
+        "encrypts": all.iter().all(|of| is(of, "encrypts")), "required": all.iter().any(|of| is(of, "required")),
+        "default": all.iter().any(|of| is(of, "default")),
+        "error": all.iter().find_map(|of| of.get("error"))
+    })
 }
 
 impl ServedSchema {
@@ -215,11 +334,32 @@ impl ServedSchema {
         let (done, answer) = match operation {
             "list" => {
                 let all: Vec<Value> = orm.stage_backup_list(stage).await?.into_iter().map(json_of).collect();
-                return Ok(json!({ "stage": stage, "backups": all }));
+                return Ok(
+                    json!({ "stage": stage, "encryption": stage_encryption(&orm, stage), "compression": stage_compression(&orm, stage), "backups": all }),
+                );
             }
             "get" => return Ok(json_of(orm.stage_backup_status(stage, id()?).await?)),
-            "start" => ("starts", json_of(orm.stage_backup(stage).await?)),
-            "resume" => ("resumes", json_of(orm.stage_backup_resume(stage, id()?).await?)),
+            "start" => {
+                let encryption = stage_encryption(&orm, stage);
+                let asked = encrypt_in(flag(params, "encrypt")?, &encryption)?;
+                // one that can't be encrypted doesn't keep the others from being it: each one as its destination says
+                let encrypt = asked.filter(|on| !on || encryption["encrypts"] == true || !params["encrypt"].is_null());
+                let options = StageBackupOptions {
+                    encrypt,
+                    compression: compression_of(params)?,
+                    by: who(ctx),
+                };
+                ("starts", json_of(orm.stage_backup_with(stage, options).await?))
+            }
+            "resume" => {
+                let options = ResumeOptions {
+                    identity: identity_of(params),
+                };
+                (
+                    "resumes",
+                    json_of(orm.stage_backup_resume_with(stage, id()?, options).await?),
+                )
+            }
             "stop" => ("stops", json_of(orm.stage_backup_stop(stage, id()?)?)),
             "cancel" => ("cancels", json_of(orm.stage_backup_cancel(stage, id()?)?)),
             "delete" => {
@@ -260,7 +400,12 @@ impl ServedSchema {
         match operation {
             "list" => {
                 let orm = self.backup_orm(ctx, source, &["backup"])?;
-                let place = orm.connections().source(source).and_then(|s| destination(&s));
+                let place = orm.connections().source(source).and_then(|s| {
+                    let mut place = destination(&s)?;
+                    place["encryption"] = encryption(&s);
+                    place["compression"] = compression(&s);
+                    Some(place)
+                });
                 let all = if place.is_some() {
                     orm.backup_list(source).await?
                 } else {
@@ -282,17 +427,26 @@ impl ServedSchema {
                 }))
             }
             "start" => {
-                let options = BackupOptions {
-                    objects: objects_of(params)?,
-                };
+                let objects = objects_of(params)?;
+                let asked = flag(params, "encrypt")?;
                 let orm = self.backup_orm(ctx, source, &["backup"])?;
+                let encryption = orm.connections().source(source).map_or(Value::Null, |s| encryption(&s));
+                let options = BackupOptions {
+                    objects,
+                    encrypt: encrypt_in(asked, &encryption)?,
+                    compression: compression_of(params)?,
+                    by: who(ctx),
+                };
                 let status = orm.backup(source, options).await?;
                 log(format!("starts the backup {}", status.id));
                 Ok(json_of(&status))
             }
             "resume" => {
                 let orm = self.backup_orm(ctx, source, &["backup"])?;
-                let status = orm.backup_resume(source, required(params, "id")?).await?;
+                let options = ResumeOptions {
+                    identity: identity_of(params),
+                };
+                let status = orm.backup_resume_with(source, required(params, "id")?, options).await?;
                 log(format!("resumes the backup {}", status.id));
                 Ok(json_of(&status))
             }
@@ -324,11 +478,14 @@ impl ServedSchema {
                 let id = required(params, "id")?;
                 let options = RestoreOptions {
                     objects: objects_of(params)?,
-                    replace: params.get("replace").and_then(Value::as_bool).unwrap_or(false),
+                    replace: flag(params, "replace")?.unwrap_or(false),
                     target: text(params, "target").map(str::to_owned),
+                    identity: identity_of(params),
+                    unsigned: flag(params, "unsigned")?.unwrap_or(false),
+                    by: who(ctx),
                 };
                 let mut actions = vec!["restore"];
-                if options.replace {
+                if options.replace || options.unsigned {
                     actions.push("destructive");
                 }
                 // it reads the backup of one and writes in the other
@@ -337,7 +494,12 @@ impl ServedSchema {
                     self.backup_orm(ctx, target, &actions)?;
                 }
                 let status = orm.restore(source, id, options).await?;
-                log(format!("restores in \"{}\" the backup {id}", status.source));
+                let unsigned = if params["unsigned"] == true {
+                    ", accepting it unsigned,"
+                } else {
+                    ""
+                };
+                log(format!("restores in \"{}\" the backup {id}{unsigned}", status.source));
                 Ok(json_of(&status))
             }
             other => Err(GatewayError::not_found(format!(

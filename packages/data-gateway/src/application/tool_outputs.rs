@@ -277,6 +277,8 @@ fn def(name: &str) -> Value {
                 "credential": text("Who started it"),
                 "startedAt": text("When it started (ISO 8601)"),
                 "finishedAt": text("When it ended (ISO 8601)"),
+            "by": text("Who asked for it"),
+            "elapsedMs": integer("How long it took (ms), without the pauses between stopping and resuming it"),
                 "result": any("What it answered (only admin_job): the sentences run, the rows of an export, …"),
                 "error": object("Why it failed", json!({ "name": text("The error"), "message": text("What happened"), "status": integer("Its HTTP status") }), &[]),
                 "file": text("Where an export was saved in the workspace")
@@ -299,6 +301,8 @@ fn backup_status() -> Value {
             "state": { "type": "string", "enum": ["running", "stopping", "stopped", "cancelling", "cancelled", "completed", "failed"], "description": "How it is" },
             "startedAt": text("When it started (ISO 8601)"),
             "finishedAt": text("When it ended (ISO 8601)"),
+            "by": text("Who asked for it"),
+            "elapsedMs": integer("How long it took (ms), without the pauses between stopping and resuming it"),
             "objects": integer("The tables, collections, views… it has"),
             "objectsDone": integer("Those done"),
             "current": text("The one it is on"),
@@ -306,6 +310,10 @@ fn backup_status() -> Value {
             "estimatedRows": integer("What the database estimates: it may be less than what there is"),
             "bytes": integer("What it takes where it is kept, compressed"),
             "consistent": boolean("All of it is of one instant"),
+            "encrypted": boolean("It is encrypted: it is restored with its private key"),
+            "compression": { "type": "object", "description": "How it is compressed", "properties": { "algorithm": { "type": "string", "enum": ["none", "gzip", "zstd"] }, "level": { "type": "integer" } } },
+            "encryption": { "type": "object", "description": "With what it is encrypted, and in keys the SHA256 of each public key: the private one of any of them opens it", "properties": { "algorithm": { "type": "string" }, "keys": { "type": "array", "items": { "type": "string" } } } },
+            "signature": { "type": "string", "enum": ["valid", "invalid", "untrusted"], "description": "What its signature says: valid (made by who its destination knows, and nobody changed it), invalid or untrusted; none: it isn't signed" },
             "error": text("Why it failed"),
             "warnings": texts("What didn't make it fail: something of the database that isn't copied, a listener that failed")
         }),
@@ -330,7 +338,8 @@ fn backup_example() -> Value {
     json!({
         "id": "20261228T101500Z-1a2b3c4d", "kind": "backup", "source": "main", "dialect": "PostgreSQL",
         "state": "completed", "startedAt": "2026-12-28T10:15:00Z", "finishedAt": "2026-12-28T10:15:09Z",
-        "objects": 12, "objectsDone": 12, "rows": 48210, "estimatedRows": 48210, "bytes": 1830214, "consistent": true
+        "objects": 12, "objectsDone": 12, "rows": 48210, "estimatedRows": 48210, "bytes": 1830214, "consistent": true, "encrypted": false,
+        "compression": { "algorithm": "zstd", "level": 3 }
     })
 }
 
@@ -1496,12 +1505,12 @@ pub fn work_tool(name: &str) -> Option<Output> {
                 "The backups of the source and its restores",
                 json!({
                     "source": text("The source"),
-                    "destination": { "type": ["object", "null"], "description": "Where its backups go: { type, place } (null: the source doesn't say it)" },
+                    "destination": { "type": ["object", "null"], "description": "Where its backups go: { type, place, encryption: { encrypts, required, default }, compression: { algorithm, level } } (null: the source doesn't say it; encryption null: they are neither encrypted nor signed)" },
                     "backups": list("The last one first", backup_status()),
                     "restores": list("The restores in this source this gateway remembers", backup_status())
                 }),
                 &["source", "destination", "backups", "restores"],
-                json!([{ "source": "main", "destination": { "type": "s3", "place": "s3://backups/shop" }, "backups": [backup_example()], "restores": [] }]),
+                json!([{ "source": "main", "destination": { "type": "s3", "place": "s3://backups/shop", "encryption": { "encrypts": true, "required": false, "default": true }, "compression": { "algorithm": "zstd", "level": 3 } }, "backups": [backup_example()], "restores": [] }]),
             ),
         ),
         "backup_delete" => (
@@ -1517,9 +1526,9 @@ pub fn work_tool(name: &str) -> Option<Output> {
             Wrap::Object,
             output(
                 "The backups of the stage",
-                json!({ "stage": text("The stage"), "backups": list("The last one first", stage_backup_status()) }),
-                &["stage", "backups"],
-                json!([{ "stage": "default", "backups": [stage_backup_example()] }]),
+                json!({ "stage": text("The stage"), "encryption": { "type": ["object", "null"], "description": "{ encrypts, required, default }: whether all its sources can be encrypted, whether one has to, and whether they are when nobody says it (null: none says it)" }, "compression": { "type": ["object", "null"], "description": "{ algorithm, level } of all its sources (null: they aren't the same)" }, "backups": list("The last one first", stage_backup_status()) }),
+                &["stage", "encryption", "compression", "backups"],
+                json!([{ "stage": "default", "encryption": null, "compression": { "algorithm": "gzip", "level": 1 }, "backups": [stage_backup_example()] }]),
             ),
         ),
         "stage_backup_delete" => (

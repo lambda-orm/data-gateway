@@ -10,6 +10,7 @@ pub mod commands;
 pub mod docs;
 mod docs_pages;
 pub mod domain_text;
+pub mod exports;
 pub mod files;
 pub mod generate;
 pub mod mcp;

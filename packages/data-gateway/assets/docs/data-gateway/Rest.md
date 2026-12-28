@@ -203,6 +203,32 @@ curl -N -X POST http://localhost:8080/execute -H "X-Api-Key: $KEY" -H "Content-T
   closes its cursor.
 - Over [WebSocket](WebSocket.md#streaming), `query.stream` and `query.cancel`. MCP doesn't stream.
 
+### To files of a storage {#exports}
+
+(9.48.0) `POST /{schema}/exports` runs a query that only selects and leaves its rows in files of a [storage](Configuration.md#storages): the gateway
+writes them, and they don't go through who asks. It needs `read`, as the query, and the action `export`.
+
+```json
+{ "query": "Orders.include(p => p.details)", "data": {}, "options": { "stage": "default" },
+  "to": { "storage": "archive", "path": "daily", "folder": "monthly" },
+  "name": "Orders_20261228-101500", "split": { "rows": 100000 },
+  "compression": "zstd", "encrypt": true }
+```
+
+- `to`: a storage and, optional, one of its paths and a folder inside. The files go to `<path>/<folder>/<route>/exports`.
+- `split`, optional: a new file every so many `rows` or `bytes` (before they are compressed). A file never has more than 128 MB before it is compressed:
+  what is larger goes on in another.
+- `compression` and `encrypt`, optional: without them, as the storage and its path say. One that requires encryption refuses `encrypt: false` (`409`).
+- The files are [JSON Lines](https://jsonlines.org/): `Orders_20261228-101500-1a2b3c4d_1.jsonl.zst.age`. The gateway adds eight characters
+  to the name, so one never writes over another; `.gz` or `.zst` when compressed and `.age` when encrypted. An encrypted one is opened with
+  `age` or `rage` and the private key. They aren't signed.
+
+It answers in NDJSON how it goes, an event a line: `{"@start":{"id":…}}`, `{"@progress":{"rows":…,"files":…}}` and, at last, `{"@end":{…}}` with `place`,
+`files`, `rows`, `bytes`, `stopped`, `compression`, `encrypted` and `elapsedMs`; or `{"@error":{…}}`, whose `saved` says what there is of it.
+`POST /{schema}/exports/{id}/stop` ends it keeping the rows written, and so does closing the connection.
+
+`GET /{schema}/exports`: the storages it can go to, with their paths, their encryption and their compression, never where they are.
+
 ### The trace of an execution {#trace}
 
 **Since 9.15.0.** With `options.trace: true`, `execute` also gives what λORM did for the query: a tree of spans with
@@ -542,13 +568,13 @@ curl http://localhost:8080/entities/Categories -H "X-Api-Key: $KEY"
 | Method | Path | Does | Actions |
 | --- | --- | --- | --- |
 | `GET` | `/{schema}/sources/{source}/backups` | the backups, the last one first, where they go and the restores of this gateway | `backup` |
-| `POST` | `/{schema}/sources/{source}/backups` | starts one (`{ objects? }`) | `backup` |
+| `POST` | `/{schema}/sources/{source}/backups` | starts one (`{ objects?, encrypt? }`) | `backup` |
 | `GET` | `/{schema}/sources/{source}/backups/{id}` | how it goes | `backup` |
 | `POST` | `/{schema}/sources/{source}/backups/{id}/stop` | stops it; what it finished is kept | `backup` |
-| `POST` | `/{schema}/sources/{source}/backups/{id}/resume` | goes on from the last whole object | `backup` |
+| `POST` | `/{schema}/sources/{source}/backups/{id}/resume` | goes on from the last whole object (`{ identity? }`) | `backup` |
 | `POST` | `/{schema}/sources/{source}/backups/{id}/cancel` | stops it and deletes what it wrote | `backup` |
 | `DELETE` | `/{schema}/sources/{source}/backups/{id}` | deletes one | `backup`, `destructive` |
-| `POST` | `/{schema}/sources/{source}/backups/{id}/restore` | restores it (`{ target?, replace?, objects? }`) | `restore`; with `replace`, `destructive` |
+| `POST` | `/{schema}/sources/{source}/backups/{id}/restore` | restores it (`{ target?, replace?, objects?, identity?, unsigned? }`) | `restore`; with `replace` or `unsigned`, `destructive` |
 | `GET` | `/{schema}/sources/{source}/restores/{id}` | how a restore goes (`source`: the target) | `backup` |
 | `POST` | `/{schema}/sources/{source}/restores/{id}/cancel` | cancels a restore | `restore` |
 
@@ -559,6 +585,26 @@ curl http://localhost:8080/entities/Categories -H "X-Api-Key: $KEY"
   connection doesn't say where they go.
 - A resumed backup is no longer of one instant: `consistent` is `false`.
 
+#### Encryption and signature {#backup-encryption}
+
+(9.48.0) With `encryption` in the [storage or its path](Configuration.md#storages), the backups are encrypted before they leave the gateway and signed.
+`encrypt` when starting one says whether it is encrypted; without it, as the source says (`backup.encrypt`) or, if it says nothing, as the storage and its
+path do. Not encrypted, it is only signed; where the encryption is required, `false` is refused (409). To restore an encrypted one, `identity`
+is its private key: it is used in memory, and neither kept nor written in the log. Use HTTPS.
+
+**Each backup says with what it was made**, also in the list and without opening it: `compression` (`{ algorithm, level }`), `encrypted`, and `encryption`:
+its algorithm and, in `keys`, the SHA256 of each public key it was encrypted for. `lambdaorm backup-keys` shows that same reference beside each key:
+the private one of any of them opens it. No key is written. One made by a gateway before 9.48.0 is of gzip.
+
+It also says `by`, who asked for it (the user or the key it was asked with, never what the request says), and `elapsedMs`, how long it took without the
+pauses between stopping and resuming it. The name is in sight where the backups are kept.
+
+`compression` when starting one chooses how it is compressed (`zstd`, or `{ "algorithm": "zstd", "level": 9 }`); without it, as its destination says.
+It is done before encrypting.
+
+The signature is checked before the database is touched. In a storage that signs, a backup without signature only comes back with `unsigned: true`
+(it needs `destructive`): a restore runs the sentences the backup brings. `encrypted` and `signature` (`valid`, `invalid`, `untrusted`) are in its state.
+
 ### The backups of a stage {#stage-backups}
 
 (9.45.0) All its sources at once, each to its destination and with the same id.
@@ -566,10 +612,10 @@ curl http://localhost:8080/entities/Categories -H "X-Api-Key: $KEY"
 | Method | Path | Does | Actions |
 | --- | --- | --- | --- |
 | `GET` | `/{schema}/stages/{stage}/backups` | the backups of the stage, the last one first | `backup` |
-| `POST` | `/{schema}/stages/{stage}/backups` | starts all its sources in parallel (202) | `backup` |
+| `POST` | `/{schema}/stages/{stage}/backups` | starts all its sources in parallel (`{ encrypt? }`, 202) | `backup` |
 | `GET` | `/{schema}/stages/{stage}/backups/{id}` | how it goes: the totals, and each source in `sources` | `backup` |
 | `POST` | `/{schema}/stages/{stage}/backups/{id}/stop` | stops all of them; what each one finished is kept | `backup` |
-| `POST` | `/{schema}/stages/{stage}/backups/{id}/resume` | goes on with those that aren't completed (202) | `backup` |
+| `POST` | `/{schema}/stages/{stage}/backups/{id}/resume` | goes on with those that aren't completed (`{ identity? }`, 202) | `backup` |
 | `POST` | `/{schema}/stages/{stage}/backups/{id}/cancel` | cancels all of them: nothing is kept, neither of the ones that had finished | `backup` |
 | `DELETE` | `/{schema}/stages/{stage}/backups/{id}` | deletes it, of all its sources | `backup`, `destructive` |
 

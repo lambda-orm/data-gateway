@@ -79,7 +79,8 @@ don't block anything.
 ### Backups {#backups}
 
 Of a source that says where they go ([Backups](../data-gateway/Rest.md#backups)). They run in the gateway: the
-tool answers at once, and `backup_get` says how it goes.
+tool answers at once, and `backup_get` says how it goes. An [encrypted](../data-gateway/Rest.md#backup-encryption) backup is
+restored by a person, in the IDE or by REST: no tool takes a private key.
 
 | Tool | What it does | Permission | Writes | Needs |
 | --- | --- | --- | --- | --- |

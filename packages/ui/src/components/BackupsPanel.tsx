@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { BackupsApiPort, QueryApiPort } from '../application/ports'
 import { backupMessagesOf } from '../domain/backupI18n'
-import { BackupStatus, isGoing, progressOf, SourceBackups } from '../domain/backups'
+import { BackupCompression, BackupStatus, compressionText, encryptsNext, isGoing, isOpened, openingOf, openingRequest, progressOf, SourceBackups } from '../domain/backups'
 import { format } from '../domain/i18n'
 import { formatBytes } from '../domain/results'
+import { CompressionSelect, MadeWith, Took } from './BackupCompression'
 import { BackupDestination, DestinationAdmin } from './BackupDestination'
+import { CLOSED, EncryptCheck, Opening, OpeningFields, PrivateKeyField, ProtectionMark } from './BackupProtection'
 import { Icons, Modal } from './dialogs'
 import { useFollow, usePermissions } from './useBackups'
 
@@ -26,7 +28,7 @@ export interface BackupsPanelProps {
 	pollMs?: number
 }
 
-type Asked = { kind: 'cancel' | 'delete', status: BackupStatus } | { kind: 'restore', status: BackupStatus, target: string, replace: boolean }
+type Asked = { kind: 'cancel' | 'delete', status: BackupStatus } | { kind: 'restore', status: BackupStatus, target: string, replace: boolean, opening: Opening } | { kind: 'resume', status: BackupStatus, identity: string }
 
 const errorOf = (e: any): string => e?.message ?? String(e)
 const keyOf = (s: BackupStatus) => `${s.kind} ${s.source} ${s.id}`
@@ -42,6 +44,8 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 	const [elsewhere, setElsewhere] = useState<BackupStatus[]>([])
 	const [asked, setAsked] = useState<Asked>()
 	const [configuring, setConfiguring] = useState(false)
+	const [encrypt, setEncrypt] = useState<boolean>()
+	const [compression, setCompression] = useState<BackupCompression>()
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string>()
 	const permissions = usePermissions(api, schema, revision, setError)
@@ -86,6 +90,17 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 		} catch (e) { setError(errorOf(e)) } finally { setBusy(false) }
 	}
 
+	const resume = async (s: BackupStatus) => {
+		if (!s.encrypted) return await run(() => backups.resume(schema, source, s.id))
+		setBusy(true)
+		setError(undefined)
+		// who started it goes on without its key; else it is asked
+		try { put(await backups.resume(schema, source, s.id)) } catch (e) {
+			setError(errorOf(e))
+			setAsked({ kind: 'resume', status: s, identity: '' })
+		} finally { setBusy(false) }
+	}
+
 	if (permissions && !allowed) return <div className="lw-view"><p className="lw-muted">{m.forbidden}</p></div>
 
 	const when = (at: string) => new Date(at).toLocaleString(locale)
@@ -96,28 +111,32 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 
 	const table = (rows: BackupStatus[], label: string) => (
 		<table className="lw-table lw-form-table" aria-label={label}>
-			<thead><tr><th>{m.started}</th><th>{m.state}</th><th>{m.progress}</th><th>{m.rows}</th><th>{m.size}</th><th /></tr></thead>
+			<thead><tr><th>{m.started}</th><th>{m.by}</th><th>{m.state}</th><th>{m.took}</th><th>{m.progress}</th><th>{m.rows}</th><th>{m.size}</th><th>{m.compression}</th><th>{m.encryption}</th><th /></tr></thead>
 			<tbody>
 				{rows.map(s => (
 					<tr key={keyOf(s)}>
 						<td>{when(s.startedAt)}{s.source !== source && <> → {s.source}</>}</td>
+						<td>{s.by ?? '—'}</td>
 						<td>
 							<span className={s.state === 'failed' ? 'lw-error-text' : undefined}>{m[s.state]}</span>
+							{s.kind === 'backup' && <ProtectionMark status={s} locale={locale} />}
 							{s.kind === 'backup' && !s.consistent && !isGoing(s) && <span className="lw-type"> · {m.notConsistent}</span>}
 							{s.stage && s.kind === 'backup' && <span className="lw-type"> · {format(m.ofStage, { name: s.stage })}</span>}
 							{isGoing(s) && <div><progress aria-label={`${label} ${s.id}`} value={progressOf(s)} /> <span className="lw-type">{s.current}</span></div>}
 							{s.error && <div className="lw-error-text">{s.error}</div>}
 							{!!s.warnings?.length && <details><summary>{m.warnings} ({s.warnings.length})</summary><ul>{s.warnings.map(w => <li key={w}>{w}</li>)}</ul></details>}
 						</td>
+						<Took status={s} />
 						<td>{s.objectsDone}/{s.objects}</td>
 						<td>{s.rows.toLocaleString(locale)}</td>
 						<td>{formatBytes(s.bytes)}</td>
+						<MadeWith status={s} locale={locale} />
 						<td>
 							<div className="lw-toolbar">
 								{s.kind === 'backup' && s.state === 'running' && button(m.stop, s, () => run(() => backups.stop(schema, source, s.id)))}
 								{s.state === 'running' && (s.kind === 'backup' || can('restore')) && button(m.cancel, s, () => s.kind === 'backup' ? setAsked({ kind: 'cancel', status: s }) : run(() => backups.cancel(schema, s.source, s.kind, s.id)))}
-								{s.kind === 'backup' && (s.state === 'stopped' || s.state === 'failed') && button(m.resume, s, () => run(() => backups.resume(schema, source, s.id)), !free)}
-								{s.kind === 'backup' && s.state === 'completed' && can('restore') && button(`${m.restore}…`, s, () => { setError(undefined); setAsked({ kind: 'restore', status: s, target: source, replace: false }) }, !free)}
+								{s.kind === 'backup' && (s.state === 'stopped' || s.state === 'failed') && button(m.resume, s, () => { void resume(s) }, !free)}
+								{s.kind === 'backup' && s.state === 'completed' && can('restore') && button(`${m.restore}…`, s, () => { setError(undefined); setAsked({ kind: 'restore', status: s, target: source, replace: false, opening: CLOSED }) }, !free)}
 								{s.kind === 'backup' && !isGoing(s) && button(`${m.delete}…`, s, () => { setError(undefined); setAsked({ kind: 'delete', status: s }) }, !free || !can('destructive'), can('destructive') ? undefined : m.needsDestructive)}
 							</div>
 						</td>
@@ -127,12 +146,18 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 		</table>
 	)
 
+	const protection = found?.destination?.encryption
+	const needs = asked?.kind === 'restore' ? openingOf(asked.status, protection) : undefined
+	const how = { ...(protection?.encrypts ? { encrypt: encryptsNext(protection, encrypt) } : {}), ...(compression ? { compression } : {}) }
+	const start = () => run(() => Object.keys(how).length > 0 ? backups.start(schema, source, how) : backups.start(schema, source))
 	const restores = [...elsewhere, ...(found?.restores ?? [])]
 	const notice = error && <div className="lw-notice" role="alert">{error}</div>
 	return (
 		<div className="lw-view">
 			<div className="lw-toolbar">
-				<button type="button" className="lw-primary" disabled={!found?.destination || !free || disconnected} onClick={() => run(() => backups.start(schema, source))}>{m.start}</button>
+				<button type="button" className="lw-primary" disabled={!found?.destination || !free || disconnected} onClick={start}>{m.start}</button>
+				{found?.destination && <EncryptCheck protection={protection} value={encrypt} onChange={setEncrypt} disabled={!free} locale={locale} />}
+				{found?.destination && <label className="lw-check">{m.compression} <CompressionSelect label="compression" value={compression} onChange={setCompression} usual={format(m.asStorage, { what: compressionText(found?.destination?.compression, m.uncompressed) || m.ofEach })} disabled={!free} locale={locale} /></label>}
 				<button type="button" disabled={!allowed || busy} onClick={read}>{m.refresh}</button>
 				{admin && can('infrastructure.write') && <button type="button" disabled={!free} onClick={() => setConfiguring(true)}>{m.destination}…</button>}
 				{found?.destination && <span className="lw-type">{format(m.goTo, { place: found.destination.place })}</span>}
@@ -145,9 +170,9 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 
 			{configuring && admin && (
 				<BackupDestination admin={admin} schema={schema} sources={[source]} current={found?.destination?.place} theme={theme} locale={locale}
-					onClose={() => setConfiguring(false)} onSaved={() => { setConfiguring(false); read() }} />
+					onClose={() => setConfiguring(false)} onSaved={() => { setConfiguring(false); setEncrypt(undefined); setCompression(undefined); read() }} />
 			)}
-			{asked && asked.kind !== 'restore' && (
+			{asked && (asked.kind === 'delete' || asked.kind === 'cancel') && (
 				<Modal title={`${asked.kind === 'delete' ? m.delete : m.cancel}: ${when(asked.status.startedAt)}`} onClose={() => setAsked(undefined)} theme={theme}>
 					<p>{asked.kind === 'delete' ? format(m.deleteNote, { when: when(asked.status.startedAt) }) : m.cancelNote}</p>
 					{notice}
@@ -160,7 +185,18 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 					</div>
 				</Modal>
 			)}
-			{asked?.kind === 'restore' && (
+			{asked?.kind === 'resume' && (
+				<Modal title={`${m.resume}: ${when(asked.status.startedAt)}`} onClose={() => { setError(undefined); setAsked(undefined) }} theme={theme}>
+					<p>{m.resumeKey}</p>
+					<PrivateKeyField keys={asked.status.encryption?.keys} value={asked.identity} onChange={identity => setAsked({ ...asked, identity })} disabled={busy} locale={locale} />
+					{notice}
+					<div className="lw-form-actions">
+						<button type="button" disabled={busy} onClick={() => { setError(undefined); setAsked(undefined) }}>{m.close}</button>
+						<button type="button" className="lw-primary" disabled={busy || !asked.identity.trim()} onClick={() => run(() => backups.resume(schema, source, asked.status.id, { identity: asked.identity.trim() }))}>{m.resume}</button>
+					</div>
+				</Modal>
+			)}
+			{asked?.kind === 'restore' && needs && (
 				<Modal title={format(m.restoreTitle, { when: when(asked.status.startedAt) })} onClose={() => setAsked(undefined)} theme={theme}>
 					<label className="lw-form-field">
 						<span>{m.target}</span>
@@ -173,11 +209,12 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 					</label>
 					{!can('destructive') && <p className="lw-type">{m.needsDestructive}</p>}
 					{asked.replace && <p className="lw-warning-text"><Icons.warning size={14} /> {format(m.replaceNote, { source: asked.target })}</p>}
+					<OpeningFields needs={needs} value={asked.opening} onChange={opening => setAsked({ ...asked, opening })} destructive={can('destructive')} disabled={busy} locale={locale} />
 					{notice}
 					<div className="lw-form-actions">
 						<button type="button" disabled={busy} onClick={() => setAsked(undefined)}>{m.close}</button>
-						<button type="button" className={asked.replace ? 'lw-danger' : 'lw-primary'} disabled={busy}
-							onClick={() => run(() => backups.restore(schema, source, asked.status.id, { target: asked.target, replace: asked.replace }))}>{m.restore}</button>
+						<button type="button" className={asked.replace ? 'lw-danger' : 'lw-primary'} disabled={busy || !isOpened(needs, asked.opening)}
+							onClick={() => run(() => backups.restore(schema, source, asked.status.id, { target: asked.target, replace: asked.replace, ...openingRequest(needs, asked.opening) }))}>{m.restore}</button>
 					</div>
 				</Modal>
 			)}

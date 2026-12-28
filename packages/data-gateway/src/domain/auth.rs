@@ -49,8 +49,17 @@ pub const GATEWAY_ACTIONS: &[&str] = &[
 ];
 
 /// The other actions of a role of a schema: the workbench, the commands, the approvals and the backups of its sources
-/// (`backup`: to make them and see them; `restore`: to bring one back; what loses data, `destructive` too).
-pub const OTHER_ACTIONS: &[&str] = &["workbench.write", "ddl", "approve", "destructive", "backup", "restore"];
+/// (`backup`: to make them and see them; `restore`: to bring one back; what loses data, `destructive` too;
+/// `export`: to leave the rows of a query in files of a storage).
+pub const OTHER_ACTIONS: &[&str] = &[
+    "workbench.write",
+    "ddl",
+    "approve",
+    "destructive",
+    "backup",
+    "restore",
+    "export",
+];
 
 /// Every action of a role of a schema: every permission but read and write and those of the gateway.
 pub fn schema_actions() -> Vec<String> {

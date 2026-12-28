@@ -41,7 +41,7 @@ html, body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", san
 .dg-form { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 380px; }
 .dg-form h1 { margin: 0; }
 .dg-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
-.dg-form label input, .dg-form label select { color: var(--fg); }
+.dg-form label input, .dg-form label select, .dg-form label textarea { color: var(--fg); }
 div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10px; }
 .dg-pref { padding: 4px 8px !important; font-size: 13px; }
 .dg-secret { display: flex; gap: 6px; }
@@ -333,9 +333,20 @@ details.dg-card summary { cursor: pointer; font-weight: 600; }
 .dg-form .lw-form-field input[type="checkbox"] { align-self: flex-start; }
 .dg-form .lw-connection-field { display: flex; align-items: flex-end; gap: 6px; width: 100%; }
 .dg-form .lw-connection-field > .lw-form-field { flex: 1; min-width: 0; }
-.dg-form .dg-storage-path { flex-wrap: nowrap; }
-.dg-storage-path input { flex: 1; min-width: 0; width: auto; }
-.dg-storage-path input + input { flex: 2; }
+.dg-storage-paths input { width: 100%; box-sizing: border-box; }
+.dg-storage-paths td { vertical-align: middle; }
+.dg-storage-paths input { min-width: 130px; }
+.dg-storage-paths code { white-space: normal; overflow-wrap: anywhere; }
+/* a wide form: each name at the left of its field */
+.dg-form-wide { max-width: 860px; gap: 14px; margin-top: 12px; }
+.dg-form-wide > h3, .dg-form-wide > p { margin: 0; }
+.dg-form-wide > h3 { margin-top: 8px; }
+.dg-form-wide label:not(.dg-check):not(.lw-check), .dg-form-wide .lw-form-field { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 12px; }
+.dg-form-wide .lw-connection-field { align-items: center; }
+.dg-form-wide label:has(> textarea) { align-items: start; }
+.dg-form-wide textarea { resize: vertical; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+.dg-form-wide .lw-form-field input[type="checkbox"] { justify-self: start; align-self: center; }
+@media (max-width: 720px) { .dg-form-wide label:not(.dg-check):not(.lw-check), .dg-form-wide .lw-form-field { grid-template-columns: 1fr; gap: 4px; } }
 .dg-settings-action { display: flex; flex-direction: column; gap: 10px; }
 .dg-settings-preview { display: flex; flex-direction: column; gap: 12px; }
 /* a page of the administration inside a tab of the settings: the tab already says its name */

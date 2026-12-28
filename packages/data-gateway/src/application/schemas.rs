@@ -173,6 +173,8 @@ pub struct ServedSchema {
     following: tokio::sync::Mutex<()>,
     /// the backups of its sources: those running go on when it is loaded again
     backups: Arc<lambdaorm::backup::Backups>,
+    /// the queries going to files of a storage
+    pub exports: super::exports::Running,
 }
 
 impl std::fmt::Debug for ServedSchema {
@@ -202,6 +204,7 @@ impl ServedSchema {
         let backups = super::backups::of_schema(&path, &events);
         ServedSchema {
             backups,
+            exports: super::exports::Running::default(),
             path,
             workspace,
             settings,

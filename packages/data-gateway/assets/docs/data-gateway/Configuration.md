@@ -373,7 +373,8 @@ database and the one in the folder.
 
 ## The storages {#storages}
 
-Since 9.47.0. Where the gateway keeps files, said once: what uses them only names a storage and one of its paths. Today, the backups.
+Since 9.47.0. Where the gateway keeps files, said once: what uses them only names a storage and one of its paths: the backups, and
+the [queries that go to files](Rest.md#exports).
 
 ```yaml
 storages:
@@ -396,6 +397,46 @@ In the `lambdaORM.yaml`, `backup: { storage: archive, path: daily, folder: erp/n
 its paths (without it, the storage itself) and `folder`, optional, a folder inside. Each schema has its own folder there
 (`backups/daily/erp/night/<route>`). The paths are relative to the storage and never leave it. The keys of each type are those of the
 [backup of a source](Rest.md#backups); its credentials, always variables.
+
+(9.48.0) With `encryption`, what a storage keeps is encrypted and signed:
+
+```yaml
+    encryption:
+      recipients: [age1pq1…, age1pq1…]     # public keys: operation and recovery
+      signingKey: ${BACKUP_SIGNING_KEY}    # with which the gateway signs
+      trustedKeys: [ed25519:…]             # other signatures it accepts, to restore what another one made
+      required: true                       # nothing is kept without encryption
+```
+
+`lambdaorm backup-keys` makes the keys. The private ones that open the backups are not for the gateway: they are given
+[when restoring](Rest.md#backup-encryption). Without any of them nobody can open the backups: keep one offline.
+
+It is said in three places, from the general to the particular:
+
+| Where | What it says |
+| --- | --- |
+| the storage | `encryption`: the keys and the rule of all that is kept in it |
+| a path of it | nothing: as the storage. `encryption: { … }`: its own keys or rule, and what it doesn't say is of the storage. `encryption: false`: it doesn't encrypt, and still signs |
+| `backup` of a source | `encrypt: true` or `false` for its backups; without it, as the storage and the path say. Each backup can [change it](Rest.md#backup-encryption) |
+
+```yaml
+    paths:
+      - { name: daily, path: daily }
+      - { name: legal, path: legal, encryption: { recipients: [age1pq1…], required: true } }
+      - { name: public, path: public, encryption: false }
+```
+
+The compression is said in the same three places, with `compression`: the algorithm alone (`zstd`) or with its level
+(`{ algorithm: zstd, level: 9 }`). The one of the source counts over the one of the path, and that one over the one of the storage. Each backup can
+choose another one too.
+
+| `algorithm` | `level` | |
+| --- | --- | --- |
+| `gzip` | 1 to 9, 1 by default | what is used when nothing says it |
+| `zstd` | 1 to 19, 3 by default | it usually takes less space and less time |
+| `none` | | for a storage that already compresses |
+
+What is `required` above can't be loosened below: with `required` in the storage, a path with `encryption: false` is refused, and `encrypt: false` too.
 
 ## The repository {#repository}
 

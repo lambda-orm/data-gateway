@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react'
 import { AdminApiPort } from '../application/ports'
 import { backupMessagesOf } from '../domain/backupI18n'
-import { isInside, ownPlaceOf, sourceTo, StorageChoice, StoragePath, storagePathOf, writtenDestinationOf } from '../domain/backups'
+import { compressionIn, compressionOf, compressionText, encryptsNext, isCompression, isInside, ownPlaceOf, protectionIn, sourceTo, StorageChoice, StoragePath, storagePathOf, writtenDestinationOf } from '../domain/backups'
 import { variableOf } from '../domain/connectionForm'
 import { connectionMessagesOf } from '../domain/connectionI18n'
 import { format } from '../domain/i18n'
 import { fromYaml } from '../domain/results'
-import { Modal } from './dialogs'
+import { CompressionSelect } from './BackupCompression'
+import { Icons, Modal } from './dialogs'
 
 export type DestinationAdmin = Pick<AdminApiPort, 'readSchema' | 'patchSchema' | 'storages'>
 
@@ -72,6 +73,8 @@ export const BackupDestination: React.FC<BackupDestinationProps> = ({ admin, sch
 	const paths = [...new Set([...(storage?.paths ?? []), ...(chosen?.path ? [chosen.path] : [])])]
 	const names = [...new Set([...(storages ?? []).map(s => s.name), ...(chosen ? [chosen.storage] : [])])]
 	const inside = isInside(chosen?.folder ?? '')
+	const protection = protectionIn(storage, chosen?.path)
+	const compression = compressionOf(chosen?.compression)
 	const place = chosen && [chosen.storage, chosen.path, chosen.folder?.trim().replace(/\/+$/, ''), schema].filter(Boolean).join(' / ')
 	const choose = (name: string) => {
 		const of = storages?.find(s => s.name === name)
@@ -98,7 +101,7 @@ export const BackupDestination: React.FC<BackupDestinationProps> = ({ admin, sch
 				<>
 					<label className="lw-form-field">
 						<span>Path</span>
-						<select aria-label="backup path" disabled={busy} value={chosen.path ?? ''} onChange={e => setChosen({ ...chosen, path: e.target.value || undefined })}>
+						<select aria-label="backup path" disabled={busy} value={chosen.path ?? ''} onChange={e => setChosen({ ...chosen, path: e.target.value || undefined, encrypt: undefined })}>
 							{paths.map(path => <option key={path} value={path}>{path}</option>)}
 							<option value="">{m.wholeStorage}</option>
 						</select>
@@ -107,6 +110,22 @@ export const BackupDestination: React.FC<BackupDestinationProps> = ({ admin, sch
 						<span>{m.subfolder}</span>
 						<input type="text" aria-label="backup folder" disabled={busy} value={chosen.folder ?? ''} spellCheck={false} onChange={e => setChosen({ ...chosen, folder: e.target.value })} />
 					</label>
+					<label className="lw-form-field">
+						<span>{m.encryption}</span>
+						<select aria-label="backup encryption" disabled={busy || protection?.required || (!protection?.encrypts && chosen.encrypt === undefined)}
+							value={protection?.required || chosen.encrypt === undefined ? '' : String(chosen.encrypt)}
+							onChange={e => setChosen({ ...chosen, encrypt: e.target.value === '' ? undefined : e.target.value === 'true' })}>
+							<option value="">{format(m.asStorage, { what: encryptsNext(protection) ? m.encrypted : m.plain })}</option>
+							{(protection?.encrypts || chosen.encrypt === true) && <option value="true">{m.encrypted}</option>}
+							<option value="false">{m.plain}</option>
+						</select>
+					</label>
+					{(protection?.required || !protection?.encrypts) && <p className="lw-type">{protection?.required ? <><Icons.lock size={14} /> {m.encryptRequired}</> : m.encryptNoKeys}</p>}
+					<label className="lw-form-field">
+						<span>{m.compression}</span>
+						<CompressionSelect label="backup compression" levels value={compression} disabled={busy} locale={locale} onChange={of => setChosen({ ...chosen, compression: of })}
+							usual={chosen.compression && !compression ? String(chosen.compression) : format(m.asStorage, { what: compressionText(compressionIn(storage, chosen.path), m.uncompressed) || '?' })} />
+					</label>
 					{inside ? <p className="lw-type">{format(m.eachSchema, { place: place! })}</p> : <p className="lw-warning-text" role="note">{m.subfolderWrong}</p>}
 				</>
 			)}
@@ -114,7 +133,7 @@ export const BackupDestination: React.FC<BackupDestinationProps> = ({ admin, sch
 			{error && <div className="lw-notice" role="alert">{error}</div>}
 			<div className="lw-form-actions">
 				<button type="button" disabled={busy} onClick={onClose}>{m.close}</button>
-				<button type="button" className="lw-primary" disabled={busy || !read || !inside || (!chosen && !inStorage)} onClick={save}>{m.save}</button>
+				<button type="button" className="lw-primary" disabled={busy || !read || !inside || (compression && !isCompression(compression)) || (!chosen && !inStorage)} onClick={save}>{m.save}</button>
 			</div>
 		</Modal>
 	)

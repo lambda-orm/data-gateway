@@ -6,7 +6,7 @@ export const DATA_PERMISSIONS = ['read', 'write', 'script', 'queue', 'stage.expo
 export const GATEWAY_ACTIONS = ['roles', 'observability', 'persist', 'schema.admin', 'session.admin', 'settings']
 /** the sections of a schema, to read and to write (a write gives its read) */
 export const SECTION_PERMISSIONS = ['config.read', 'config.write', 'domain.read', 'domain.write', 'infrastructure.read', 'infrastructure.write', 'application.read', 'application.write', 'state.read', 'sourceCode.read', 'sourceCode.write']
-export const ADMIN_PERMISSIONS = [...SECTION_PERMISSIONS, 'schema.admin', 'workbench.write', 'ddl', 'destructive', 'backup', 'restore', 'session.admin', 'approve', 'roles', 'observability', 'persist', 'settings']
+export const ADMIN_PERMISSIONS = [...SECTION_PERMISSIONS, 'schema.admin', 'workbench.write', 'ddl', 'destructive', 'backup', 'restore', 'export', 'session.admin', 'approve', 'roles', 'observability', 'persist', 'settings']
 
 type Descriptions = Record<string, string> & { data: string, admin: string, granted: string, notGranted: string, other: string }
 
@@ -37,6 +37,7 @@ const EN: Descriptions = {
 	destructive: 'With ddl, a push or a migration that loses data.',
 	backup: 'See, start, stop, resume and cancel the backups of the sources (deleting one also needs destructive).',
 	restore: 'Restore a backup in a source; replacing the tables it has also needs destructive.',
+	export: 'Leave the rows of a query in files of a storage of the gateway (it also needs read).',
 	approve: 'Approve or reject the writes of agents that wait for a person (never its own).',
 	roles: 'See and change the users, the roles and the permissions of the gateway and of each schema (also those of its configuration).',
 	observability: 'See and change the observability of the gateway: where its metrics, logs and traces go and where they are seen (it restarts the edge).',
@@ -70,6 +71,7 @@ const ES: Descriptions = {
 	destructive: 'Con ddl, un push o una migración que pierde datos.',
 	backup: 'Ver, iniciar, detener, reanudar y cancelar los backups de los sources (borrar uno necesita además destructive).',
 	restore: 'Restaurar un backup en un source; reemplazar las tablas que ya tiene necesita además destructive.',
+	export: 'Guardar las filas de una consulta en archivos de un storage del gateway (necesita además read).',
 	approve: 'Aprobar o rechazar las escrituras de agentes que esperan a una persona (nunca las propias).',
 	roles: 'Ver y cambiar los usuarios, los roles y los permisos de la gateway y de cada schema (también los de su configuración).',
 	observability: 'Ver y cambiar la observabilidad del gateway: a dónde van sus métricas, logs y trazas y dónde se ven (reinicia el edge).',
@@ -103,6 +105,7 @@ const PT: Descriptions = {
 	destructive: 'Com ddl, um push ou uma migração que perde dados.',
 	backup: 'Ver, iniciar, parar, retomar e cancelar os backups dos sources (excluir um requer também destructive).',
 	restore: 'Restaurar um backup em um source; substituir as tabelas que já tem requer também destructive.',
+	export: 'Guardar as linhas de uma consulta em arquivos de um storage do gateway (requer também read).',
 	approve: 'Aprovar ou recusar as escritas de agentes que aguardam uma pessoa (nunca as próprias).',
 	roles: 'Ver e mudar os papéis guardados no estado do gateway: adicionar um, ou dar a um mais views, stages ou permissões.',
 	observability: 'Ver e mudar a observabilidade do gateway: para onde vão suas métricas, logs e traces e onde se veem (reinicia o edge).',
@@ -136,6 +139,7 @@ const FR: Descriptions = {
 	destructive: 'Avec ddl, un push ou une migration qui perd des données.',
 	backup: 'Voir, lancer, arrêter, reprendre et annuler les sauvegardes des sources (en supprimer une nécessite aussi destructive).',
 	restore: 'Restaurer une sauvegarde dans un source ; remplacer les tables existantes nécessite aussi destructive.',
+	export: "Laisser les lignes d'une requête dans des fichiers d'un storage du gateway (nécessite aussi read).",
 	approve: 'Approuver ou rejeter les écritures des agents qui attendent une personne (jamais les siennes).',
 	roles: 'Voir et changer les rôles gardés dans l’état de la gateway : en ajouter un, ou donner à un plus de vues, de stages ou de permissions.',
 	observability: 'Voir et changer l’observabilité de la gateway : où vont ses métriques, logs et traces et où on les voit (redémarre l’edge).',
@@ -169,6 +173,7 @@ const IT: Descriptions = {
 	destructive: 'Con ddl, un push o una migrazione che perde dati.',
 	backup: 'Vedere, avviare, fermare, riprendere e annullare i backup dei source (eliminarne uno richiede anche destructive).',
 	restore: 'Ripristinare un backup in un source; sostituire le tabelle esistenti richiede anche destructive.',
+	export: 'Lasciare le righe di una query in file di uno storage del gateway (richiede anche read).',
 	approve: 'Approvare o rifiutare le scritture degli agenti che attendono una persona (mai le proprie).',
 	roles: 'Vedere e cambiare i ruoli tenuti nello stato del gateway: aggiungerne uno, o dare a uno più viste, stage o permessi.',
 	observability: 'Vedere e cambiare l’osservabilità del gateway: dove vanno metriche, log e tracce e dove si vedono (riavvia l’edge).',
@@ -202,6 +207,7 @@ const DE: Descriptions = {
 	destructive: 'Mit ddl ein Push oder eine Migration, die Daten verliert.',
 	backup: 'Die Backups der Sources sehen, starten, anhalten, fortsetzen und abbrechen (eines zu löschen braucht auch destructive).',
 	restore: 'Ein Backup in einen Source wiederherstellen; vorhandene Tabellen zu ersetzen braucht auch destructive.',
+	export: 'Die Zeilen einer Abfrage in Dateien eines Storage des Gateways ablegen (braucht auch read).',
 	approve: 'Schreibvorgänge von Agenten, die auf eine Person warten, genehmigen oder ablehnen (nie die eigenen).',
 	roles: 'Die im Zustand des Gateways gehaltenen Rollen sehen und ändern: eine hinzufügen oder einer mehr Views, Stages oder Berechtigungen geben.',
 	observability: 'Die Observability des Gateways sehen und ändern: wohin Metriken, Logs und Traces gehen und wo man sie sieht (startet den Edge neu).',
@@ -235,6 +241,7 @@ const NL: Descriptions = {
 	destructive: 'Met ddl een push of een migratie die gegevens verliest.',
 	backup: 'De back-ups van de sources zien, starten, stoppen, hervatten en annuleren (er een verwijderen vereist ook destructive).',
 	restore: 'Een back-up in een source herstellen; bestaande tabellen vervangen vereist ook destructive.',
+	export: 'De rijen van een query in bestanden van een storage van de gateway zetten (vereist ook read).',
 	approve: 'Schrijfacties van agents die op een persoon wachten goedkeuren of afwijzen (nooit de eigen).',
 	roles: 'De rollen in de staat van de gateway zien en wijzigen: er een toevoegen, of er een meer views, stages of rechten geven.',
 	observability: 'De observability van de gateway zien en wijzigen: waar metrics, logs en traces heen gaan en waar je ze ziet (herstart de edge).',
@@ -268,6 +275,7 @@ const CA: Descriptions = {
 	destructive: 'Amb ddl, un push o una migració que perd dades.',
 	backup: 'Veure, iniciar, aturar, reprendre i cancel·lar les còpies dels sources (esborrar-ne una necessita també destructive).',
 	restore: 'Restaurar una còpia en un source; reemplaçar les taules que ja té necessita també destructive.',
+	export: "Desar les files d'una consulta en fitxers d'un storage del gateway (necessita també read).",
 	approve: 'Aprovar o rebutjar les escriptures d’agents que esperen una persona (mai les pròpies).',
 	roles: 'Veure i canviar els rols desats a l’estat de la gateway: afegir-ne un, o donar-ne a un més vistes, stages o permisos.',
 	observability: 'Veure i canviar l’observabilitat de la gateway: on van les mètriques, logs i traces i on es veuen (reinicia l’edge).',
@@ -301,6 +309,7 @@ const GL: Descriptions = {
 	destructive: 'Con ddl, un push ou unha migración que perde datos.',
 	backup: 'Ver, iniciar, deter, retomar e cancelar as copias dos sources (borrar unha precisa tamén destructive).',
 	restore: 'Restaurar unha copia nun source; substituír as táboas que xa ten precisa tamén destructive.',
+	export: 'Gardar as filas dunha consulta en ficheiros dun storage do gateway (precisa tamén read).',
 	approve: 'Aprobar ou rexeitar as escritas de axentes que agardan unha persoa (nunca as propias).',
 	roles: 'Ver e cambiar os roles gardados no estado da gateway: engadir un, ou darlle a un máis vistas, stages ou permisos.',
 	observability: 'Ver e cambiar a observabilidade da gateway: a onde van as métricas, logs e trazas e onde se ven (reinicia o edge).',
@@ -334,6 +343,7 @@ const EU: Descriptions = {
 	destructive: 'ddl-rekin, datuak galtzen dituen push edo migrazio bat.',
 	backup: 'Sourceen babeskopiak ikusi, hasi, gelditu, berrekin eta utzi (bat ezabatzeko destructive ere behar da).',
 	restore: 'Babeskopia bat source batean berreskuratu; dituen taulak ordezteko destructive ere behar da.',
+	export: 'Kontsulta baten errenkadak gatewayko storage bateko fitxategietan utzi (read ere behar du).',
 	approve: 'Pertsona baten zain dauden agenteen idazketak onartu edo baztertu (inoiz ez norberarenak).',
 	roles: 'Gatewayaren egoeran gordetako rolak ikusi eta aldatu: bat gehitu, edo bati view, stage edo baimen gehiago eman.',
 	observability: 'Gatewayaren behagarritasuna ikusi eta aldatu: metrikak, logak eta trazak nora doazen eta non ikusten diren (edge-a berrabiarazten du).',
