@@ -51,6 +51,31 @@ export interface BackupMessages extends Record<BackupState, string> {
 	doBackup: string
 	doRestore: string
 	choose: string
+	/** the encryption and the signature */
+	encrypt: string
+	encryptRequired: string
+	encryptNoKeys: string
+	encrypted: string
+	invalid: string
+	untrusted: string
+	privateKey: string
+	privateKeyNote: string
+	unsigned: string
+	unsignedNote: string
+	resumeKey: string
+	encryption: string
+	plain: string
+	by: string
+	took: string
+	compression: string
+	uncompressed: string
+	level: string
+	levelNote: string
+	ofEach: string
+	/** then, the references of its keys */
+	opensWith: string
+	/** {what}: encrypted, or not */
+	asStorage: string
 }
 
 const ORDER: Locale[] = ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', 'eu']
@@ -105,7 +130,29 @@ const ROWS: [keyof BackupMessages, ...string[]][] = [
 	['cancelling', 'cancelling…', 'cancelándose…', 'cancelando…', 'annulation…', 'annullamento…', 'wird abgebrochen…', 'annuleert…', 'cancel·lant-se…', 'cancelándose…', 'bertan behera uzten…'],
 	['cancelled', 'cancelled', 'cancelado', 'cancelado', 'annulée', 'annullato', 'abgebrochen', 'geannuleerd', 'cancel·lada', 'cancelada', 'bertan behera'],
 	['completed', 'completed', 'completo', 'concluído', 'terminée', 'completato', 'abgeschlossen', 'voltooid', 'completa', 'completa', 'osatuta'],
-	['failed', 'failed', 'falló', 'falhou', 'échouée', 'non riuscito', 'fehlgeschlagen', 'mislukt', 'ha fallat', 'fallou', 'huts egin du']
+	['failed', 'failed', 'falló', 'falhou', 'échouée', 'non riuscito', 'fehlgeschlagen', 'mislukt', 'ha fallat', 'fallou', 'huts egin du'],
+	['encrypt', 'Encrypt', 'Cifrar', 'Criptografar', 'Chiffrer', 'Cifra', 'Verschlüsseln', 'Versleutelen', 'Xifrar', 'Cifrar', 'Enkriptatu'],
+	['encryptRequired', 'its storage only keeps encrypted backups', 'su storage solo guarda backups cifrados', 'seu storage só guarda backups criptografados', 'son stockage ne garde que des sauvegardes chiffrées', 'il suo storage conserva solo backup cifrati', 'sein Storage speichert nur verschlüsselte Backups', 'de storage bewaart alleen versleutelde back-ups', 'el seu emmagatzematge només desa còpies xifrades', 'o seu almacenamento só garda copias cifradas', 'bere biltegiak babeskopia enkriptatuak bakarrik gordetzen ditu'],
+	['encryptNoKeys', 'its storage has no keys to encrypt', 'su storage no tiene claves para cifrar', 'seu storage não tem chaves para criptografar', 'son stockage n’a pas de clés de chiffrement', 'il suo storage non ha chiavi per cifrare', 'sein Storage hat keine Schlüssel zum Verschlüsseln', 'de storage heeft geen versleutelingssleutels', 'el seu emmagatzematge no té claus per xifrar', 'o seu almacenamento non ten claves para cifrar', 'bere biltegiak ez du enkriptatzeko gakorik'],
+	['encrypted', 'encrypted', 'cifrado', 'criptografado', 'chiffrée', 'cifrato', 'verschlüsselt', 'versleuteld', 'xifrada', 'cifrada', 'enkriptatuta'],
+	['invalid', 'Somebody changed it: its signature doesn’t match. It isn’t restored.', 'Alguien lo cambió: su firma no corresponde. No se restaura.', 'Alguém o alterou: sua assinatura não corresponde. Não é restaurado.', 'Quelqu’un l’a modifiée : sa signature ne correspond pas. Elle n’est pas restaurée.', 'Qualcuno lo ha cambiato: la firma non corrisponde. Non si ripristina.', 'Es wurde verändert: Die Signatur stimmt nicht. Es wird nicht wiederhergestellt.', 'Iemand heeft hem gewijzigd: de handtekening klopt niet. Hij wordt niet hersteld.', 'Algú l’ha canviada: la signatura no correspon. No es restaura.', 'Alguén a cambiou: a súa sinatura non corresponde. Non se restaura.', 'Norbaitek aldatu du: sinadura ez dator bat. Ez da berreskuratzen.'],
+	['untrusted', 'Its storage doesn’t know who signed it. It isn’t restored.', 'Su storage no conoce a quien lo firmó. No se restaura.', 'Seu storage não conhece quem o assinou. Não é restaurado.', 'Son stockage ne connaît pas son signataire. Elle n’est pas restaurée.', 'Il suo storage non conosce chi lo ha firmato. Non si ripristina.', 'Sein Storage kennt den Unterzeichner nicht. Es wird nicht wiederhergestellt.', 'De storage kent de ondertekenaar niet. Hij wordt niet hersteld.', 'El seu emmagatzematge no coneix qui l’ha signada. No es restaura.', 'O seu almacenamento non coñece a quen a asinou. Non se restaura.', 'Bere biltegiak ez du ezagutzen nork sinatu duen. Ez da berreskuratzen.'],
+	['privateKey', 'Private key', 'Clave privada', 'Chave privada', 'Clé privée', 'Chiave privata', 'Privater Schlüssel', 'Privésleutel', 'Clau privada', 'Clave privada', 'Gako pribatua'],
+	['privateKeyNote', 'It is only used for this: the gateway doesn’t keep it.', 'Se usa solo para esto: el gateway no la guarda.', 'É usada só para isto: o gateway não a guarda.', 'Elle ne sert qu’à cela : la gateway ne la garde pas.', 'Si usa solo per questo: il gateway non la conserva.', 'Er wird nur dafür verwendet: Das Gateway speichert ihn nicht.', 'Hij wordt alleen hiervoor gebruikt: de gateway bewaart hem niet.', 'Només es fa servir per a això: la gateway no la desa.', 'Só se usa para isto: a gateway non a garda.', 'Honetarako bakarrik erabiltzen da: gatewayak ez du gordetzen.'],
+	['unsigned', 'Restore it although it isn’t signed', 'Restaurarlo aunque no esté firmado', 'Restaurá-lo mesmo sem assinatura', 'La restaurer bien qu’elle ne soit pas signée', 'Ripristinarlo anche se non è firmato', 'Trotz fehlender Signatur wiederherstellen', 'Herstellen hoewel hij niet ondertekend is', 'Restaurar-la encara que no estigui signada', 'Restaurala aínda que non estea asinada', 'Berreskuratu sinatuta ez badago ere'],
+	['unsignedNote', 'Its storage signs them and this one isn’t: whoever writes there could have made it. Restoring it runs what it brings.', 'Su storage los firma y este no lo está: pudo hacerlo cualquiera que escriba ahí. Restaurarlo ejecuta lo que traiga.', 'Seu storage os assina e este não está assinado: qualquer um que escreva ali pode tê-lo feito. Restaurá-lo executa o que ele traz.', 'Son stockage les signe et celle-ci ne l’est pas : quiconque y écrit a pu la faire. La restaurer exécute ce qu’elle contient.', 'Il suo storage li firma e questo non lo è: può averlo fatto chiunque vi scriva. Ripristinarlo esegue ciò che contiene.', 'Sein Storage signiert sie, dieses nicht: Jeder mit Schreibzugriff kann es erstellt haben. Beim Wiederherstellen wird sein Inhalt ausgeführt.', 'De storage ondertekent ze en deze niet: wie daar schrijft kan hem gemaakt hebben. Herstellen voert uit wat erin staat.', 'El seu emmagatzematge les signa i aquesta no ho està: la pot haver fet qualsevol que hi escrigui. Restaurar-la executa el que porta.', 'O seu almacenamento asínaas e esta non o está: puido facela calquera que escriba alí. Restaurala executa o que trae.', 'Bere biltegiak sinatzen ditu eta hau ez dago sinatuta: han idazten duen edonork egin dezake. Berreskuratzeak dakarrena exekutatzen du.'],
+	['resumeKey', 'Another process started it: to go on, its private key is needed.', 'Lo empezó otro proceso: para seguir hace falta su clave privada.', 'Outro processo o iniciou: para continuar é necessária a sua chave privada.', 'Un autre processus l’a commencée : pour continuer, sa clé privée est nécessaire.', 'Lo ha iniziato un altro processo: per continuare serve la sua chiave privata.', 'Ein anderer Prozess hat es begonnen: Zum Fortsetzen wird der private Schlüssel benötigt.', 'Een ander proces is ermee begonnen: om verder te gaan is de privésleutel nodig.', 'La va començar un altre procés: per seguir cal la seva clau privada.', 'Comezouna outro proceso: para seguir cómpre a súa clave privada.', 'Beste prozesu batek hasi zuen: jarraitzeko bere gako pribatua behar da.'],
+	['encryption', 'Encryption', 'Cifrado', 'Criptografia', 'Chiffrement', 'Cifratura', 'Verschlüsselung', 'Versleuteling', 'Xifratge', 'Cifrado', 'Enkriptatzea'],
+	['plain', 'not encrypted', 'sin cifrar', 'sem criptografia', 'non chiffrée', 'non cifrato', 'nicht verschlüsselt', 'niet versleuteld', 'sense xifrar', 'sen cifrar', 'enkriptatu gabe'],
+	['asStorage', 'as the storage says ({what})', 'como diga el storage ({what})', 'como diz o storage ({what})', 'comme le dit le stockage ({what})', 'come dice lo storage ({what})', 'wie der Storage es vorgibt ({what})', 'zoals de storage zegt ({what})', 'com digui l’emmagatzematge ({what})', 'como diga o almacenamento ({what})', 'biltegiak dioen bezala ({what})'],
+	['compression', 'Compression', 'Compresión', 'Compressão', 'Compression', 'Compressione', 'Komprimierung', 'Compressie', 'Compressió', 'Compresión', 'Konpresioa'],
+	['uncompressed', 'not compressed', 'sin comprimir', 'sem compressão', 'non compressée', 'non compresso', 'unkomprimiert', 'niet gecomprimeerd', 'sense comprimir', 'sen comprimir', 'konprimatu gabe'],
+	['level', 'level', 'nivel', 'nível', 'niveau', 'livello', 'Stufe', 'niveau', 'nivell', 'nivel', 'maila'],
+	['levelNote', 'A higher level takes less space and more time. Empty, the usual one', 'Un nivel mayor ocupa menos y tarda más. Vacío, el habitual', 'Um nível maior ocupa menos e demora mais. Vazio, o habitual', 'Un niveau plus élevé prend moins de place et plus de temps. Vide, l’habituel', 'Un livello più alto occupa meno e impiega di più. Vuoto, quello abituale', 'Eine höhere Stufe braucht weniger Platz und mehr Zeit. Leer: die übliche', 'Een hoger niveau neemt minder ruimte en meer tijd. Leeg: het gebruikelijke', 'Un nivell més alt ocupa menys i triga més. Buit, l’habitual', 'Un nivel maior ocupa menos e tarda máis. Baleiro, o habitual', 'Maila handiagoak leku gutxiago eta denbora gehiago hartzen du. Hutsik, ohikoa'],
+	['ofEach', 'of each source', 'la de cada source', 'a de cada fonte', 'celle de chaque source', 'quella di ogni sorgente', 'die jeder Quelle', 'die van elke bron', 'la de cada font', 'a de cada fonte', 'iturri bakoitzarena'],
+	['opensWith', 'It opens with the private key of:', 'Se abre con la clave privada de:', 'Abre-se com a chave privada de:', 'S’ouvre avec la clé privée de :', 'Si apre con la chiave privata di:', 'Lässt sich öffnen mit dem privaten Schlüssel von:', 'Gaat open met de privésleutel van:', 'S’obre amb la clau privada de:', 'Ábrese coa chave privada de:', 'Honen gako pribatuarekin irekitzen da:'],
+	['by', 'Launched by', 'Lanzado por', 'Iniciado por', 'Lancée par', 'Avviato da', 'Gestartet von', 'Gestart door', 'Llançat per', 'Lanzado por', 'Nork abiarazia'],
+	['took', 'Duration', 'Duración', 'Duração', 'Durée', 'Durata', 'Dauer', 'Duur', 'Durada', 'Duración', 'Iraupena']
 ]
 
 const BY_LOCALE = Object.fromEntries(ORDER.map((locale, i) => [locale, Object.fromEntries(ROWS.map(row => [row[0], row[i + 1]]))])) as unknown as Record<Locale, BackupMessages>

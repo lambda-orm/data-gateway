@@ -39,7 +39,7 @@ export interface QueryResult {
 	 * saved to a file instead of kept (value is undefined): its name, and whether it has every row; saved in several files
 	 * (parts): their names as one (Orders_20261213-093005_[1-3].jsonl)
 	 */
-	saved?: { file: string, path?: string, gzip: boolean, complete: boolean, parts?: number }
+	saved?: { file: string, path?: string, gzip: boolean, complete: boolean, parts?: number, /** in a storage of the gateway: its path is the whole place in it */ storage?: boolean }
 }
 
 /** A time for people: 850 ms, 4.62 s, 1 min 05 s */

@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.48.0 (2026-12-28)
+
+- **Encrypted and signed backups**, the same for every engine (λORM 0.3.8): `encryption` of a storage, with the public keys, the key that signs and
+  whether nothing is kept without encryption. `encrypt` when starting one; `identity`, its private key, when restoring it: it isn't kept.
+- **The encryption by storage, by path or by source**: a path has its own `encryption`, or `false`; the `backup` of a source says `encrypt`; and each
+  backup can change it. What the storage requires can't be loosened below.
+- **The compression can be chosen**: `none`, `gzip` or `zstd`, with its level, by storage, path, source or backup. Without choosing it, gzip as before.
+- **Each backup says with what it was made**: `compression`, and `encryption` with its algorithm and the reference of the keys that open it;
+  `by`, who asked for it, and `elapsedMs`, how long it took.
+- **The signature is checked before the database is touched**: a backup that was changed, or that somebody else made, isn't restored. In a storage with
+  `encryption`, one from before needs `unsigned: true` and the action `destructive`.
+- **The rows of a query to files of a storage** (`POST /{schema}/exports`): one or several, split by rows or by size, compressed and encrypted as the storage
+  and its path say. The gateway writes them, without going through the browser. It needs the new action `export` of a role; those with `'*'` have it.
+- By MCP the backups are started, encrypted or not; no tool takes a private key.
+
 ### 9.47.0 (2026-12-28)
 
 - **Passwords that rotate without a restart**: a folder of secrets of the deployment (`DATA_GATEWAY_SECRETS_DIR`, `/run/secrets` by default), a file for each

@@ -152,6 +152,10 @@ optionally, a folder inside. How the storage is reached is only said in the admi
 its connection, and needs `infrastructure.write`. A source that already had a destination of its own keeps it until a storage is
 chosen. **Back up now** starts a backup, and its row says how it goes: its tables, rows and size.
 
+(gateway 9.48.0) **Destination…** also says whether the backups of this source are encrypted: as the storage and its path do, or always or never for
+this source. **Encrypt** starts as said there and can be changed in each backup, unless the storage only keeps encrypted ones. **Compression** works the
+same way. The list says of each backup who asked for it, how long it took without its pauses, its compression, its encryption and the reference of the keys that open it. Restoring an encrypted one asks for its private key, which is used only for that. One that somebody changed says so and isn't restored.
+
 | Button | What it does |
 | --- | --- |
 | **Stop** | stops it and keeps the tables it finished; **Resume** goes on. What it copies then is no longer of the same instant, and it says so |

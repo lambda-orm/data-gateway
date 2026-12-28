@@ -241,7 +241,7 @@ pub struct Batch {
 }
 
 impl Batch {
-    async fn of(rows: Vec<h3lp::Value>) -> GatewayResult<Batch> {
+    pub(super) async fn of(rows: Vec<h3lp::Value>) -> GatewayResult<Batch> {
         tokio::task::spawn_blocking(move || {
             let mut lines = Vec::new();
             for row in &rows {

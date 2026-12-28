@@ -1,4 +1,4 @@
-import type { StorageChoice } from '../domain/backups'
+import type { BackupCompression, BackupProtection, StorageChoice } from '../domain/backups'
 import { SourceRelated, SourceRemoval, FunctionTestReport, ProjectElementSaved, AdminApiPort, AdminCapabilities, SchemaChange, SchemaHistoryQuery, CommandName, CommandPreview, CommandsSummary, ExpressionCheck, ExpressionLanguage, Job, SchemaIssue, SchemaPatch, SchemaVariables, StageRouting, WorkbenchProblem, CommandScope, SourceStructure, CodeParts, SchemaScope, ConnectionCheck, ConnectionTest, WizardPreview, WizardPreviewRequest, KnownProjectPlan, KnownSchemaDetail, KnownSchemaInfo, WizardTarget, PullSelection } from '../application/ports'
 import { SavedItem } from '../domain/savedItems'
 import type { StoredReport } from '../domain/performanceTest'
@@ -139,8 +139,8 @@ export class RestAdminApi implements AdminApiPort {
 	}
 
 	public async storages (): Promise<StorageChoice[]> {
-		const { storages } = (await this.request('/storages')).body as { storages: { storage: { name: string, type: string, description?: string | null, paths?: { name: string }[] | null } }[] }
-		return storages.map(({ storage: s }) => ({ name: s.name, type: s.type, ...(s.description ? { description: s.description } : {}), paths: (s.paths ?? []).map(p => p.name) }))
+		const { storages } = (await this.request('/storages')).body as { storages: { storage: { name: string, type: string, description?: string | null, paths?: { name: string }[] | null }, encryption?: BackupProtection | null, pathEncryption?: Record<string, BackupProtection | null>, compression?: BackupCompression | null, pathCompression?: Record<string, BackupCompression | null> }[] }
+		return storages.map(({ storage: s, encryption, pathEncryption, compression, pathCompression }) => ({ name: s.name, type: s.type, ...(s.description ? { description: s.description } : {}), paths: (s.paths ?? []).map(p => p.name), ...(encryption ? { encryption } : {}), ...(pathEncryption ? { pathEncryption } : {}), ...(compression ? { compression } : {}), ...(pathCompression ? { pathCompression } : {}) }))
 	}
 
 	public async build (schema: string, language: 'node', parts: CodeParts = {}) {

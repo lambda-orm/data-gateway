@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { QueryApiPort } from '../application/ports'
 import { backupMessagesOf } from '../domain/backupI18n'
-import { BackupStatus, isGoing, progressOf, RestoreChoice, restoreChoicesOf, StageBackupStatus } from '../domain/backups'
+import { BackupProtection, BackupStatus, isGoing, isOpened, openingOf, openingRequest, progressOf, RestoreChoice, restoreChoicesOf, StageBackupStatus } from '../domain/backups'
 import { format } from '../domain/i18n'
 import { formatBytes } from '../domain/results'
 import { ActionItem } from './ActionList'
+import { CLOSED, OpeningFields } from './BackupProtection'
 import { Icons } from './dialogs'
 import { useFollow, usePermissions } from './useBackups'
 
@@ -52,6 +53,8 @@ const RestoreChooser: React.FC<DetailProps & { destructive: boolean }> = ({ api,
 	const ofStage = 'stage' in owner
 	const [choices, setChoices] = useState<RestoreChoice[]>()
 	const [chosen, setChosen] = useState<RestoreChoice>()
+	const [protection, setProtection] = useState<BackupProtection | null>()
+	const [opening, setOpening] = useState(CLOSED)
 	// of the backup of a stage, the sources that are restored
 	const [sources, setSources] = useState<string[]>([])
 	const [target, setTarget] = useState(ofStage ? '' : owner.source)
@@ -63,8 +66,10 @@ const RestoreChooser: React.FC<DetailProps & { destructive: boolean }> = ({ api,
 
 	useEffect(() => {
 		let live = true
-		const list = ofStage ? api.stageBackups!.list(schema, owner.stage) : api.backups!.list(schema, owner.source)
-		list.then(found => { if (live) setChoices(restoreChoicesOf(found.backups)) }, e => { if (live) setError(errorOf(e)) })
+		const list = ofStage
+			? api.stageBackups!.list(schema, owner.stage).then(found => ({ backups: found.backups, encryption: found.encryption }))
+			: api.backups!.list(schema, owner.source).then(found => ({ backups: found.backups, encryption: found.destination?.encryption }))
+		list.then(found => { if (live) { setChoices(restoreChoicesOf(found.backups)); setProtection(found.encryption) } }, e => { if (live) setError(errorOf(e)) })
 		return () => { live = false }
 	}, [])
 
@@ -75,18 +80,21 @@ const RestoreChooser: React.FC<DetailProps & { destructive: boolean }> = ({ api,
 	const choose = (choice: RestoreChoice) => {
 		setChosen(choice)
 		setSources(choice.sources)
+		setOpening(CLOSED)
 		setRestores([])
 		setRefused([])
 	}
+	const needs = chosen ? openingOf(chosen, protection) : undefined
 	const restore = async () => {
 		setBusy(true)
 		setRefused([])
 		const failed: typeof refused = []
 		await Promise.all(sources.map(source =>
-			api.backups!.restore(schema, source, chosen!.id, { target: ofStage ? source : target, replace }).then(put, e => { failed.push({ source, error: errorOf(e) }) })))
+			api.backups!.restore(schema, source, chosen!.id, { target: ofStage ? source : target, replace, ...openingRequest(needs!, opening) }).then(put, e => { failed.push({ source, error: errorOf(e) }) })))
 		setRefused(failed)
 		// again, only the ones that didn't start
 		if (ofStage && failed.length) setSources(failed.map(f => f.source))
+		if (!failed.length) setOpening(CLOSED)
 		setBusy(false)
 	}
 	const waits = busy || going.length > 0
@@ -103,7 +111,7 @@ const RestoreChooser: React.FC<DetailProps & { destructive: boolean }> = ({ api,
 					{choices.map(c => (
 						<tr key={c.id} className={c.id === chosen?.id ? 'lw-active' : undefined}>
 							<td><input type="radio" name="backup" aria-label={`backup ${c.id}`} checked={c.id === chosen?.id} disabled={waits} onChange={() => choose(c)} /></td>
-							<td>{new Date(c.startedAt).toLocaleString(locale)}</td>
+							<td>{new Date(c.startedAt).toLocaleString(locale)}{c.encrypted && <span role="img" aria-label={m.encrypted} title={m.encrypted}> <Icons.lock size={14} /></span>}</td>
 							<td>{c.objects}</td>
 							<td>{c.rows.toLocaleString(locale)}</td>
 							<td>{formatBytes(c.bytes)}</td>
@@ -112,7 +120,7 @@ const RestoreChooser: React.FC<DetailProps & { destructive: boolean }> = ({ api,
 					))}
 				</tbody>
 			</table>
-			{chosen && (
+			{chosen && needs && (
 				<>
 					{ofStage
 						? chosen.sources.map(name => (
@@ -134,8 +142,9 @@ const RestoreChooser: React.FC<DetailProps & { destructive: boolean }> = ({ api,
 					</label>
 					{!destructive && <p className="lw-type">{m.needsDestructive}</p>}
 					{replace && <p className="lw-warning-text"><Icons.warning size={14} /> {format(m.replaceNote, { source: ofStage ? sources.join(', ') : target })}</p>}
+					<OpeningFields needs={needs} value={opening} onChange={setOpening} destructive={destructive} disabled={waits} locale={locale} />
 					<div className="lw-form-actions">
-						<button type="button" className={replace ? 'lw-danger' : 'lw-primary'} disabled={waits || sources.length === 0} onClick={restore}>{m.restore}</button>
+						<button type="button" className={replace ? 'lw-danger' : 'lw-primary'} disabled={waits || sources.length === 0 || !isOpened(needs, opening)} onClick={restore}>{m.restore}</button>
 					</div>
 				</>
 			)}

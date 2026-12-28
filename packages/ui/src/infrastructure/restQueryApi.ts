@@ -7,7 +7,8 @@ const namesOf = (list: unknown): string[] => Array.isArray(list)
 	? list.map(item => typeof item === 'string' ? item : (item as { name?: unknown })?.name).filter((name): name is string => typeof name === 'string')
 	: []
 import type { TraceEvent } from '../domain/trace'
-import { BackupsApiPort, StageBackupsApiPort, Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload, MappingInfo, StreamOutcome } from '../application/ports'
+import type { StorageChoice } from '../domain/backups'
+import { BackupsApiPort, ExportDone, ExportRequest, ExportsApiPort, StageBackupsApiPort, Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload, MappingInfo, StreamOutcome } from '../application/ports'
 
 export type HeadersProvider = () => Record<string, string> | Promise<Record<string, string>>
 
@@ -40,7 +41,7 @@ export class RestQueryApi implements QueryApiPort {
 		status: (schema, source, kind, id) => this.request(this.elementUrl(schema, 'sources', source, `${kind}s`, id)),
 		start: (schema, source, request = {}) => this.request(this.elementUrl(schema, 'sources', source, 'backups'), request),
 		stop: (schema, source, id) => this.request(this.elementUrl(schema, 'sources', source, 'backups', id, 'stop'), {}),
-		resume: (schema, source, id) => this.request(this.elementUrl(schema, 'sources', source, 'backups', id, 'resume'), {}),
+		resume: (schema, source, id, request = {}) => this.request(this.elementUrl(schema, 'sources', source, 'backups', id, 'resume'), request),
 		cancel: (schema, source, kind, id) => this.request(this.elementUrl(schema, 'sources', source, `${kind}s`, id, 'cancel'), {}),
 		restore: (schema, source, id, request = {}) => this.request(this.elementUrl(schema, 'sources', source, 'backups', id, 'restore'), request),
 		delete: (schema, source, id) => this.request(this.elementUrl(schema, 'sources', source, 'backups', id), undefined, 'json', 'DELETE')
@@ -49,11 +50,50 @@ export class RestQueryApi implements QueryApiPort {
 	public readonly stageBackups: StageBackupsApiPort = {
 		list: (schema, stage) => this.request(this.elementUrl(schema, 'stages', stage, 'backups')),
 		status: (schema, stage, id) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id)),
-		start: (schema, stage) => this.request(this.elementUrl(schema, 'stages', stage, 'backups'), {}),
+		start: (schema, stage, request = {}) => this.request(this.elementUrl(schema, 'stages', stage, 'backups'), request),
 		stop: (schema, stage, id) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id, 'stop'), {}),
-		resume: (schema, stage, id) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id, 'resume'), {}),
+		resume: (schema, stage, id, request = {}) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id, 'resume'), request),
 		cancel: (schema, stage, id) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id, 'cancel'), {}),
 		delete: (schema, stage, id) => this.request(this.elementUrl(schema, 'stages', stage, 'backups', id), undefined, 'json', 'DELETE')
+	}
+
+	public readonly exports: ExportsApiPort = {
+		storages: async schema => ((await this.request(this.url(schema, '/exports'))).storages as (Omit<StorageChoice, 'description'> & { description?: string | null })[])
+			.map(({ description, ...of }) => ({ ...of, ...(description ? { description } : {}) })),
+		run: (schema, request, on, signal) => this.export(schema, request, on, signal),
+		stop: (schema, id) => this.request(this.elementUrl(schema, 'exports', id, 'stop'), {})
+	}
+
+	/** POST /exports: an event a line, the last one {"@end":…} or {"@error":…} */
+	private async export (schema: string, request: ExportRequest, on: Parameters<ExportsApiPort['run']>[2], signal?: AbortSignal): Promise<ExportDone> {
+		const headers: Record<string, string> = { ...(await this.headers()), 'content-type': 'application/json', accept: 'application/x-ndjson' }
+		const response = await this.fetcher(this.url(schema, '/exports'), { method: 'POST', headers, body: JSON.stringify(request), signal })
+		if (!response.ok || !response.body) {
+			const text = await response.text()
+			let error: any = {}
+			try { error = JSON.parse(text) } catch { /* not JSON */ }
+			throw new GatewayRequestError(response.status, error.error ?? `HTTP ${response.status}`, error.message ?? (text || response.statusText), error.code, error.suggestions, error.details)
+		}
+		const reader = response.body.getReader()
+		const decoder = new TextDecoder()
+		let pending = ''
+		for (;;) {
+			const { done, value } = await reader.read()
+			if (done) break
+			const lines = (pending + decoder.decode(value, { stream: true })).split('\n')
+			pending = lines.pop() ?? ''
+			for (const line of lines.filter(Boolean)) {
+				const event = JSON.parse(line)
+				if (event['@start']) on.start(event['@start'].id)
+				if (event['@progress']) on.progress(event['@progress'].rows, event['@progress'].files)
+				if (event['@end']) return event['@end']
+				if (event['@error']) {
+					const { status, error, message, code, suggestions, details, saved } = event['@error']
+					throw Object.assign(new GatewayRequestError(status ?? 500, error ?? 'Error', message ?? '', code, suggestions, details), { saved })
+				}
+			}
+		}
+		throw new GatewayRequestError(502, 'StreamCutError', 'the answer was cut before its end')
 	}
 
 	private elementUrl (schema: string, ...path: string[]): string {

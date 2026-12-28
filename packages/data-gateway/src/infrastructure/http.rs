@@ -483,6 +483,16 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
             let key = req.query.get("key").map_or("", String::as_str);
             answer(schema.file_url(&ctx, entity, property, key).await, beautiful)
         }
+        // the rows of a query to files of a storage
+        (Method::GET, ["exports"]) => answer(schema.export_storages(&ctx), beautiful),
+        (Method::POST, ["exports"]) => match body() {
+            Ok(b) => match schema.export(&ctx, &b).await {
+                Ok(events) => events_response(events),
+                Err(error) => error_response(&error),
+            },
+            Err(e) => error_response(&e),
+        },
+        (Method::POST, ["exports", id, "stop"]) => answer(schema.export_stop(&ctx, id), beautiful),
         (Method::GET, ["subscribe"]) => subscribe(schema, &ctx, req).await,
         (Method::GET, ["schema"]) => answer(schema.schema(&ctx), beautiful),
         (Method::GET, ["schema", "version"]) => answer(schema.schema_version(&ctx), beautiful),
@@ -676,6 +686,29 @@ async fn restores(
     .await
 }
 
+/// How something goes, as NDJSON: an event a line
+fn events_response(events: tokio::sync::mpsc::Receiver<Value>) -> Response {
+    let lines = futures::stream::unfold(events, |mut events| async move {
+        let event = events.recv().await?;
+        Some((
+            Ok::<_, std::io::Error>(axum::body::Bytes::from(format!("{event}\n"))),
+            events,
+        ))
+    });
+    ndjson_response(Body::from_stream(lines))
+}
+
+fn ndjson_response(body: Body) -> Response {
+    let mut response = Response::new(body);
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/x-ndjson; charset=utf-8"),
+    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
 /// A read in streaming as NDJSON: a row a line, then {"@end":{"rows":n}}; an error before the first batch is the usual
 /// answer, after it the last line ({"@error": …})
 async fn ndjson(
@@ -718,15 +751,7 @@ async fn ndjson(
             }
         },
     );
-    let mut response = Response::new(Body::from_stream(stream));
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/x-ndjson; charset=utf-8"),
-    );
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
+    ndjson_response(Body::from_stream(stream))
 }
 
 /// {basePath}/sessions of management: the login with the credential, and with a session its own, its logout, the list

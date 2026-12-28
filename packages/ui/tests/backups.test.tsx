@@ -186,6 +186,140 @@ describe('BackupsPanel', () => {
 	})
 })
 
+describe('encrypted and signed', () => {
+	const safe = (encryption: any = { encrypts: true, required: false }) => ({ destination: { type: 's3', place: 's3://b', encryption } })
+	const KEY = 'AGE-SECRET-KEY-PQ-1TEST'
+
+	test('marked by default, unmarked by who starts it; fixed when it is required or there are no keys', async () => {
+		const { backups } = gatewayOf(safe())
+		show(backups)
+		fireEvent.click(await enabled('Back up now'))
+		await waitFor(() => expect(backups.start).toHaveBeenLastCalledWith('shop', 'main', { encrypt: true }))
+		await enabled('Back up now')
+		fireEvent.click(screen.getByLabelText('encrypt'))
+		fireEvent.click(await enabled('Back up now'))
+		await waitFor(() => expect(backups.start).toHaveBeenLastCalledWith('shop', 'main', { encrypt: false }))
+		cleanup()
+		for (const [encryption, checked] of [[{ encrypts: true, required: true }, true], [null, false]] as const) {
+			show(gatewayOf(safe(encryption)).backups)
+			const check = await screen.findByLabelText('encrypt') as HTMLInputElement
+			expect([check.checked, check.disabled]).toEqual([checked, true])
+			cleanup()
+		}
+	})
+
+	test('each one says its compression and the keys that open it, and another compression can be chosen', async () => {
+		const key = 'SHA256:abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'
+		const { backups } = gatewayOf({
+			destination: { type: 's3', place: 's3://b', encryption: { encrypts: true, required: false, default: true }, compression: { algorithm: 'zstd', level: 3 } },
+			backups: [status({ by: 'ana', elapsedMs: 83000, encrypted: true, signature: 'valid', compression: { algorithm: 'gzip', level: 9 }, encryption: { algorithm: 'age (X)', keys: [key] } })]
+		})
+		show(backups)
+		await screen.findAllByText('gzip 9')
+		expect(screen.getByRole('cell', { name: 'ana' })).toBeTruthy()
+		expect(screen.getByRole('cell', { name: '1 min 23 s' })).toBeTruthy()
+		expect(screen.getAllByText('SHA256:abcdefghijkl…').length).toBeGreaterThan(0)
+		const select = screen.getByLabelText('compression') as HTMLSelectElement
+		expect(select.selectedOptions[0].textContent).toBe('as the storage says (zstd 3)')
+		fireEvent.click(screen.getAllByRole('button', { name: /^Restore… / })[0])
+		// whole, to find it among one's own
+		await screen.findByText(key)
+		fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+		fireEvent.change(select, { target: { value: 'none' } })
+		fireEvent.click(await enabled('Back up now'))
+		await waitFor(() => expect(backups.start).toHaveBeenLastCalledWith('shop', 'main', { encrypt: true, compression: { algorithm: 'none' } }))
+	})
+
+	test('Destination: the compression of the path, or one of the source with its level', async () => {
+		const source = { name: 'main', connection: '${C}', backup: { storage: 'disk', path: 'daily' } }
+		const admin = adminOf([source])
+		admin.storages.mockResolvedValue([{ name: 'disk', type: 'file', paths: ['daily'], pathCompression: { daily: { algorithm: 'zstd', level: 3 } } }] as any)
+		show(gatewayOf(safe()).backups, ['backup', 'infrastructure.write'], admin)
+		fireEvent.click(await enabled('Destination…'))
+		await screen.findByRole('option', { name: 'as the storage says (zstd 3)' })
+		fireEvent.change(screen.getByLabelText('backup compression'), { target: { value: 'gzip' } })
+		const level = screen.getByLabelText('backup compression level')
+		fireEvent.change(level, { target: { value: '12' } })
+		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.change(level, { target: { value: '9' } })
+		fireEvent.click(await enabled('Save'))
+		await waitFor(() => expect(admin.patchSchema).toHaveBeenCalledWith('shop', expect.objectContaining({ value: { ...source, backup: { storage: 'disk', path: 'daily', compression: { algorithm: 'gzip', level: 9 } } } })))
+	})
+
+	test('the source says it for its own backups, and each one can change it', async () => {
+		const { backups } = gatewayOf(safe({ encrypts: true, required: false, default: false }))
+		show(backups)
+		expect((await screen.findByLabelText('encrypt') as HTMLInputElement).checked).toBe(false)
+		fireEvent.click(await enabled('Back up now'))
+		await waitFor(() => expect(backups.start).toHaveBeenLastCalledWith('shop', 'main', { encrypt: false }))
+		await enabled('Back up now')
+		fireEvent.click(screen.getByLabelText('encrypt'))
+		fireEvent.click(await enabled('Back up now'))
+		await waitFor(() => expect(backups.start).toHaveBeenLastCalledWith('shop', 'main', { encrypt: true }))
+	})
+
+	test('Destination: as the storage and its path say, or what the source chooses; what is required stays', async () => {
+		const source = { name: 'main', connection: '${C}', backup: { storage: 'disk', path: 'daily' } }
+		const admin = adminOf([source])
+		const [on, always] = [{ encrypts: true, required: false }, { encrypts: true, required: true }]
+		admin.storages.mockResolvedValue([{ name: 'disk', type: 'file', paths: ['daily', 'strict', 'open'], pathEncryption: { daily: on, strict: always, open: { encrypts: false, required: false } } }] as any)
+		show(gatewayOf(safe()).backups, ['backup', 'infrastructure.write'], admin)
+		fireEvent.click(await enabled('Destination…'))
+		await screen.findByRole('option', { name: 'strict' })
+		const select = () => screen.getByLabelText('backup encryption') as HTMLSelectElement
+		await waitFor(() => expect(select().selectedOptions[0].textContent).toBe('as the storage says (encrypted)'))
+		fireEvent.change(select(), { target: { value: 'false' } })
+		for (const [path, text] of [['strict', 'encrypted'], ['open', 'not encrypted']]) {
+			fireEvent.change(screen.getByLabelText('backup path'), { target: { value: path } })
+			expect([select().disabled, select().selectedOptions[0].textContent]).toEqual([true, `as the storage says (${text})`])
+		}
+		fireEvent.change(screen.getByLabelText('backup path'), { target: { value: 'daily' } })
+		fireEvent.change(select(), { target: { value: 'false' } })
+		fireEvent.click(await enabled('Save'))
+		await waitFor(() => expect(admin.patchSchema).toHaveBeenCalledWith('shop', expect.objectContaining({ value: { ...source, backup: { storage: 'disk', path: 'daily', encrypt: false } } })))
+	})
+
+	test('restored with its private key, that is not kept', async () => {
+		const { backups } = gatewayOf({ ...safe(), backups: [status({ encrypted: true, signature: 'valid' })] })
+		show(backups)
+		expect(await screen.findByRole('img', { name: 'encrypted' })).toBeTruthy()
+		fireEvent.click(await enabled('Restore… b1'))
+		expect((screen.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true)
+		expect((screen.getByLabelText('private key') as HTMLInputElement).type).toBe('password')
+		fireEvent.change(screen.getByLabelText('private key'), { target: { value: ` ${KEY} ` } })
+		fireEvent.click(await enabled('Restore'))
+		await waitFor(() => expect(backups.restore).toHaveBeenCalledWith('shop', 'main', 'b1', { target: 'main', replace: false, identity: KEY }))
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+		fireEvent.click(await enabled('Restore… b1'))
+		expect((screen.getByLabelText('private key') as HTMLInputElement).value).toBe('')
+	})
+
+	test('one that somebody changed is not restored; one without signature, only when it is accepted', async () => {
+		show(gatewayOf({ ...safe(), backups: [status({ signature: 'invalid' })] }).backups)
+		expect(await screen.findByText(/Somebody changed it/)).toBeTruthy()
+		fireEvent.click(await enabled('Restore… b1'))
+		expect((screen.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true)
+		cleanup()
+		const { backups } = gatewayOf({ ...safe(), backups: [status()] })
+		show(backups)
+		fireEvent.click(await enabled('Restore… b1'))
+		expect((screen.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true)
+		fireEvent.click(screen.getByLabelText('unsigned'))
+		fireEvent.click(await enabled('Restore'))
+		await waitFor(() => expect(backups.restore).toHaveBeenCalledWith('shop', 'main', 'b1', { target: 'main', replace: false, unsigned: true }))
+	})
+
+	test('resumed without its key by who started it; else it is asked', async () => {
+		const { backups } = gatewayOf({ ...safe(), backups: [status({ state: 'stopped', encrypted: true, signature: 'valid' })] })
+		backups.resume.mockRejectedValueOnce(new Error('is encrypted: its private key is needed'))
+		show(backups)
+		fireEvent.click(await enabled('Resume b1'))
+		fireEvent.change(await screen.findByLabelText('private key'), { target: { value: KEY } })
+		fireEvent.click(await enabled('Resume'))
+		await waitFor(() => expect(backups.resume).toHaveBeenLastCalledWith('shop', 'main', 'b1', { identity: KEY }))
+	})
+})
+
 const ofStage = (patch: Partial<StageBackupStatus> = {}): StageBackupStatus => ({
 	id: 's1', stage: 'default', state: 'completed', startedAt: '2026-12-28T10:00:00Z', objects: 6, objectsDone: 6, rows: 1300, estimatedRows: 1300, bytes: 4096,
 	sources: [status({ id: 's1' }), status({ id: 's1', source: 'other' })], skipped: [{ source: 'rates', reason: 'a source of Http has no backup' }], ...patch

@@ -202,6 +202,7 @@ the button says it in short: `download .jsonl.gz · rows per file: 100000`):
 | **split into several files** | a new file every **rows per file** (100 000 to start) or every **MB per file** (100 to start; the size before gzip) |
 | **straight to the downloads of the browser** | the one by default: it doesn't ask |
 | **ask for the file (or the folder) each time** | a dialog of the browser, where it has one (Chrome, Edge) |
+| **in a storage of the gateway** | the gateway writes the files in one of its [storages](../data-gateway/Configuration.md#storages): [below](#save-to-storage) |
 | **file names** | the names the files will have |
 
 The files are named after the entity the query starts from and the time: `Orders_20261213-093005.jsonl`, or
@@ -211,6 +212,7 @@ schema).
 | Where | How the files are written | Limit |
 | --- | --- | --- |
 | to the downloads | the rows go to the private disk of the page as they come, and each file to the downloads when it ends | none |
+| in a storage of the gateway | the gateway writes them, and nothing comes to the browser | none; a file larger than 128 MB before it is compressed goes on in another |
 | asking for the file; the desktop IDE | the rows go to the file as they come | none |
 | to the downloads, in a browser that lends no disk (some private windows) | each file is kept in memory until it ends | one file: 100 000 rows, it stops there and says so; several files: no total limit, 100 000 rows each at most |
 
@@ -221,6 +223,14 @@ schema).
 - At the end: `Saved 100000 rows to` the file, or `Saved 100000 rows in 4 files to` the folder.
 - A query that fails halfway leaves its file with the rows written until then, and the result says it is incomplete
   (`Incomplete: 35000 rows saved before the error to` the file). One that fails before its first row leaves no file.
+
+### In a storage of the gateway {#save-to-storage}
+
+It is offered when the gateway has a storage and your role has the action `export` (gateway 9.48.0). You choose the **storage**, one of its **paths**
+and a folder inside, and, if it isn't to be as the storage says, the **compression** and whether they are **encrypted**. One that requires encryption doesn't let it be taken out.
+
+The files go to the folder `exports` of the schema in that place, and the result says it whole, with its copy button
+(`archive/daily/northwind/v1/exports/Orders_20261213-093005-1a2b3c4d_[1-3].jsonl.zst`). **stop** keeps the rows written. The page has to stay open until it ends.
 
 ### The path of the file {#the-path-of-the-file}
 

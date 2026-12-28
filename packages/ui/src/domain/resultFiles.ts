@@ -1,6 +1,7 @@
 /**
  * The files a result is saved to ("save to file" of the workbench) and the first rows its views show: pure, no I/O.
  */
+import { isInside, StoragePath } from './backups'
 
 /** the rows the views of a result (tree, table, JSON, YAML) show of a larger one: the downloads have all of them */
 export const FIRST_ROWS = 20
@@ -13,11 +14,24 @@ export type FileSplit = { by: 'none' } | { by: 'rows', rows: number } | { by: 's
 
 /** what "save to file" does (the tab Options): gzip, whether in several files, and where */
 export interface SaveOptions {
+	/** to files of a storage, written by the gateway: they never come here. Kept though not `inStorage`, for the next time */
+	storage?: StoragePath
+	/** to the storage, not here */
+	inStorage?: boolean
 	gzip: boolean
 	split: FileSplit
 	/** asks for the file (or the folder) each time; else, straight to the downloads of the browser */
 	ask?: boolean
 }
+
+/** the storage they go to; undefined: here */
+export const storageOf = (save: SaveOptions): StoragePath | undefined => save.inStorage ? save.storage : undefined
+
+/** what can be done as it is chosen */
+export const validSave = (save: SaveOptions): boolean => validSplit(save.split) && (!save.inStorage || (!!save.storage?.storage && isInside(save.storage.folder ?? '')))
+
+/** the name of several files as one: `Orders_1.jsonl`…`Orders_3.jsonl` → `Orders_[1-3].jsonl` */
+export const namesAsOne = (names: string[]): string => names.length <= 1 ? names[0] ?? '' : names[0].replace(/_1(\.[^_]*)$/, `_[1-${names.length}]$1`)
 
 /** a limit not valid yet (being typed) is 0 */
 export const validSplit = (split: FileSplit): boolean => split.by === 'none' || (split.by === 'rows' ? split.rows : split.bytes) > 0

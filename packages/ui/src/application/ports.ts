@@ -1,4 +1,4 @@
-import type { BackupStatus, RestoreRequest, SourceBackups, StageBackupStatus, StorageChoice } from '../domain/backups'
+import type { BackupCompression, BackupProtection, BackupStatus, RestoreRequest, ResumeRequest, SourceBackups, StageBackupStatus, StorageChoice } from '../domain/backups'
 import type { TraceEvent } from '../domain/trace'
 import { WhoAmI } from '../domain/operations'
 import { DomainInfo } from '../domain/diagram'
@@ -27,10 +27,11 @@ export type Options = Record<string, unknown>
 export interface BackupsApiPort {
 	list (schema: string, source: string): Promise<SourceBackups>
 	status (schema: string, source: string, kind: BackupStatus['kind'], id: string): Promise<BackupStatus>
-	start (schema: string, source: string, request?: { objects?: string[] }): Promise<BackupStatus>
+	start (schema: string, source: string, request?: { objects?: string[], encrypt?: boolean, compression?: BackupCompression }): Promise<BackupStatus>
 	/** it keeps what is done, to resume it */
 	stop (schema: string, source: string, id: string): Promise<BackupStatus>
-	resume (schema: string, source: string, id: string): Promise<BackupStatus>
+	/** `identity`: an encrypted one needs it when another process started it */
+	resume (schema: string, source: string, id: string, request?: ResumeRequest): Promise<BackupStatus>
 	/** it stops, and what a backup wrote is deleted */
 	cancel (schema: string, source: string, kind: BackupStatus['kind'], id: string): Promise<BackupStatus>
 	restore (schema: string, source: string, id: string, request?: RestoreRequest): Promise<BackupStatus>
@@ -39,21 +40,49 @@ export interface BackupsApiPort {
 
 /** The backups of a stage: all its sources at once, with the same id. A source is restored with BackupsApiPort */
 export interface StageBackupsApiPort {
-	list (schema: string, stage: string): Promise<{ stage: string, backups: StageBackupStatus[] }>
+	list (schema: string, stage: string): Promise<{ stage: string, encryption?: BackupProtection | null, compression?: BackupCompression | null, backups: StageBackupStatus[] }>
 	status (schema: string, stage: string, id: string): Promise<StageBackupStatus>
 	/** they all start or none does */
-	start (schema: string, stage: string): Promise<StageBackupStatus>
+	start (schema: string, stage: string, request?: { encrypt?: boolean, compression?: BackupCompression }): Promise<StageBackupStatus>
 	stop (schema: string, stage: string, id: string): Promise<StageBackupStatus>
-	resume (schema: string, stage: string, id: string): Promise<StageBackupStatus>
+	resume (schema: string, stage: string, id: string, request?: ResumeRequest): Promise<StageBackupStatus>
 	/** nothing is kept, neither of the sources that had finished */
 	cancel (schema: string, stage: string, id: string): Promise<StageBackupStatus>
 	delete (schema: string, stage: string, id: string): Promise<void>
+}
+
+/** A query whose rows go to files of a storage: the gateway writes them */
+export interface ExportRequest {
+	query: string
+	data?: unknown
+	options?: Options
+	to: { storage: string, path?: string, folder?: string }
+	/** of the files, without extension */
+	name: string
+	split?: { rows?: number, bytes?: number }
+	/** without them, as the storage says */
+	compression?: BackupCompression
+	encrypt?: boolean
+}
+
+/** What a query left in a storage */
+export interface ExportDone { place: string, files: string[], rows: number, bytes: number, stopped: boolean, compression: BackupCompression, encrypted: boolean, elapsedMs: number }
+
+export interface ExportsApiPort {
+	/** the storages its files can go to */
+	storages (schema: string): Promise<StorageChoice[]>
+	/** ends when it ends; an error halfway has `saved`: what there is of it. onStart: its id, to stop it */
+	run (schema: string, request: ExportRequest, on: { start: (id: string) => void, progress: (rows: number, files: number) => void }, signal?: AbortSignal): Promise<ExportDone>
+	/** it ends keeping the rows written */
+	stop (schema: string, id: string): Promise<unknown>
 }
 
 export interface QueryApiPort {
 	/** absent: a gateway of another adapter, without them */
 	readonly backups?: BackupsApiPort
 	readonly stageBackups?: StageBackupsApiPort
+	/** the rows of a query to files of a storage (gateway ≥ 9.48) */
+	readonly exports?: ExportsApiPort
 	schemas (): Promise<SchemaInfo[]>
 	whoami (schema: string): Promise<WhoAmI>
 	/** The domain as TypeScript declarations (GET /{schema}/typings) */

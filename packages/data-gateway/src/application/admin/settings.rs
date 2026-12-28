@@ -18,7 +18,10 @@ use crate::application::yaml_merge;
 use crate::domain::auth::Principal;
 use crate::domain::config::read_config;
 use crate::domain::error::{GatewayError, GatewayResult};
-use crate::domain::settings::{names_storage, plain_secrets, relative_path, storage_issues};
+use crate::domain::settings::{
+    compression_of, encryption_of, names_storage, paths_compression, paths_encryption, plain_secrets, relative_path,
+    storage_compression, storage_encryption, storage_issues,
+};
 
 /// The sections used without starting again
 const LIVE: &[&str] = &["storages", "repository"];
@@ -416,10 +419,10 @@ impl AdminService {
                         .into_iter()
                         .map(|(source, path)| json!({ "source": source, "path": path }))
                         .collect();
-                    json!({ "storage": storage, "usedBy": used })
+                    json!({ "storage": storage, "usedBy": used, "encryption": storage_encryption(&storage, None), "pathEncryption": paths_encryption(&storage), "compression": storage_compression(&storage, None), "pathCompression": paths_compression(&storage) })
                 } else {
                     let paths: Vec<Value> = storage["paths"].as_array().into_iter().flatten().map(|p| json!({ "name": p["name"] })).collect();
-                    json!({ "storage": { "name": name, "type": storage["type"], "description": storage["description"], "paths": paths } })
+                    json!({ "storage": { "name": name, "type": storage["type"], "description": storage["description"], "paths": paths }, "encryption": storage_encryption(&storage, None), "pathEncryption": paths_encryption(&storage), "compression": storage_compression(&storage, None), "pathCompression": paths_compression(&storage) })
                 }
             })
             .collect();
@@ -506,8 +509,28 @@ impl AdminService {
             backup,
             ..Default::default()
         };
+        // its keys, and those of each of its paths
+        let solved: Value = serde_json::from_str(&source.backup.to_json()).unwrap_or_default();
+        let paths = solved["paths"].as_array().into_iter().flatten().map(Some);
+        let kept: Vec<lambdaorm_base::Source> = std::iter::once(None)
+            .chain(paths)
+            .map(|path| {
+                let mut of = solved.clone();
+                of["encryption"] = encryption_of(&solved, path);
+                of["compression"] = compression_of(&solved, path).cloned().unwrap_or(Value::Null);
+                lambdaorm_base::Source {
+                    name: path.and_then(|p| p["name"].as_str()).unwrap_or("storage").to_owned(),
+                    backup: h3lp::Value::from_json(&of.to_string()).unwrap_or_default(),
+                    ..Default::default()
+                }
+            })
+            .collect();
         let started = std::time::Instant::now();
         let probe = async {
+            for source in &kept {
+                DefaultBackupStores.protection(source)?;
+                DefaultBackupStores.compression(source)?;
+            }
             let store = DefaultBackupStores.store(&source)?;
             let name = format!("data-gateway-test-{}", uuid::Uuid::new_v4().simple());
             store.put(&name, b"test".to_vec()).await?;

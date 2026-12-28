@@ -15,6 +15,12 @@ use common::{all_open, free_port};
 
 const CONFIG: &str = r"
 mcp: { workWrites: true }
+storages:
+  - { name: disk, type: file, path: $EXPORTS, compression: zstd, paths: [ { name: open, path: open, compression: none } ] }
+  - name: safe
+    type: file
+    path: ${EXPORTS}/safe
+    encryption: { recipients: $EXPORT_RECIPIENTS, signingKey: $EXPORT_SIGNING_KEY, required: true }
 authorization:
   users:
     owner: { roles: [ shop.default.owner ], keys: [ { name: owner, value: owner-key-0123456789 } ] }
@@ -66,10 +72,16 @@ fn schema(dir: &Path) -> Value {
             "sources": [
                 source("main", Some(json!({ "type": "file", "path": dir.join("backups").to_string_lossy() }))),
                 source("copy", None),
+                source("chosen", Some(json!({ "type": "file", "path": dir.join("chosen").to_string_lossy(), "encrypt": false, "compression": "zstd", "encryption": {
+                    "recipients": "${BACKUP_RECIPIENTS}", "signingKey": "${BACKUP_SIGNING_KEY}"
+                } }))),
+                source("safe", Some(json!({ "type": "file", "path": dir.join("safe").to_string_lossy(), "encryption": {
+                    "recipients": "${BACKUP_RECIPIENTS}", "signingKey": "${BACKUP_SIGNING_KEY}", "required": true
+                } }))),
                 source("other", Some(json!({ "type": "file", "path": "${OTHER_BACKUPS}" })))
             ],
             "stages": [
-                stage("default", "main"), stage("copy", "copy"),
+                stage("default", "main"), stage("copy", "copy"), stage("safe", "safe"), stage("chosen", "chosen"),
                 { "name": "both", "sources": [{ "name": "main" }, { "name": "other" }] }
             ]
         }
@@ -84,7 +96,15 @@ impl Gateway {
         let schema = schema(&dir);
         let yaml = serde_yaml_ng::to_string(&schema).unwrap();
         std::fs::write(workspace.join("shop/lambdaORM.yaml"), yaml).unwrap();
-        let env = format!("OTHER_BACKUPS={}\n", dir.join("backups").display());
+        let keys = lambdaorm::backup::new_encryption_keys();
+        std::fs::write(dir.join("private.key"), keys.identity.expose()).unwrap();
+        let signing = lambdaorm::backup::new_signing_keys().unwrap().secret;
+        let env = format!(
+            "OTHER_BACKUPS={}\nBACKUP_RECIPIENTS={}\nBACKUP_SIGNING_KEY={}\n",
+            dir.join("backups").display(),
+            keys.recipient,
+            signing.expose()
+        );
         std::fs::write(workspace.join("shop/.env"), env).unwrap();
         let mut orm = lambdaorm::Orm::new();
         orm.init_schema(serde_json::from_value(schema).unwrap()).unwrap();
@@ -94,6 +114,9 @@ impl Gateway {
         for id in 0..20 {
             let row = h3lp::Value::from_json(&json!({ "id": id, "name": format!("p{id}") }).to_string()).unwrap();
             orm.execute("Products.insert()", row, &options).await.unwrap();
+        }
+        for stage in ["safe", "chosen"] {
+            orm.push(&lambdaorm::QueryOptions::stage(stage)).await.unwrap();
         }
         orm.end().await.unwrap();
         let (http, mcp) = (free_port(), free_port());
@@ -107,6 +130,9 @@ impl Gateway {
         let log = std::fs::File::create(dir.join("gateway.log")).unwrap();
         let child = Command::new(env!("CARGO_BIN_EXE_data-gateway"))
             .env("DATA_GATEWAY_CONFIG_PATH", dir.join("data-gateway.config.yaml"))
+            .env("EXPORTS", dir.join("exports"))
+            .env("EXPORT_RECIPIENTS", &keys.recipient)
+            .env("EXPORT_SIGNING_KEY", signing.expose())
             .stdout(log.try_clone().unwrap())
             .stderr(Stdio::from(log))
             .spawn()
@@ -335,6 +361,9 @@ async fn the_tools_and_the_swagger() {
         ("/stages/{stage}/backups/{id}/stop", "post"),
         ("/stages/{stage}/backups/{id}/resume", "post"),
         ("/stages/{stage}/backups/{id}/cancel", "post"),
+        ("/exports", "get"),
+        ("/exports", "post"),
+        ("/exports/{id}/stop", "post"),
     ] {
         assert!(swagger["paths"][path][method].is_object(), "{method} {path}");
     }
@@ -404,4 +433,258 @@ async fn a_stage_with_all_its_sources() {
     let own = format!("/stages/default/backups/{}", own["id"].as_str().unwrap());
     g.ended(&own).await;
     assert_eq!(g.rest("keeper", Method::DELETE, &own, None).await.0, 403);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_encrypted_one_is_opened_only_with_its_private_key() {
+    let g = Gateway::start().await;
+    let key = std::fs::read_to_string(g.dir.join("private.key")).unwrap();
+    let backups = "/sources/safe/backups";
+    let (_, listed) = g.rest("owner", Method::GET, backups, None).await;
+    assert_eq!(
+        listed["destination"]["encryption"],
+        json!({ "encrypts": true, "required": true, "default": true }),
+        "{listed}"
+    );
+    let (_, plain) = g.rest("owner", Method::GET, "/sources/main/backups", None).await;
+    assert_eq!(plain["destination"]["encryption"], Value::Null);
+    let (_, stage) = g.rest("owner", Method::GET, "/stages/safe/backups", None).await;
+    assert_eq!(stage["encryption"]["required"], true, "{stage}");
+
+    let (status, answer) = g
+        .rest("owner", Method::POST, backups, Some(json!({ "encrypt": false })))
+        .await;
+    assert_eq!(status, 409, "{answer}");
+    let (status, started) = g.rest("owner", Method::POST, backups, None).await;
+    assert_eq!(status, 202, "{started}");
+    let id = started["id"].as_str().unwrap().to_owned();
+    let done = g.ended(&format!("{backups}/{id}")).await;
+    assert_eq!(
+        (&done["state"], &done["encrypted"], &done["signature"]),
+        (&json!("completed"), &json!(true), &json!("valid")),
+        "{done}"
+    );
+
+    let restore = format!("{backups}/{id}/restore");
+    let (status, answer) = g
+        .rest("owner", Method::POST, &restore, Some(json!({ "target": "copy" })))
+        .await;
+    assert_eq!(status, 409, "{answer}");
+    // an agent never gives it
+    for more in [json!({ "identity": key }), json!({ "unsigned": true })] {
+        let mut args = json!({ "source": "safe", "id": id, "target": "copy" });
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let refused = g.tool("owner", "backup_restore", args).await.to_string();
+        assert!(
+            refused.contains("isn't taken by MCP") && !refused.contains(&key),
+            "{refused}"
+        );
+    }
+    let body = json!({ "target": "copy", "identity": key });
+    let (status, answer) = g.rest("owner", Method::POST, &restore, Some(body)).await;
+    assert_eq!(status, 202, "{answer}");
+    let restored = g.ended(&format!("/sources/copy/restores/{id}")).await;
+    assert_eq!(restored["state"], "completed", "{restored}");
+    // neither the answers nor the log have it
+    let log = std::fs::read_to_string(g.dir.join("gateway.log")).unwrap();
+    assert!(log.contains("restores in"), "{log}");
+    assert!(!log.contains("AGE-SECRET") && !log.contains("ed25519-secret"));
+    assert!(!answer.to_string().contains("AGE-SECRET") && !restored.to_string().contains("AGE-SECRET"));
+
+    // accepting one that nobody signed needs destructive
+    let plain = "/sources/main/backups";
+    let (_, started) = g.rest("keeper", Method::POST, plain, None).await;
+    let id = started["id"].as_str().unwrap().to_owned();
+    g.ended(&format!("{plain}/{id}")).await;
+    let unsigned = json!({ "unsigned": true });
+    assert_eq!(
+        g.rest("keeper", Method::POST, &format!("{plain}/{id}/restore"), Some(unsigned))
+            .await
+            .0,
+        403
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_says_whether_its_own_are_encrypted_and_each_backup_can_change_it() {
+    let g = Gateway::start().await;
+    let backups = "/sources/chosen/backups";
+    let (_, listed) = g.rest("owner", Method::GET, backups, None).await;
+    assert_eq!(
+        listed["destination"]["encryption"],
+        json!({ "encrypts": true, "required": false, "default": false }),
+        "{listed}"
+    );
+    for (path, asked, encrypted) in [
+        (backups, None, false),
+        (backups, Some(json!({ "encrypt": true })), true),
+        ("/stages/chosen/backups", None, false),
+        ("/stages/chosen/backups", Some(json!({ "encrypt": true })), true),
+    ] {
+        let (status, started) = g.rest("owner", Method::POST, path, asked).await;
+        assert_eq!(status, 202, "{started}");
+        let id = started["id"].as_str().unwrap();
+        g.ended(&format!("{path}/{id}")).await;
+        let (_, done) = g.rest("owner", Method::GET, &format!("{backups}/{id}"), None).await;
+        assert_eq!(
+            (&done["encrypted"], &done["signature"]),
+            (&json!(encrypted), &json!("valid")),
+            "{path}: {done}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_backup_says_its_compression_and_the_keys_that_open_it() {
+    let g = Gateway::start().await;
+    let backups = "/sources/chosen/backups";
+    let zstd = json!({ "algorithm": "zstd", "level": 3 });
+    let (_, listed) = g.rest("owner", Method::GET, backups, None).await;
+    assert_eq!(listed["destination"]["compression"], zstd, "{listed}");
+    let (_, stage) = g.rest("owner", Method::GET, "/stages/chosen/backups", None).await;
+    assert_eq!(stage["compression"], zstd, "{stage}");
+    let gzip = json!({ "algorithm": "gzip", "level": 9 });
+    for (path, asked, compression) in [
+        (backups, json!({ "encrypt": true }), &zstd),
+        (backups, json!({ "encrypt": true, "compression": gzip }), &gzip),
+        (
+            "/stages/chosen/backups",
+            json!({ "compression": "none" }),
+            &json!({ "algorithm": "none" }),
+        ),
+    ] {
+        let encrypted = asked["encrypt"] == true;
+        let (status, started) = g.rest("owner", Method::POST, path, Some(asked)).await;
+        assert_eq!(status, 202, "{started}");
+        let id = started["id"].as_str().unwrap();
+        g.ended(&format!("{path}/{id}")).await;
+        let (_, done) = g.rest("owner", Method::GET, &format!("{backups}/{id}"), None).await;
+        assert_eq!(&done["compression"], compression, "{done}");
+        assert!(done["by"] == "owner" && done["elapsedMs"].is_u64(), "{done}");
+        let keys = done["encryption"]["keys"].as_array().map_or(0, Vec::len);
+        assert_eq!(keys > 0, encrypted, "{done}");
+        assert!(!encrypted || done["encryption"]["keys"][0].as_str().unwrap().starts_with("SHA256:"));
+    }
+    let (status, wrong) = g
+        .rest("owner", Method::POST, backups, Some(json!({ "compression": "rar" })))
+        .await;
+    assert_eq!(status, 400, "{wrong}");
+}
+
+/// The events of a query to files
+fn events(answer: &Value) -> Vec<Value> {
+    let text = answer.as_str().unwrap_or_else(|| panic!("{answer}"));
+    text.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rows_of_a_query_go_to_files_of_a_storage() {
+    use lambdaorm::backup::{BackupIdentity, BackupStores, CompressionAlgorithm};
+    let g = Gateway::start().await;
+    let export = async |user: &str, body: Value| g.rest(user, Method::POST, "/exports", Some(body)).await;
+    let query = "Products.sort(p => p.id)";
+    let folder = g.dir.join("exports");
+
+    // which ones there are, without where they are
+    let (_, there) = g.rest("owner", Method::GET, "/exports", None).await;
+    let names: Vec<&Value> = there["storages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["name"])
+        .collect();
+    assert_eq!(names, ["disk", "safe"], "{there}");
+    assert_eq!(there["storages"][0]["paths"], json!(["open"]));
+    assert!(!there.to_string().contains("EXPORT"), "{there}");
+
+    // several files, each with its rows, in order and without missing any
+    let to = json!({ "storage": "disk", "path": "open", "folder": "monthly" });
+    let body = json!({ "query": query, "to": to, "name": "Products_1", "split": { "rows": 8 } });
+    let (status, answer) = export("owner", body.clone()).await;
+    let all = events(&answer);
+    let end = &all.last().unwrap()["@end"];
+    assert_eq!(
+        (status, &end["rows"], &end["stopped"]),
+        (200, &json!(20), &json!(false)),
+        "{answer}"
+    );
+    assert!(all[0]["@start"]["id"].is_string());
+    let files: Vec<&str> = end["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f.as_str().unwrap())
+        .collect();
+    assert_eq!(files.len(), 3);
+    assert_eq!(end["place"], "disk/open/monthly/shop/exports");
+    let mut ids = Vec::new();
+    for (i, (name, rows)) in files.iter().zip([8, 8, 4]).enumerate() {
+        assert!(
+            name.starts_with("Products_1-") && name.ends_with(&format!("_{}.jsonl", i + 1)),
+            "{name}"
+        );
+        let text = std::fs::read_to_string(folder.join("open/monthly/shop/exports").join(name)).unwrap();
+        assert_eq!(text.lines().count(), rows);
+        ids.extend(
+            text.lines()
+                .map(|l| serde_json::from_str::<Value>(l).unwrap()["id"].as_i64().unwrap()),
+        );
+    }
+    assert_eq!(ids, (0..20).collect::<Vec<i64>>());
+    // again: others, never over them
+    let (_, again) = export("owner", body).await;
+    assert_ne!(events(&again).last().unwrap()["@end"]["files"], end["files"]);
+
+    // one file, compressed and encrypted as the storage says
+    let (_, answer) = export("owner", json!({ "query": query, "to": { "storage": "disk" } })).await;
+    let end = events(&answer).pop().unwrap()["@end"].take();
+    let name = end["files"][0].as_str().unwrap();
+    assert!(name.ends_with(".jsonl.zst") && !name.contains('_'), "{name}");
+    let (_, answer) = export("owner", json!({ "query": query, "to": { "storage": "safe" } })).await;
+    let end = events(&answer).pop().unwrap()["@end"].take();
+    let name = end["files"][0].as_str().unwrap();
+    assert!(name.ends_with(".jsonl.gz.age") && end["encrypted"] == true, "{end}");
+    let data = std::fs::read(folder.join("safe/shop/exports").join(name)).unwrap();
+    let private = std::fs::read_to_string(g.dir.join("private.key")).unwrap();
+    let keys = lambdaorm::backup::new_encryption_keys();
+    let source: lambdaorm_base::Source = serde_json::from_value(
+        json!({ "name": "x", "backup": { "type": "file", "path": "/", "encryption": { "recipients": keys.recipient, "signingKey": lambdaorm::backup::new_signing_keys().unwrap().secret.expose() } } }),
+    )
+    .unwrap();
+    let stores = lambdaorm::backup::infrastructure::DefaultBackupStores;
+    let opener = stores.protection(&source).unwrap().unwrap();
+    let data = opener.decrypt(&BackupIdentity::new(private), &data).unwrap();
+    let data = stores
+        .compressor()
+        .decompress(&data, CompressionAlgorithm::Gzip)
+        .unwrap();
+    assert_eq!(String::from_utf8(data).unwrap().lines().count(), 20);
+
+    // what isn't done
+    let to = json!({ "storage": "disk" });
+    for (user, body, status) in [
+        ("keeper", json!({ "query": query, "to": to }), 403),
+        ("reader", json!({ "query": query, "to": to }), 403),
+        ("owner", json!({ "query": "Products.deleteAll()", "to": to }), 422),
+        ("owner", json!({ "query": query }), 400),
+        ("owner", json!({ "query": query, "to": { "storage": "none" } }), 400),
+        (
+            "owner",
+            json!({ "query": query, "to": { "storage": "disk", "folder": "../out" } }),
+            400,
+        ),
+        ("owner", json!({ "query": query, "to": to, "name": "../out" }), 400),
+        (
+            "owner",
+            json!({ "query": query, "to": { "storage": "safe" }, "encrypt": false }),
+            409,
+        ),
+        ("owner", json!({ "query": query, "to": to, "encrypt": true }), 409),
+    ] {
+        let (got, answer) = export(user, body.clone()).await;
+        assert_eq!(got, status, "{user} {body}: {answer}");
+    }
+    assert_eq!(g.rest("keeper", Method::GET, "/exports", None).await.0, 403);
+    assert_eq!(g.rest("owner", Method::POST, "/exports/none/stop", None).await.0, 404);
+    assert_eq!(g.count("default").await[0]["n"], 20);
 }

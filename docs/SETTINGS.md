@@ -41,6 +41,9 @@ A source says `backup: { storage: backups, path: daily }`: the gateway solves it
 `<path of the storage>/<path>/<folder>/<route of the schema>` (`path` and `folder` are optional), so two schemas with a source of the same name don't mix. A destination written
 whole (`backup: { type: … }`) still works in the file, but the IDE only offers the storages. A path is relative and can't leave its storage.
 
+A storage can have `encryption`: what is kept in it is encrypted and signed ([Backups](BACKUP.md#encryption-and-signature)). Its `signingKey` is a credential: a variable.
+Each path can have its own `encryption`, or `false`, and a source says `encrypt` in its `backup`. `compression` goes in the same places.
+
 ## Repository, and the four actions
 
 ```yaml

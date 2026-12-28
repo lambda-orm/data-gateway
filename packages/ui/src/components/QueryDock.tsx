@@ -6,7 +6,8 @@ import { localize, Locale, messagesOf } from '../domain/i18n'
 import { planMessagesOf } from '../domain/planI18n'
 import { traceMessagesOf } from '../domain/traceI18n'
 import { applySuggestion, HistoryEntry } from '../domain/workspace'
-import { DEFAULT_SAVE, MB, saveBaseName, saveExtension, SaveOptions, validSplit } from '../domain/resultFiles'
+import { StorageChoice, storagePathOf } from '../domain/backups'
+import { DEFAULT_SAVE, MB, saveBaseName, saveExtension, SaveOptions, validSave } from '../domain/resultFiles'
 import { BrowserFileSinks, cleanSpool } from '../infrastructure/browserFileSinks'
 import { CodeEditor } from './CodeEditor'
 import { ExecutionHistory } from './ExecutionHistory'
@@ -70,7 +71,7 @@ const readSave = (): SaveOptions => {
 		const split = raw.split?.by === 'rows' && raw.split.rows > 0
 			? { by: 'rows' as const, rows: Number(raw.split.rows) }
 			: raw.split?.by === 'size' && raw.split.bytes > 0 ? { by: 'size' as const, bytes: Number(raw.split.bytes) } : DEFAULT_SAVE.split
-		return { gzip: raw.gzip === true, split, ask: raw.ask === true }
+		return { gzip: raw.gzip === true, split, ask: raw.ask === true, inStorage: raw.inStorage === true, ...(storagePathOf(raw.storage) ? { storage: storagePathOf(raw.storage) } : {}) }
 	} catch { return DEFAULT_SAVE }
 }
 const writeSave = (save: SaveOptions) => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)) } catch { /* only a convenience */ } }
@@ -153,18 +154,32 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 	// save to file: the query read in streaming into one file or several, as the dialog says
 	const canSave = !!files && s.mode === 'query' && !!api.stream && executions.includes('execute')
 	const saveEnabled = canSave && controller.available('execute').enabled && s.schema !== undefined && s.running === undefined
-	const changeSave = (options: SaveOptions) => { setSaveOptions(options); if (validSplit(options.split)) writeSave(options) }
+	// to a storage of the gateway: who may, where there is one
+	const mayExport = canSave && !!api.exports && !!s.whoami?.permissions.includes('export')
+	const [storages, setStorages] = useState<StorageChoice[]>([])
+	useEffect(() => {
+		let live = true
+		setStorages([])
+		if (mayExport && s.schema !== undefined) api.exports!.storages(s.schema).then(list => { if (live) setStorages(list) }, () => undefined)
+		return () => { live = false }
+	}, [api, mayExport, s.schema])
+	const toStorage = saveOptions.inStorage && storages.some(of => of.name === saveOptions.storage?.storage)
+	// one chosen in another gateway, or before the permission was taken: as if it wasn't
+	const saving: SaveOptions = toStorage ? saveOptions : { ...saveOptions, inStorage: false }
+	const changeSave = (options: SaveOptions) => { setSaveOptions(options); if (validSave(options)) writeSave(options) }
 	// to the downloads of the browser, or asking where when that was chosen and it can; the desktop IDE always asks
 	const asks = !!sinks || (files instanceof BrowserFileSinks && files.asks)
-	const saveReady = saveEnabled && validSplit(saveOptions.split)
-	const save = (to = files && !sinks && !saveOptions.ask ? downloads : files) => {
+	const saveReady = saveEnabled && validSave(saving)
+	const save = (chosen?: FileSinkPort) => {
+		const to = chosen ?? (files && !sinks && !saveOptions.ask ? downloads : files)
 		const options = saveOptions
 		setUnsaved(undefined)
 		setDockTab('execute')
-		if (to) controller.saveToFile(to, options).then(result => { if (!result) setUnsaved(options) })
+		if (toStorage && !chosen) controller.saveToStorage(saving).catch(() => undefined)
+		else if (to) controller.saveToFile(to, options).then(result => { if (!result) setUnsaved(options) })
 	}
 	// its button says what it does and how: download .jsonl.gz · rows per file: 100000
-	const saveLabel = optionsGroupOf(files && !sinks && !saveOptions.ask ? 'downloadRun' : 'saveRun', locale) + ' ' + [saveExtension(saveOptions.gzip),
+	const saveLabel = optionsGroupOf(files && !sinks && !saveOptions.ask && !toStorage ? 'downloadRun' : 'saveRun', locale) + ' ' + [toStorage ? ['.jsonl →', [saving.storage?.storage, saving.storage?.path].filter(Boolean).join('/')].join(' ') : saveExtension(saveOptions.gzip),
 		saveOptions.split.by === 'rows' ? `${m.saveByRows}: ${saveOptions.split.rows}` : saveOptions.split.by === 'size' ? `${m.saveBySize}: ${Math.round(saveOptions.split.bytes / MB)}` : ''].filter(Boolean).join(' · ')
 	const dockTabButton = (key: DockTab, label: string, mark?: boolean) => (
 		<button type="button" aria-pressed={dockTab === key} className={dockTab === key ? 'lw-active' : ''}
@@ -210,7 +225,7 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 									onChoose={onScopeChoose && s.schema !== undefined ? choice => onScopeChoose!(s.schema!, choice) : undefined} scopeRevision={scopeRevision}>
 									{canSave && (
 										<OptionsGroup title={optionsGroupOf('save', locale)}>
-											<SaveToFileOptions value={saveOptions} onChange={changeSave} baseName={saveBaseName(s.query, new Date(), s.schema)} asks={asks} downloads={!sinks} inMemory={!downloads.direct} locale={locale} />
+											<SaveToFileOptions storages={storages} value={saving} onChange={changeSave} baseName={saveBaseName(s.query, new Date(), s.schema)} asks={asks} downloads={!sinks} inMemory={!downloads.direct} locale={locale} />
 										</OptionsGroup>
 									)}
 									{s.mode === 'query' && operations.includes('executeQueued') && (
@@ -242,7 +257,7 @@ export const QueryDock: React.FC<QueryDockProps> = ({ controller, api, operation
 										const { enabled, reason } = controller.available('execute')
 										return (
 											<span className="lw-save-file">
-												<button disabled={!saveReady} title={!enabled ? localize(reason, m) : validSplit(saveOptions.split) ? m.saveToFileHint : m.saveInvalid} onClick={() => save()}>{saveLabel}</button>
+												<button disabled={!saveReady} title={!enabled ? localize(reason, m) : validSave(saving) ? m.saveToFileHint : m.saveInvalid} onClick={() => save()}>{saveLabel}</button>
 											</span>
 										)
 									})()}

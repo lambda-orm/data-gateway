@@ -1,5 +1,17 @@
 # Changelog
 
+### 1.48.0 (2026-12-28)
+
+- **Encrypt** in the backups of a source and of a stage: marked when their storage has keys, fixed when it requires it. A padlock marks the encrypted
+  ones; restoring one asks for its private key, which isn't kept. One whose signature isn't good says so and isn't restored.
+- **Encryption in a storage**: its public keys, the variable of the signing key, and whether only what is encrypted is kept. It needs the gateway 9.48.0.
+- **The encryption by path and by source**: in **Paths**, as the storage, its own or none; in **Destination…**, whether the backups of that source are encrypted.
+- **The compression** of a storage, a path, a source or a backup: none, gzip or zstd, with its level.
+- **With what each backup was made**: who asked for it, how long it took, its compression, its encryption and the reference of the keys that open it, in the list; whole, when its private key is asked.
+- **Save to file, in a storage of the gateway**: in the options of a query, besides the downloads of the browser: its storage, path and folder, its compression
+  and its encryption. It has no limit, and needs the action `export`.
+- **A storage in tabs**: Information (what it is and which sources use it), Connection, with its button **Test**, Paths, with where each one is, and Compression / Encryption.
+
 ### 1.47.0 (2026-12-28)
 
 - **Settings in the Administration of a gateway**: its information, its configuration as YAML, its git repository, and the actions pull, push, download

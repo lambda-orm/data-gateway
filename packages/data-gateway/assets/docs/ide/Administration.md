@@ -301,9 +301,17 @@ Pull, push and upload show first which files change; nothing is written until it
 
 ## Storages {#storages}
 
-**Administration → Storages** has where the gateway keeps files: a folder of its host, an FTP or an S3, each with its **paths**.
-**Test** writes a small file, reads it and deletes it. In **Backups** of a source, **Destination…** only offers these storages, with their
-paths and a folder inside, without asking how they are reached.
+**Administration → Storages** has where the gateway keeps files: a folder of its host, an FTP or an S3. Each one has its tabs:
+
+| Tab | What it has |
+| --- | --- |
+| **Information** | its name, where it is, whether it encrypts, and the sources that use it |
+| **Connection** | how it is reached. **Test** writes a small file, reads it and deletes it, with what is on the screen: also before it is saved |
+| **Paths** | its paths, each with where it is, its compression and its encryption: as the storage, its own or none |
+| **Compression / Encryption** | (gateway 9.48.0) the algorithm that compresses, with its level; the public keys, the variable of the signing key and whether only what is encrypted is kept; `lambdaorm backup-keys` makes the keys |
+
+In **Backups** of a source, **Destination…** only offers these storages, with their paths and a folder inside,
+without asking how they are reached, and whether the backups of that source are encrypted and how they are compressed.
 
 ## Variables of the gateway {#gateway-variables}
 

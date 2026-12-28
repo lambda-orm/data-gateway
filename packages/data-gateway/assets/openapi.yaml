@@ -556,6 +556,69 @@ paths:
       tags:
       - schema
       x-eov-operation-handler: controllers/SchemaController
+  /exports:
+    get:
+      operationId: exportStorages
+      summary: The storages the rows of a query can go to, with their paths, never where they are
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+          description: Ok
+        "403":
+          description: The credential lacks the action export (ForbiddenError)
+      tags:
+      - query
+    post:
+      operationId: export
+      summary: Runs a query that only selects and leaves its rows in files of a storage of the gateway
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+          description: 'How it goes, an event a line: @start, @progress and, at last, @end or @error'
+        "403":
+          description: The credential lacks the action export (ForbiddenError)
+        "409":
+          description: The storage requires encryption, or has no keys for it (ConflictError)
+        "422":
+          description: The query writes (StreamNotSupportedError)
+      tags:
+      - query
+  /exports/{id}/stop:
+    post:
+      operationId: exportStop
+      summary: Ends one keeping the rows written
+      parameters:
+      - in: path
+        name: id
+        required: true
+        description: The id its first event said
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+          description: Ok
+        "403":
+          description: The credential lacks the action export (ForbiddenError)
+        "404":
+          description: There is none running with that id (NotFoundError)
+      tags:
+      - query
   /stages/{stage}/backups:
     get:
       operationId: stageBackups
@@ -594,6 +657,12 @@ paths:
         schema:
           type: string
         style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageBackupRequest'
+        required: false
       responses:
         "202":
           content:
@@ -737,6 +806,12 @@ paths:
         schema:
           type: string
         style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResumeRequest'
+        required: false
       responses:
         "202":
           content:
@@ -975,6 +1050,12 @@ paths:
         schema:
           type: string
         style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResumeRequest'
+        required: false
       responses:
         "202":
           content:
@@ -1425,6 +1506,8 @@ components:
         state: { type: string, enum: [running, stopping, stopped, cancelling, cancelled, completed, failed] }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }
+        by: { type: string, description: Who asked for it (none in one made before 9.48.0) }
+        elapsedMs: { type: integer, format: int64, description: 'How long it took, without the pauses between stopping and resuming it' }
         objects: { type: integer, description: 'The tables, collections, views… it has' }
         objectsDone: { type: integer }
         current: { type: string, description: The object it is on }
@@ -1432,6 +1515,15 @@ components:
         estimatedRows: { type: integer, format: int64, description: What the database estimates }
         bytes: { type: integer, format: int64, description: 'What it takes where it is kept, compressed' }
         consistent: { type: boolean, description: All of it is of one instant }
+        encrypted: { type: boolean, description: It is restored with its private key }
+        compression: { $ref: '#/components/schemas/BackupCompression' }
+        encryption:
+          type: object
+          description: With what it was encrypted (only of an encrypted one)
+          properties:
+            algorithm: { type: string }
+            keys: { type: array, items: { type: string }, description: 'The SHA256 of each public key it was encrypted for: the private one of any of them opens it' }
+        signature: { type: string, enum: [valid, invalid, untrusted], description: 'What its signature says: valid, changed by somebody (invalid) or of a key its destination does not know (untrusted). Without it, it is not signed' }
         error: { type: string }
         warnings: { type: array, items: { type: string }, description: What of the database is not copied and what else did not make it fail }
       required: [id, kind, source, dialect, state, startedAt, objects, objectsDone, rows, estimatedRows, bytes, consistent]
@@ -1446,6 +1538,8 @@ components:
           properties:
             type: { type: string, enum: [file, ftp, s3] }
             place: { type: string }
+            encryption: { $ref: '#/components/schemas/BackupProtection' }
+            compression: { $ref: '#/components/schemas/BackupCompression' }
         backups: { type: array, items: { $ref: '#/components/schemas/BackupStatus' } }
         restores: { type: array, items: { $ref: '#/components/schemas/BackupStatus' } }
       required: [source, destination, backups, restores]
@@ -1457,6 +1551,8 @@ components:
         state: { type: string, enum: [running, stopping, stopped, cancelling, cancelled, completed, failed], description: 'completed: every source is' }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }
+        by: { type: string, description: Who asked for it (none in one made before 9.48.0) }
+        elapsedMs: { type: integer, format: int64, description: 'How long it took, without the pauses between stopping and resuming it' }
         objects: { type: integer }
         objectsDone: { type: integer }
         rows: { type: integer, format: int64 }
@@ -1479,6 +1575,8 @@ components:
       type: object
       properties:
         stage: { type: string }
+        encryption: { $ref: '#/components/schemas/BackupProtection' }
+        compression: { $ref: '#/components/schemas/BackupCompression' }
         backups: { type: array, items: { $ref: '#/components/schemas/StageBackupStatus' } }
       required: [stage, backups]
     StageBackupDeleted:
@@ -1492,12 +1590,65 @@ components:
       type: object
       properties:
         objects: { type: array, items: { type: string }, description: 'Only these tables or collections, by their name in the database' }
+        encrypt: { type: boolean, description: Encrypted or not (by default it is when its destination has keys; one that requires it refuses false) }
+        compression: { $ref: '#/components/schemas/BackupCompression' }
+    StageBackupRequest:
+      type: object
+      properties:
+        encrypt: { type: boolean, description: 'Encrypted or not, in all its sources (by default, what the destination of each one says)' }
+        compression: { $ref: '#/components/schemas/BackupCompression' }
+    ResumeRequest:
+      type: object
+      properties:
+        identity: { type: string, format: password, description: 'The private key of an encrypted backup, when another process started it. It is not kept' }
+    ExportRequest:
+      type: object
+      required: [query, to]
+      properties:
+        query: { type: string }
+        data: { type: object }
+        options: { type: object }
+        to:
+          type: object
+          required: [storage]
+          properties:
+            storage: { type: string }
+            path: { type: string, description: The name of one of its paths }
+            folder: { type: string, description: A folder inside }
+        name: { type: string, description: 'Of the files, without extension; the gateway adds eight characters to it' }
+        split:
+          type: object
+          description: When another file starts
+          properties:
+            rows: { type: integer, minimum: 1 }
+            bytes: { type: integer, format: int64, minimum: 1, description: Before they are compressed }
+        compression: { $ref: '#/components/schemas/BackupCompression' }
+        encrypt: { type: boolean, description: 'Without it, as the storage says' }
+    BackupCompression:
+      type: object
+      nullable: true
+      description: 'How it is compressed. Asked for, it can also be the name of the algorithm alone; without it, as its destination says. In the backups of a stage, null when its sources do not have the same'
+      properties:
+        algorithm: { type: string, enum: [none, gzip, zstd] }
+        level: { type: integer, description: 'gzip: 1 to 9; zstd: 1 to 19' }
+      required: [algorithm]
+    BackupProtection:
+      type: object
+      nullable: true
+      description: 'Whether what is kept can be encrypted, and whether it has to (null: it is neither encrypted nor signed)'
+      properties:
+        encrypts: { type: boolean }
+        required: { type: boolean }
+        default: { type: boolean, description: Whether it is encrypted when the request does not say it }
+        error: { type: string, nullable: true, description: What is wrong with its keys }
     RestoreRequest:
       type: object
       properties:
         target: { type: string, description: The source it is restored in (its own when it is not given) }
         replace: { type: boolean, description: Drop the objects of the backup the database already has }
         objects: { type: array, items: { type: string }, description: Only these objects of the backup }
+        identity: { type: string, format: password, description: 'The private key of an encrypted backup (AGE-SECRET-KEY-PQ-1…). It is not kept' }
+        unsigned: { type: boolean, description: 'Accept one that is not signed in a destination that signs them (it needs destructive): it runs what it brings, whoever wrote it' }
     BackupDeleted:
       type: object
       properties:

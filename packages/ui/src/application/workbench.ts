@@ -2,8 +2,9 @@ import { availability, Operation, WhoAmI } from '../domain/operations'
 import { failure, measure, outcomeOf, QueryResult, ResultError } from '../domain/results'
 import { addToHistory, dataFromParameters, EditorMarker, HistoryEntry, markerFromError, parseObject, QueryParameter } from '../domain/workspace'
 import { MetadataNode, PlanNode, QueryPlanValue } from '../domain/queryPlan'
-import { FileSplit, PartFill, partFileName, partsFileName, saveBaseName, SaveOptions, splitLines } from '../domain/resultFiles'
-import { FileFolder, FileSink, FileSinkPort, HistoryPort, Options, QueryApiPort, SchemaInfo } from './ports'
+import { FileSplit, PartFill, partFileName, partsFileName, saveBaseName, SaveOptions, namesAsOne, splitLines, storageOf, validSave } from '../domain/resultFiles'
+import { compressionOf } from '../domain/backups'
+import { ExportDone, FileFolder, FileSink, FileSinkPort, HistoryPort, Options, QueryApiPort, SchemaInfo } from './ports'
 import { applyTraceEvent, TraceEvent, TraceSpan, traceOf } from '../domain/trace'
 import { tracedIn, withTrace } from '../domain/queryOptions'
 
@@ -346,6 +347,68 @@ export class WorkbenchController {
 			controller.abort()
 		}
 		this.set({ running: undefined, streaming: undefined, result, executions: { ...this.state.executions, query: result } })
+		this.remember(s, result)
+		this.onResult?.(result)
+		return result
+	}
+
+	/**
+	 * Runs the query leaving its rows in files of a storage: the gateway writes them and none comes here, so it has no
+	 * limit. stop() ends it keeping the rows written; one that fails halfway says what there is of it. undefined: it can't.
+	 */
+	public async saveToStorage (save: SaveOptions): Promise<QueryResult | undefined> {
+		const s = this.state
+		const to = storageOf(save)
+		const exporter = this.api.exports
+		if (s.schema === undefined || s.running || s.mode !== 'query' || !exporter || !to || !validSave(save) || !this.available('execute').enabled) return undefined
+		const schema = s.schema
+		const started = this.clock()
+		const show = (result: QueryResult, more: Partial<WorkbenchState> = {}) => this.set({ ...more, result, executions: { ...this.state.executions, query: result } })
+		const place = [to.storage, to.path, to.folder?.trim()].filter(Boolean).join('/')
+		let rows = 0
+		const savedOf = (done: ExportDone, complete: boolean): NonNullable<QueryResult['saved']> => {
+			const file = [done.place, namesAsOne(done.files)].filter(Boolean).join('/')
+			return { file, path: file, storage: true, gzip: done.compression.algorithm === 'gzip', complete, parts: done.files.length }
+		}
+		const going = (): QueryResult => ({ operation: 'execute', ok: true, status: 200, durationMs: this.clock() - started, bytes: 0, rows, streaming: true, saved: { file: place, storage: true, gzip: false, complete: false } })
+		let result: QueryResult
+		const controller = new AbortController()
+		let id: string | undefined
+		let stopping = false
+		// without its id yet, or one it doesn't answer: leaving is also stopping it
+		const stop = () => { if (id === undefined) controller.abort(); else exporter.stop(schema, id).catch(() => controller.abort()) }
+		this.streamStop = () => { if (!stopping) { stopping = true; stop() } }
+		show(going(), { running: 'execute', streaming: true })
+		try {
+			const options = parseObject(s.options, 'options')
+			const folder = to.folder?.trim().replace(/\/+$/, '')
+			let shown = 0
+			const done = await exporter.run(schema, {
+				query: s.query,
+				data: parseObject(s.data, 'data'),
+				...(Object.keys(options).length > 0 ? { options } : {}),
+				to: { storage: to.storage, ...(to.path ? { path: to.path } : {}), ...(folder ? { folder } : {}) },
+				name: saveBaseName(s.query, new Date(this.clock()), s.schema).slice(-100).replace(/^[^A-Za-z0-9]+/, ''),
+				...(save.split.by === 'rows' ? { split: { rows: save.split.rows } } : save.split.by === 'size' ? { split: { bytes: save.split.bytes } } : {}),
+				...(compressionOf(to.compression) ? { compression: compressionOf(to.compression) } : {}),
+				...(to.encrypt === undefined ? {} : { encrypt: to.encrypt })
+			}, {
+				start: given => { id = given },
+				progress: count => {
+					rows = count
+					const now = this.clock()
+					if (now - shown >= STREAM_REFRESH_MS) { shown = now; show(going()) }
+				}
+			}, controller.signal)
+			result = { operation: 'execute', ok: true, status: 200, durationMs: this.clock() - started, bytes: done.bytes, rows: done.rows, ...(done.stopped ? { stopped: 'stopped' as const } : {}), saved: savedOf(done, !done.stopped) }
+		} catch (error: any) {
+			const failed = controller.signal.aborted
+				? { ...going(), streaming: undefined, stopped: 'stopped' as const }
+				: failure('execute', errorOf(error), this.clock() - started)
+			const saved: ExportDone | undefined = error?.saved
+			result = saved && saved.files.length > 0 ? { ...failed, rows: saved.rows, bytes: saved.bytes, saved: savedOf(saved, false) } : failed
+		} finally { this.streamStop = undefined }
+		show(result, { running: undefined, streaming: undefined })
 		this.remember(s, result)
 		this.onResult?.(result)
 		return result

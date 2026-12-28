@@ -1,5 +1,5 @@
 import React, { useContext, useLayoutEffect, useEffect, useRef, useState } from 'react'
-import { BriefcaseBusiness, CircleHelp, Gauge, ListOrdered, Timer, ExternalLink, Check, ChevronLeft, Play, ArrowDownToLine, Funnel, Save, SlidersHorizontal, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, GripVertical, PackageSearch, Unplug, Globe, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Redo2, SaveAll, Maximize, Search, FilePen as SavePlus, Sprout, FlaskConical, Shield, Eye, UserCog, SquareFunction, DatabaseZap, Shuffle, List as ListIcon, TextCursorInput, type LucideIcon } from 'lucide-react'
+import { BriefcaseBusiness, Lock, CircleHelp, Gauge, ListOrdered, Timer, ExternalLink, Check, ChevronLeft, Play, ArrowDownToLine, Funnel, Save, SlidersHorizontal, ArrowUpToLine, Boxes, Braces, ChartNetwork, ChevronRight, Code, Database, DatabasePlus, Download, Ellipsis, Eraser, FileCode, FileCog, FilePlus, FileSpreadsheet, FileText, Folder, FolderCode, FolderDown, FolderInput, FolderKanban, FolderOutput, FolderPlus, GitCompareArrows, GripVertical, PackageSearch, Unplug, Globe, HardDriveDownload, HardDriveUpload, Info, KeyRound, Layers, ListTree, Merge, PanelLeft, Pencil, Plug, Plus, Route, ScanSearch, Server, Settings2, SquareArrowOutUpRight, SquareTerminal, Table2, Trash2, Upload, Workflow, X, Cable, Copy, Hand, Library, MousePointer2, Network, TriangleAlert, WandSparkles, ListIndentIncrease, ZoomIn, ZoomOut, PanelTop, LayoutGrid, LayoutDashboard, Map as MapIcon, HardDrive, RefreshCw, RotateCw, History, Undo2, Redo2, SaveAll, Maximize, Search, FilePen as SavePlus, Sprout, FlaskConical, Shield, Eye, UserCog, SquareFunction, DatabaseZap, Shuffle, List as ListIcon, TextCursorInput, type LucideIcon } from 'lucide-react'
 import { BarPlaceContext } from './BarPlace'
 import { OverlayPlaceContext } from './OverlayPlace'
 import { createPortal } from 'react-dom'
@@ -230,7 +230,8 @@ export const Icons = {
 	wizard: icon(WandSparkles),
 	connection: icon(Cable),
 	connections: icon(Network),
-	warning: icon(TriangleAlert)
+	warning: icon(TriangleAlert),
+	lock: icon(Lock)
 }
 
 /** A small button that opens a list of actions; a click outside or Escape closes it */

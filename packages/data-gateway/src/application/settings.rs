@@ -75,6 +75,10 @@ impl LoadContext {
         };
         let mut storages = self.storages.clone();
         if let Some(found) = storages.iter_mut().find(|s| s["name"] == to.storage) {
+            // what only another path needs doesn't stop this one
+            if let Some(paths) = found["paths"].as_array_mut() {
+                paths.retain(|p| p["name"].as_str() == to.path);
+            }
             // before its folder is added: `$BACKUPS/daily` isn't a variable any more
             *found = with_values(found, &self.gateway)?;
         }

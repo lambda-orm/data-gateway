@@ -63,6 +63,8 @@ pub fn tools() -> Vec<WorkTool> {
     let source = || text("The source of the schema (infrastructure.sources of the lambdaORM.yaml)");
     let stage = || text("The stage of the schema (infrastructure.stages of the lambdaORM.yaml)");
     let id = || text("The id of the backup (what starting it answered, or its list)");
+    let compression = || json!({ "type": "object", "description": "How it is compressed (by default, as its destination says, or gzip)", "properties": { "algorithm": { "type": "string", "enum": ["none", "gzip", "zstd"] }, "level": { "type": "integer", "description": "gzip: 1 to 9; zstd: 1 to 19" } }, "required": ["algorithm"] });
+    let encrypt = || json!({ "type": "boolean", "description": "Encrypted or not (by default it is when its destination has keys; one that requires it refuses false)" });
     let kind = || json!({ "type": "string", "enum": ["backup", "restore"], "description": "backup (by default), or the restore of that backup" });
     let folders = || names("The folders of the element inside the project, from the project down (none: at its top)");
     vec![
@@ -648,7 +650,9 @@ pub fn tools() -> Vec<WorkTool> {
             description: "Starts the backup of a source (its structure and its data) where it says (its backup: { type: file | ftp | s3, … }) and answers at once with its id: follow it with backup_get. One at a time for a source.",
             properties: json!({
                 "source": source(),
-                "objects": names("Only these tables or collections, by their name in the database (none: every one)")
+                "objects": names("Only these tables or collections, by their name in the database (none: every one)"),
+                "encrypt": encrypt(),
+                "compression": compression()
             }),
             required: &["source"],
             permissions: &["backup"],
@@ -681,7 +685,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "backup_resume",
             title: "Resume a backup",
-            description: "Goes on with a backup that was stopped or failed, from the last object it finished. What it copies now is of now: the backup is no longer of one instant (consistent: false).",
+            description: "Goes on with a backup that was stopped or failed, from the last object it finished. What it copies now is of now: the backup is no longer of one instant (consistent: false). An encrypted one goes on while the gateway that started it runs; after that a person resumes it in the IDE, with its private key.",
             properties: json!({ "source": source(), "id": id() }),
             required: &["source", "id"],
             permissions: &["backup"],
@@ -711,7 +715,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "backup_restore",
             title: "Restore a backup",
-            description: "Restores a completed backup in its source, or in another of the same dialect (target), and answers at once: follow it with backup_get (kind restore, source: the target). If the database already has any of its objects it doesn't start, unless replace, which drops them first (it needs destructive): confirm it with the person before.",
+            description: "Restores a completed backup in its source, or in another of the same dialect (target), and answers at once: follow it with backup_get (kind restore, source: the target). If the database already has any of its objects it doesn't start, unless replace, which drops them first (it needs destructive): confirm it with the person before. An encrypted one (encrypted: true) is restored by a person in the IDE, with its private key: never ask for that key.",
             properties: json!({
                 "source": source(),
                 "id": id(),
@@ -785,7 +789,7 @@ pub fn tools() -> Vec<WorkTool> {
             name: "stage_backup_start",
             title: "Start the backup of a stage",
             description: "Starts the backup of every source of a stage in parallel, with the same id, and answers at once: follow it with stage_backup_get. They all start or none does: each source has to say where it goes (its backup: { type: file | ftp | s3, … }). Each source is of its own instant. One of its sources is restored with backup_restore and that id.",
-            properties: json!({ "stage": stage() }),
+            properties: json!({ "stage": stage(), "encrypt": encrypt(), "compression": compression() }),
             required: &["stage"],
             permissions: &["backup"],
             writes: true,
@@ -1013,11 +1017,13 @@ impl Work<'_> {
             "job_list" => self.commands.jobs(who, &path),
             "job_get" => self.commands.job(who, &path, required(args, "id")?),
             stage if stage.starts_with("stage_backup_") => {
+                super::backups::refuse_for_agents(args)?;
                 self.schema
                     .stage_backup(ctx, stage.trim_start_matches("stage_backup_"), args)
                     .await
             }
             backup if backup.starts_with("backup_") => {
+                super::backups::refuse_for_agents(args)?;
                 self.schema
                     .backup(ctx, backup.trim_start_matches("backup_"), args)
                     .await
