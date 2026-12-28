@@ -384,6 +384,19 @@ pub async fn answer_rows(req: &Req, result: GatewayResult<h3lp::Value>) -> Respo
         Err(error) => return error_response(&error),
     };
     let pretty = req.beautiful();
+    // a small one is serialized here: passing it to another thread costs more
+    if !pretty && !crate::application::rows::larger_than(&value, crate::application::rows::SMALL) {
+        return match serde_json::to_vec(&value) {
+            Ok(bytes) => {
+                use sha2::Digest;
+                let digest = sha2::Sha256::digest(&bytes);
+                respond_validated(req, &digest, Body::from(bytes), None)
+            }
+            Err(e) => error_response(&GatewayError::internal(format!(
+                "the answer could not be serialized: {e}"
+            ))),
+        };
+    }
     let serialized = tokio::task::spawn_blocking(move || {
         let mut writer = ChunkedWriter::default();
         let written = serde_json::to_writer(&mut writer, &value);
@@ -432,6 +445,7 @@ struct ChunkedWriter {
 impl ChunkedWriter {
     /// The digest and the pieces as the body of the answer, with its length.
     fn finish(mut self) -> (sha2::digest::Output<sha2::Sha256>, Body, usize) {
+        sha2::Digest::update(&mut self.hasher, &self.current);
         let digest = sha2::Digest::finalize(self.hasher);
         if self.chunks.is_empty() {
             return (digest, Body::from(self.current), self.len);
@@ -449,10 +463,10 @@ impl ChunkedWriter {
 
 impl std::io::Write for ChunkedWriter {
     fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
-        use sha2::Digest;
-        self.hasher.update(data);
+        // hashed by whole pieces: the serializer writes a few bytes at a time, and each update has its cost
         if self.current.len() + data.len() > CHUNK && !self.current.is_empty() {
             let full = std::mem::replace(&mut self.current, Vec::with_capacity(CHUNK.max(data.len())));
+            sha2::Digest::update(&mut self.hasher, &full);
             self.chunks.push(full);
         }
         self.current.extend_from_slice(data);

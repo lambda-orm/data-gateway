@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **The rows in binary** (`Accept: application/vnd.lambdaorm.rows`, `docs/ROWS_FORMAT.md`) of `execute`, `queries/{name}`, the reads in
+  streaming and those of an interactive transaction: 100 000 rows of 16 columns are 11 MB instead of 37 of JSON, and they are sent while they are
+  encoded. Only for who asks for it: the client of Java does. Without that `Accept` nothing changes.
+- A small answer in JSON is written without passing by another thread.
+
 ### 9.49.0 (2026-12-28)
 
 - **The rows of a query to files of a storage, by MCP**: `export_storages` and `export_query`, for results too large for an agent to read. They need the

@@ -234,7 +234,8 @@ fn to_h3(value: Option<&Value>) -> GatewayResult<h3lp::Value> {
 #[derive(Debug)]
 pub struct Batch {
     pub rows: usize,
-    /// a row per line, each line ended by \n (the JSON of a row never has a raw \n)
+    /// a row per line, each line ended by \n (the JSON of a row never has a raw \n); or the batch in the binary format
+    /// of the rows, when it was asked for ([`super::rows`])
     pub lines: Vec<u8>,
     /// not rows: an event of the trace (`options.trace`), its line `{"@trace":{…}}`
     pub trace: Option<Value>,
@@ -257,6 +258,20 @@ impl Batch {
         .await
         .map_err(|e| GatewayError::internal(format!("a batch could not be serialized: {e}")))?
         .map_err(|e| GatewayError::internal(format!("a batch could not be serialized: {e}")))
+    }
+
+    /// The rows in the binary format ([`super::rows`])
+    async fn binary(rows: Vec<h3lp::Value>) -> GatewayResult<Batch> {
+        let failed = |e: String| GatewayError::internal(format!("a batch could not be encoded: {e}"));
+        tokio::task::spawn_blocking(move || {
+            Ok(Batch {
+                rows: rows.len(),
+                lines: super::rows::batch(&rows).map_err(|e| failed(e.to_string()))?,
+                trace: None,
+            })
+        })
+        .await
+        .map_err(|e| failed(e.to_string()))?
     }
 
     /// An event of the trace of a read in streaming (`options.trace`): a line `{"@trace":{…}}`
@@ -671,6 +686,16 @@ impl ServedSchema {
 
     /// A read in streaming: its batches in a channel of one (it reads what the transport sends); a write is 422
     pub async fn stream(&self, ctx: &Ctx, body: &Value) -> GatewayResult<mpsc::Receiver<GatewayResult<Batch>>> {
+        self.stream_as(ctx, body, false).await
+    }
+
+    /// [`Self::stream`], its batches as NDJSON or in the binary format of the rows ([`super::rows`])
+    pub async fn stream_as(
+        &self,
+        ctx: &Ctx,
+        body: &Value,
+        binary: bool,
+    ) -> GatewayResult<mpsc::Receiver<GatewayResult<Batch>>> {
         let chosen = self.with_context(ctx, body.get("options")).await?;
         let ctx = chosen.as_ref().unwrap_or(ctx);
         let query = required_text(body, "query")?.to_owned();
@@ -751,7 +776,12 @@ impl ServedSchema {
                     let (task, failed) = match rows {
                         Ok(rows) => {
                             total += rows.len();
-                            (tokio::spawn(Batch::of(rows)), None)
+                            let task = if binary {
+                                tokio::spawn(Batch::binary(rows))
+                            } else {
+                                tokio::spawn(Batch::of(rows))
+                            };
+                            (task, None)
                         }
                         Err(error) => {
                             let error: GatewayError = error.into();
@@ -954,6 +984,11 @@ impl ServedSchema {
 
     /// A query in an open transaction: one at a time (a second one meanwhile, 409)
     pub async fn execute_in(&self, ctx: &Ctx, id: &str, body: &Value) -> GatewayResult<Value> {
+        json_off(self.execute_rows_in(ctx, id, body).await?).await
+    }
+
+    /// The same, its result as λORM gives it
+    pub async fn execute_rows_in(&self, ctx: &Ctx, id: &str, body: &Value) -> GatewayResult<h3lp::Value> {
         let open = self.transaction_of(ctx, id, Some(body))?;
         let _busy = open.busy.try_lock().map_err(|_| {
             GatewayError::new(
@@ -988,7 +1023,7 @@ impl ServedSchema {
         }
         let result = result?;
         open.touch();
-        json_of(&result)
+        Ok(result)
     }
 
     /// A script in an open transaction: it needs scripts.enabled and the action script too
