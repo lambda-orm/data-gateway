@@ -608,7 +608,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "backup_list",
             title: "Backups",
-            description: "The backups of a source of the schema, the last one first, where they go (destination: a folder of the gateway, an FTP or an S3; null: the connection of the source has no backup section) and the restores of this gateway. A stopped one can go on (backup_resume); a completed one can be restored (backup_restore).",
+            description: "The backups of a source of the schema, the last one first, where they go (destination: a folder of the gateway, an FTP or an S3; null: the source has no backup section) and the restores of this gateway. A stopped one can go on (backup_resume); a completed one can be restored (backup_restore).",
             properties: json!({ "source": source() }),
             required: &["source"],
             permissions: &["backup"],
@@ -645,7 +645,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "backup_start",
             title: "Start a backup",
-            description: "Starts the backup of a source (its structure and its data) where its connection says (backup: { type: file | ftp | s3, … }) and answers at once with its id: follow it with backup_get. One at a time for a source.",
+            description: "Starts the backup of a source (its structure and its data) where it says (its backup: { type: file | ftp | s3, … }) and answers at once with its id: follow it with backup_get. One at a time for a source.",
             properties: json!({
                 "source": source(),
                 "objects": names("Only these tables or collections, by their name in the database (none: every one)")
@@ -784,7 +784,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "stage_backup_start",
             title: "Start the backup of a stage",
-            description: "Starts the backup of every source of a stage in parallel, with the same id, and answers at once: follow it with stage_backup_get. They all start or none does: each one needs its connection to say where it goes (backup: { type: file | ftp | s3, … }). Each source is of its own instant. One of its sources is restored with backup_restore and that id.",
+            description: "Starts the backup of every source of a stage in parallel, with the same id, and answers at once: follow it with stage_backup_get. They all start or none does: each source has to say where it goes (its backup: { type: file | ftp | s3, … }). Each source is of its own instant. One of its sources is restored with backup_restore and that id.",
             properties: json!({ "stage": stage() }),
             required: &["stage"],
             permissions: &["backup"],

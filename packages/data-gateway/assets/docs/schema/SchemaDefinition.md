@@ -106,6 +106,7 @@ infrastructure:
       dialect: MySQL | PostgreSQL | SQLjs | MongoDB | Http | Grpc | Mcp | …   # every dialect: Engines
       mapping: string
       connection: object | string | environment variable
+      backup: object | environment variable
   stages:
     - name: string
       sources:
@@ -950,6 +951,7 @@ A source is a database (or a REST API, a gRPC API or an MCP server) and its conn
 | dialect    | Dialect: one of the [dialects of λORM](Engines.md#dialects), by kind (`MySQL`, `PostgreSQL`, `SQLjs`, `MongoDB`, `Http`, `Grpc`, `Mcp`…). | yes |  |
 | mapping    | Name of the mapping used by the source.                                  |          | the first mapping |
 | connection | Connection: an object, a JSON text or an environment variable that holds it. Without it the source is *disconnected*: its entities can be modelled and planned, not executed. |  |                   |
+| backup     | (9.46.0) Where its [backups](../data-gateway/Rest.md#backups) go: `{ type: file, path }`, `{ type: ftp, host, … }` or `{ type: s3, bucket, … }`; its secrets, in variables. |
 | description | What it is, for people (the IDE shows it).                              |          |                   |
 
 The connection is the one of the driver of each engine:

@@ -44,8 +44,7 @@ export interface ConnectionMessages {
 	testSaved: string
 	testDraft: string
 	chooseDialect: string
-	/** where the backups of the source go */
-	backup: string
+	/** where the backups of a source go */
 	backupNone: string
 	backupFile: string
 	folder: string
@@ -59,7 +58,6 @@ const ROWS: Row[] = [
 	['modeForm', 'Form', 'Formulario', 'Formulário', 'Formulaire', 'Modulo', 'Formular', 'Formulier', 'Formulari', 'Formulario', 'Formularioa'],
 	['modeVariable', 'Variable', 'Variable', 'Variável', 'Variable', 'Variabile', 'Variable', 'Variabele', 'Variable', 'Variable', 'Aldagaia'],
 	['modeRaw', 'JSON', 'JSON', 'JSON', 'JSON', 'JSON', 'JSON', 'JSON', 'JSON', 'JSON', 'JSON'],
-	['backup', 'Backups', 'Backups', 'Backups', 'Sauvegardes', 'Backup', 'Backups', 'Back-ups', 'Còpies de seguretat', 'Copias de seguridade', 'Babeskopiak'],
 	['backupNone', 'Not set', 'Sin definir', 'Não definido', 'Non défini', 'Non definito', 'Nicht festgelegt', 'Niet ingesteld', 'Sense definir', 'Sen definir', 'Zehaztu gabe'],
 	['backupFile', 'Folder or volume of the gateway', 'Carpeta o volumen del gateway', 'Pasta ou volume do gateway', 'Dossier ou volume du gateway', 'Cartella o volume del gateway', 'Ordner oder Volume des Gateways', 'Map of volume van de gateway', 'Carpeta o volum del gateway', 'Cartafol ou volume do gateway', 'Gatewayaren karpeta edo bolumena'],
 	['folder', 'Folder', 'Carpeta', 'Pasta', 'Dossier', 'Cartella', 'Ordner', 'Map', 'Carpeta', 'Cartafol', 'Karpeta'],

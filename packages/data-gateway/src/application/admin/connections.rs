@@ -64,6 +64,18 @@ fn unset_variables(names: &[String]) -> GatewayError {
     ))
 }
 
+/// A value with its variables solved, from the environment of the gateway and then from the .env of the schema; one that
+/// is not set stays as it is written
+pub fn solved(value: &h3lp::Value, dot_env: &BTreeMap<String, String>) -> h3lp::Value {
+    let replacer = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .or_else(|| dot_env.get(name).cloned())
+            .map(h3lp::Value::from)
+    };
+    h3lp::utils::template(value, &replacer, true)
+}
+
 /// The connection of a source as λORM loads it: its variables (`${NAME}`, `$NAME`) solved from the environment of the
 /// gateway (its .env and orm.schemas[].env, read when it started) and then from the .env of the schema as it is now (a
 /// variable just set in the IDE), a text of JSON parsed, the path of the file of SQLite as `{ file }`. A variable that is
@@ -78,13 +90,7 @@ pub fn connection_of(
     if h3lp::validator::is_empty(&value) {
         return Err(validation("the connection is required"));
     }
-    let replacer = |name: &str| {
-        std::env::var(name)
-            .ok()
-            .or_else(|| dot_env.get(name).cloned())
-            .map(h3lp::Value::from)
-    };
-    let solved = h3lp::utils::template(&value, &replacer, true);
+    let solved = solved(&value, dot_env);
     match &solved {
         h3lp::Value::String(text) => {
             let unset = variables_in(text);
@@ -220,6 +226,7 @@ impl AdminService {
             dialect: Some(dialect),
             mapping: None,
             connection: solved,
+            ..Source::default()
         };
         let found = probe(&source, Duration::from_millis(timeout)).await;
         let mut out = json!({ "ok": found.ok, "ms": found.ms, "dialect": dialect.as_str() });

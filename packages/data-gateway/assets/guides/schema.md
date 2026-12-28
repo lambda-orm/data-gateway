@@ -13,7 +13,7 @@ one element with `model_patch` (it keeps the rest of the file and its comments),
 | `domain.abstracts` | Bases other entities `extends` (audit columns, a tenant key) | `["domain", "abstracts", <name>]` |
 | `application.projects` | Projects: named queries, scripts, functions, listeners, tasks (often a file each) | the `project_*` tools |
 | `infrastructure.mappings` | How each entity is stored: table (`mapping`), columns (`mapping`, `dbType`), `sequence`, `filter` | `["infrastructure", "mappings", <mapping>, "entities", <entity>]` |
-| `infrastructure.sources` | Databases: `name`, `dialect`, `mapping`, `connection` (a `${VARIABLE}`: never write a secret) | `["infrastructure", "sources", <name>]` |
+| `infrastructure.sources` | Databases: `name`, `dialect`, `mapping`, `connection` (a `${VARIABLE}`: never write a secret), `backup` (where its backups go) | `["infrastructure", "sources", <name>]` |
 | `infrastructure.stages` | Which source each entity uses: `sources: [{ name, condition }]`, the first whose condition is true | `["infrastructure", "stages", <name>]` |
 | `infrastructure.views` | What each role reads and writes: `roles: [{ name, entities: [{ name, read, write, readExp, writeExp }] }]` | `["infrastructure", "views", <name>]` |
 

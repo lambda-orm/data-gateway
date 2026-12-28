@@ -6,7 +6,6 @@ export interface BackupMessages extends Record<BackupState, string> {
 	title: string
 	goTo: string
 	noDestination: string
-	configure: string
 	start: string
 	stop: string
 	resume: string
@@ -36,6 +35,16 @@ export interface BackupMessages extends Record<BackupState, string> {
 	/** a source of the stage that has no backup */
 	skipped: string
 	ofStage: string
+	/** the button that says where they go, and its dialog */
+	destination: string
+	goToType: string
+	folderNote: string
+	plainSecret: string
+	save: string
+	/** what the actions backup and restore do, and what the restore asks */
+	doBackup: string
+	doRestore: string
+	choose: string
 }
 
 const ORDER: Locale[] = ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', 'eu']
@@ -43,8 +52,15 @@ const ORDER: Locale[] = ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', '
 const ROWS: [keyof BackupMessages, ...string[]][] = [
 	['title', 'Backups', 'Backups', 'Backups', 'Sauvegardes', 'Backup', 'Backups', 'Back-ups', 'Còpies de seguretat', 'Copias de seguridade', 'Babeskopiak'],
 	['goTo', 'They go to {place}', 'Van a {place}', 'Vão para {place}', 'Elles vont dans {place}', 'Vanno in {place}', 'Sie gehen nach {place}', 'Ze gaan naar {place}', 'Van a {place}', 'Van a {place}', 'Hona doaz: {place}'],
-	['noDestination', 'The connection of this source doesn’t say where its backups go.', 'La conexión de este source no dice a dónde van sus backups.', 'A conexão deste source não diz para onde vão seus backups.', 'La connexion de ce source ne dit pas où vont ses sauvegardes.', 'La connessione di questo source non dice dove vanno i suoi backup.', 'Die Verbindung dieses Source sagt nicht, wohin seine Backups gehen.', 'De verbinding van deze source zegt niet waar de back-ups heen gaan.', 'La connexió d’aquest source no diu on van les seves còpies.', 'A conexión deste source non di onde van as súas copias.', 'Source honen konexioak ez du esaten nora doazen bere babeskopiak.'],
-	['configure', 'Set where they go', 'Definir a dónde van', 'Definir para onde vão', 'Définir où elles vont', 'Definisci dove vanno', 'Ziel festlegen', 'Bestemming instellen', 'Definir on van', 'Definir onde van', 'Zehaztu nora doazen'],
+	['noDestination', 'This source doesn’t say where its backups go.', 'Este source no dice a dónde van sus backups.', 'Este source não diz para onde vão seus backups.', 'Ce source ne dit pas où vont ses sauvegardes.', 'Questo source non dice dove vanno i suoi backup.', 'Dieser Source sagt nicht, wohin seine Backups gehen.', 'Deze source zegt niet waar de back-ups heen gaan.', 'Aquest source no diu on van les seves còpies.', 'Este source non di onde van as súas copias.', 'Source honek ez du esaten nora doazen bere babeskopiak.'],
+	['destination', 'Destination', 'Destino', 'Destino', 'Destination', 'Destinazione', 'Ziel', 'Bestemming', 'Destinació', 'Destino', 'Helmuga'],
+	['goToType', 'They go to', 'Van a', 'Vão para', 'Elles vont dans', 'Vanno in', 'Sie gehen nach', 'Ze gaan naar', 'Van a', 'Van a', 'Hona doaz'],
+	['folderNote', 'It is a folder of the gateway. In a container it has to be a mounted volume, or the backups go with it.', 'Es una carpeta del gateway. En un contenedor tiene que ser un volumen montado, o los backups se pierden con él.', 'É uma pasta do gateway. Em um contêiner tem que ser um volume montado, ou os backups se perdem com ele.', 'C’est un dossier du gateway. Dans un conteneur, ce doit être un volume monté, sinon les sauvegardes disparaissent avec lui.', 'È una cartella del gateway. In un container deve essere un volume montato, o i backup si perdono con esso.', 'Es ist ein Ordner des Gateways. In einem Container muss es ein eingebundenes Volume sein, sonst gehen die Backups mit ihm verloren.', 'Het is een map van de gateway. In een container moet het een gekoppeld volume zijn, anders verdwijnen de back-ups ermee.', 'És una carpeta del gateway. En un contenidor ha de ser un volum muntat, o les còpies es perden amb ell.', 'É un cartafol do gateway. Nun contedor ten que ser un volume montado, ou as copias pérdense con el.', 'Gatewayaren karpeta bat da. Edukiontzi batean muntatutako bolumen bat izan behar du, bestela babeskopiak harekin galtzen dira.'],
+	['plainSecret', 'The secret will be written in lambdaORM.yaml as it is. With {button} it is kept in the .env.', 'El secreto se va a escribir tal cual en lambdaORM.yaml. Con {button} se guarda en el .env.', 'O segredo será escrito como está em lambdaORM.yaml. Com {button} ele fica no .env.', 'Le secret sera écrit tel quel dans lambdaORM.yaml. Avec {button}, il est gardé dans le .env.', 'Il segreto sarà scritto così com’è in lambdaORM.yaml. Con {button} resta nel .env.', 'Das Geheimnis wird unverändert in lambdaORM.yaml geschrieben. Mit {button} bleibt es in der .env.', 'Het geheim wordt ongewijzigd in lambdaORM.yaml geschreven. Met {button} blijft het in de .env.', 'El secret s’escriurà tal qual a lambdaORM.yaml. Amb {button} es desa al .env.', 'O segredo escribirase tal cal en lambdaORM.yaml. Con {button} gárdase no .env.', 'Sekretua dagoen bezala idatziko da lambdaORM.yaml-en. {button} erabiliz, .env-en gordetzen da.'],
+	['save', 'Save', 'Guardar', 'Salvar', 'Enregistrer', 'Salva', 'Speichern', 'Opslaan', 'Desa', 'Gardar', 'Gorde'],
+	['doBackup', 'copy its data to the destination of its backups', 'copiar sus datos al destino de sus backups', 'copiar os seus dados para o destino dos seus backups', 'copier ses données vers la destination de ses sauvegardes', 'copiare i suoi dati nella destinazione dei suoi backup', 'die Daten an das Ziel der Backups kopieren', 'de gegevens naar de bestemming van de back-ups kopiëren', 'copiar les seves dades a la destinació de les seves còpies', 'copiar os seus datos ao destino das súas copias', 'bere datuak babeskopien helmugara kopiatu'],
+	['doRestore', 'choose one of its backups and restore it', 'elegir uno de sus backups y restaurarlo', 'escolher um dos seus backups e restaurá-lo', 'choisir une de ses sauvegardes et la restaurer', 'scegliere uno dei suoi backup e ripristinarlo', 'eines der Backups wählen und wiederherstellen', 'een van de back-ups kiezen en herstellen', 'triar una de les seves còpies i restaurar-la', 'escoller unha das súas copias e restaurala', 'bere babeskopietako bat aukeratu eta berreskuratu'],
+	['choose', 'Choose the backup to restore:', 'Elegí el backup a restaurar:', 'Escolha o backup a restaurar:', 'Choisissez la sauvegarde à restaurer :', 'Scegli il backup da ripristinare:', 'Wählen Sie das Backup zum Wiederherstellen:', 'Kies de back-up om te herstellen:', 'Tria la còpia a restaurar:', 'Escolle a copia a restaurar:', 'Aukeratu berreskuratu beharreko babeskopia:'],
 	['start', 'Back up now', 'Hacer un backup', 'Fazer backup', 'Sauvegarder', 'Esegui backup', 'Jetzt sichern', 'Nu back-up maken', 'Fer una còpia', 'Facer unha copia', 'Egin babeskopia'],
 	['stop', 'Stop', 'Detener', 'Parar', 'Arrêter', 'Ferma', 'Anhalten', 'Stoppen', 'Atura', 'Deter', 'Gelditu'],
 	['resume', 'Resume', 'Reanudar', 'Retomar', 'Reprendre', 'Riprendi', 'Fortsetzen', 'Hervatten', 'Reprèn', 'Retomar', 'Berrekin'],

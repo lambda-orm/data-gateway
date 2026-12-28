@@ -1496,7 +1496,7 @@ pub fn work_tool(name: &str) -> Option<Output> {
                 "The backups of the source and its restores",
                 json!({
                     "source": text("The source"),
-                    "destination": { "type": ["object", "null"], "description": "Where its backups go: { type, place } (null: its connection doesn't say it)" },
+                    "destination": { "type": ["object", "null"], "description": "Where its backups go: { type, place } (null: the source doesn't say it)" },
                     "backups": list("The last one first", backup_status()),
                     "restores": list("The restores in this source this gateway remembers", backup_status())
                 }),

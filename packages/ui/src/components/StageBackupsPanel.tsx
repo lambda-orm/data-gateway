@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { QueryApiPort, StageBackupsApiPort } from '../application/ports'
+import { AdminApiPort, QueryApiPort, StageBackupsApiPort } from '../application/ports'
 import { backupMessagesOf } from '../domain/backupI18n'
-import { BackupStatus, isGoing, progressOf, StageBackupStatus } from '../domain/backups'
+import { BackupStatus, hasBackup, isGoing, progressOf, StageBackupStatus } from '../domain/backups'
 import { format } from '../domain/i18n'
 import { formatBytes } from '../domain/results'
+import { BackupDestination, DestinationAdmin } from './BackupDestination'
 import { Modal } from './dialogs'
 import { useFollow, usePermissions } from './useBackups'
 
@@ -14,6 +15,8 @@ export interface StageBackupsPanelProps {
 	stage: string
 	theme?: 'light' | 'dark'
 	locale?: string
+	/** to say where the ones of each source go (with the action infrastructure.write) */
+	admin?: DestinationAdmin & Pick<AdminApiPort, 'stageRouting'>
 	/** it changes when the schema is reloaded: they are read again */
 	revision?: string | number
 	pollMs?: number
@@ -25,12 +28,15 @@ const errorOf = (e: any): string => e?.message ?? String(e)
  * The backups of a stage (docs/BACKUP.md): all its sources at once. How it goes, with each of its sources, and starting,
  * stopping, resuming, cancelling and deleting it. A source is restored from its own view.
  */
-export const StageBackupsPanel: React.FC<StageBackupsPanelProps> = ({ api, backups, schema, stage, theme, locale, revision, pollMs = 1000 }) => {
+export const StageBackupsPanel: React.FC<StageBackupsPanelProps> = ({ api, backups, schema, stage, theme, locale, admin, revision, pollMs = 1000 }) => {
 	const m = backupMessagesOf(locale)
 	const [found, setFound] = useState<StageBackupStatus[]>()
 	const [asked, setAsked] = useState<{ kind: 'cancel' | 'delete', status: StageBackupStatus }>()
 	// the sources of one that ended are seen when it is unfolded
 	const [open, setOpen] = useState<string[]>([])
+	const [configuring, setConfiguring] = useState(false)
+	// its sources that can have a backup
+	const [sources, setSources] = useState<string[]>([])
 	const [busy, setBusy] = useState(false)
 	const [error, setError] = useState<string>()
 	const permissions = usePermissions(api, schema, revision, setError)
@@ -51,6 +57,14 @@ export const StageBackupsPanel: React.FC<StageBackupsPanelProps> = ({ api, backu
 		if (allowed) read()
 		return () => { reading.current++ }
 	}, [read, allowed, revision])
+
+	const configures = !!admin?.stageRouting && !!permissions?.includes('infrastructure.write')
+	useEffect(() => {
+		if (!configures) return
+		let live = true
+		admin!.stageRouting!(schema, stage).then(r => { if (live) setSources([...new Set(r.sources.filter(s => hasBackup(s.dialect)).map(s => s.name))]) }, () => undefined)
+		return () => { live = false }
+	}, [admin, configures, schema, stage, revision])
 
 	const put = (now: StageBackupStatus) => setFound(all => (all ?? []).some(s => s.id === now.id) ? all!.map(s => s.id === now.id ? now : s) : [now, ...(all ?? [])])
 	const going = (found ?? []).filter(isGoing)
@@ -89,6 +103,7 @@ export const StageBackupsPanel: React.FC<StageBackupsPanelProps> = ({ api, backu
 			<div className="lw-toolbar">
 				<button type="button" className="lw-primary" disabled={!allowed || !found || !free} onClick={() => run(() => backups.start(schema, stage))}>{m.start}</button>
 				<button type="button" disabled={!allowed || busy} onClick={read}>{m.refresh}</button>
+				{sources.length > 0 && <button type="button" disabled={!free} onClick={() => { setError(undefined); setConfiguring(true) }}>{m.destination}…</button>}
 				<span className="lw-type">{m.stageNote}</span>
 			</div>
 			{!asked && notice}
@@ -134,6 +149,9 @@ export const StageBackupsPanel: React.FC<StageBackupsPanelProps> = ({ api, backu
 						})}
 					</tbody>
 				</table>
+			)}
+			{configuring && admin && (
+				<BackupDestination admin={admin} schema={schema} sources={sources} theme={theme} locale={locale} onClose={() => setConfiguring(false)} onSaved={() => setConfiguring(false)} />
 			)}
 			{asked && (
 				<Modal title={`${asked.kind === 'delete' ? m.delete : m.cancel}: ${when(asked.status.startedAt)}`} onClose={() => setAsked(undefined)} theme={theme}>

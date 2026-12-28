@@ -613,9 +613,11 @@ impl AdminService {
                 .get("name")
                 .and_then(serde_yaml_ng::Value::as_str)
                 .unwrap_or_default();
-            let connection = serde_yaml_ng::to_string(source.get("connection").unwrap_or(&serde_yaml_ng::Value::Null))
-                .unwrap_or_default();
-            for variable in variables_of(&connection) {
+            // its connection, and where its backups go
+            let texts = ["connection", "backup"]
+                .into_iter()
+                .filter_map(|key| serde_yaml_ng::to_string(source.get(key)?).ok());
+            for variable in texts.flat_map(|text| variables_of(&text)).collect::<BTreeSet<_>>() {
                 used.entry(variable).or_default().push(name.to_owned());
             }
         }

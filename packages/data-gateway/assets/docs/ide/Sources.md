@@ -38,8 +38,6 @@ It is edited as in a database IDE, in one of three ways:
 
 - **A password written in the form** is noticed: it would go to `lambdaORM.yaml` as it is. **Keep in a variable**
   writes the connection in the `.env` (a name like `ORM_MAIN_CNX` is suggested) and leaves `${NAME}` in the source.
-- **Backups** says where the [backups](#backups) of the source go: a folder of the gateway, an FTP or an S3, with its
-  fields. It is shown for the engines λORM copies.
 - **Test** asks the gateway to open the connection and says in how many ms (`Connected in 12 ms`), or why not
   (`Failed after 30 ms: …`). On a source saved as the schema serves it, it opens that one; on a connection being edited,
   it opens it once without saving it. It needs `infrastructure.write`.
@@ -107,6 +105,8 @@ under it.
 | [**pull…**](#pull) | brings its tables into the schema, and takes out what is gone |
 | [**drop…**](#drop) | drops its tables |
 | [**introspect…**, **incorporate…**](#drop) | an entity from a data file |
+| **backup** | starts a backup and shows how it goes; where they go is said in the tab Backups |
+| **restore…** | lists its whole backups: one is chosen, and the source it is restored in |
 
 ### push {#push}
 
@@ -146,8 +146,9 @@ comparison.
 
 ## Backups {#backups}
 
-The copies of this source, of the engines λORM can copy, where its [connection](#the-connection) says (**Set where they
-go** takes there when it doesn't). **Back up now** starts one, and its row says how it goes: its tables, rows and size.
+The copies of this source, of the engines λORM can copy, where the source says. **Destination…** says it
+(gateway and IDE 9.46.0 and 1.46.0): a folder of the gateway, an FTP or an S3, with its fields; a secret goes to the `.env` with its button `${ }`. It is
+written in the source, beside its connection, and needs `infrastructure.write`. **Back up now** starts a backup, and its row says how it goes: its tables, rows and size.
 
 | Button | What it does |
 | --- | --- |

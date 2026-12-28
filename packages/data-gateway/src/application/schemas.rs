@@ -311,7 +311,7 @@ impl ServedSchema {
     }
 }
 
-/// The connections that need a variable the environment of the gateway doesn't have, with the .env of the schema as it
+/// The connections (and the destinations of the backups) that need a variable the environment of the gateway doesn't have, with the .env of the schema as it
 /// is now: one set in management (the IDE, a schema just created) is used without restarting the gateway. Only the pool
 /// gets the value: the schema keeps its `${NAME}`, so nothing that writes it shows the value.
 fn connect_with_dot_env(orm: &Orm, workspace: &Path) -> Result<(), lambdaorm::Error> {
@@ -329,13 +329,17 @@ fn connect_with_dot_env(orm: &Orm, workspace: &Path) -> Result<(), lambdaorm::Er
         let (Some(dialect), Ok(connection)) = (source.dialect, serde_json::to_value(&source.connection)) else {
             continue;
         };
-        if !connection.to_string().contains("${") {
-            continue;
-        }
         // a variable that is nowhere: λORM says which one when the source is used
-        if let Ok(solved) = super::admin::connections::connection_of(dialect, &connection, &variables) {
+        let connection = Some(connection)
+            .filter(|c| c.to_string().contains("${"))
+            .and_then(|c| super::admin::connections::connection_of(dialect, &c, &variables).ok());
+        let backup = Some(&source.backup)
+            .filter(|b| b.to_json().contains("${"))
+            .map(|b| super::admin::connections::solved(b, &variables));
+        if connection.is_some() || backup.is_some() {
             orm.connections().load(&lambdaorm_base::Source {
-                connection: solved,
+                connection: connection.unwrap_or_else(|| source.connection.clone()),
+                backup: backup.unwrap_or_else(|| source.backup.clone()),
                 ..source.clone()
             })?;
         }

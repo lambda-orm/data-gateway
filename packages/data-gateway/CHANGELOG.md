@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.46.0 (2026-12-28)
+
+- **Where the backups of a source go is of the source** (`backup: { type: file | ftp | s3, … }`), beside its connection: it is said also when the
+  connection is a variable. Its values can be variables of the `.env`. The `backup` of a connection still works.
+
 ### 9.45.0 (2026-12-28)
 
 - **Backups of the sources**, and their restore: to a folder of the gateway, an FTP or an S3 (`backup` in the connection of the source), through

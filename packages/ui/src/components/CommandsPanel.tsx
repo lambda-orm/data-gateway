@@ -8,6 +8,7 @@ import { viewRoleOf } from '../domain/queryOptions'
 import { toYaml } from '../domain/results'
 import { Icons, Modal } from './dialogs'
 import { BuildDialog } from './BuildDialog'
+import { useBackupActions } from './BackupActions'
 import { StageBackupsPanel } from './StageBackupsPanel'
 import { backupMessagesOf } from '../domain/backupI18n'
 import { FormPlaceContext } from './FormPlace'
@@ -44,7 +45,7 @@ export interface CommandsPanelProps {
 	/** changes when its role or its stage is chosen elsewhere (the options of a query): its choices follow */
 	scopeRevision?: number
 	/** of a stage: its backups (a gateway that has them) */
-	api?: Pick<QueryApiPort, 'whoami' | 'stageBackups'>
+	api?: Pick<QueryApiPort, 'whoami' | 'backups' | 'stageBackups'>
 	theme?: 'light' | 'dark'
 	/** it changes when the schema is reloaded */
 	revision?: string | number
@@ -229,7 +230,8 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 	const waits = busy || anyRunning
 	const item = (key: string, name: string, icon: React.ReactNode, onRun: () => void, asks = false, command = key as CommandName): ActionItem =>
 		({ key, name, icon, onRun, asks, text: (m as any)[`cmd_${key}`], allowed: !summary || !!summary.can[command], disabled: !summary || waits })
-	const actions: ActionItem[] = stageName
+	const ofBackups = useBackupActions({ api, schema, owner: stageName ? { stage: stageName } : undefined, locale, revision, onBackups: () => showTab('backups') })
+	const ownActions: ActionItem[] = stageName
 		? [
 			item('fetch', 'fetch', <Icons.compare size={18} />, () => start('fetch')),
 			item('push', 'push', <Icons.push size={18} />, () => ask('push'), true),
@@ -246,6 +248,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 			...(canBuild ? [{ ...item('build', 'build', <Icons.code size={18} />, () => setForm('build'), true), allowed: true, disabled: busy }] : []),
 			{ ...item('version', 'version', <Icons.info size={18} />, () => start('version')), disabled: !summary || busy }
 			]
+	const actions = [...ownActions.map(it => ({ ...it, onRun: () => { ofBackups.clear(); it.onRun() } })), ...ofBackups.actions]
 	// the rows of a stage, in the Import and the Export of the bar too: what they ask or answer is in its Actions
 	const offered = (key: string) => { const it = actions.find(x => x.key === key); return stageName && it?.allowed ? [{ of: 'rows' as const, label: 'JSON', disabled: it.disabled, run: () => { showTab('actions'); it.onRun() } }] : [] }
 	useBarItems({ exports: offered('export'), imports: offered('import') })
@@ -383,11 +386,11 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 				</Modal>
 			)}
 			{tab === 'backups' && stageName && api?.stageBackups && (
-				<StageBackupsPanel api={api} backups={api.stageBackups} schema={schema} stage={stageName} theme={theme} locale={locale} revision={revision} />
+				<StageBackupsPanel admin={admin} api={api} backups={api.stageBackups} schema={schema} stage={stageName} theme={theme} locale={locale} revision={revision} />
 			)}
 			{tab === 'actions' && (
 				<>
-					<ActionList actions={actions} at={at} detail={detail} locale={locale} />
+					<ActionList actions={actions} at={ofBackups.at ?? at} detail={ofBackups.detail ?? detail} locale={locale} />
 					<h4>{m.jobs}</h4>
 					{jobs.length === 0
 						? <p className="lw-type">{m.noJobs}</p>
@@ -395,7 +398,7 @@ export const CommandsPanel: React.FC<CommandsPanelProps> = ({ admin, schema, can
 							<table className="lw-table lw-jobs">
 								<tbody>
 									{jobs.map(job => (
-										<tr key={job.id} onClick={() => admin.job(schema, job.id).then(found => { setBuilt(undefined); setPreview(undefined); setOpen(found) }, () => undefined)} className={open?.id === job.id ? 'lw-active' : undefined}>
+										<tr key={job.id} onClick={() => admin.job(schema, job.id).then(found => { ofBackups.clear(); setBuilt(undefined); setPreview(undefined); setOpen(found) }, () => undefined)} className={open?.id === job.id ? 'lw-active' : undefined}>
 											<td>{job.command}</td>
 											<td>{job.stage ?? ''}</td>
 											<td className={job.status === 'failed' ? 'lw-error-text' : undefined}>{m[job.status]}</td>

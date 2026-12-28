@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { QueryApiPort } from '../application/ports'
 
 /** the permissions of who is connected in a schema; undefined while they are read */
-export const usePermissions = (api: Pick<QueryApiPort, 'whoami'>, schema: string, revision: unknown, onError: (error: string) => void): string[] | undefined => {
+export const usePermissions = (api: Pick<QueryApiPort, 'whoami'> | undefined, schema: string, revision: unknown, onError: (error: string) => void): string[] | undefined => {
 	const [permissions, setPermissions] = useState<string[]>()
 	useEffect(() => {
+		if (!api) return
 		let live = true
 		api.whoami(schema).then(who => { if (live) setPermissions(who.permissions) }, e => { if (live) onError(e?.message ?? String(e)) })
 		return () => { live = false }

@@ -157,7 +157,7 @@ A click on a stage opens **Stage name**. It is edited as a whole: what is change
   takes one out, **Add source** adds one.
 - **Config:** the stage as the `lambdaORM.yaml` has it, in YAML.
 - **Actions:** the commands on all the databases of the stage.
-- **Backups:** (gateway 9.45.0) the backups of all its sources at once, with how each one goes: **Back up now**, **Stop**,
+- **Backups:** (gateway 9.45.0) the backups of all its sources at once, with how each one goes: **Destination…** (where the ones of each source go), **Back up now**, **Stop**,
   **Resume**, **Cancel…** and **Delete…**. Each source is restored from [its own tab](Sources.md). It needs the action
   `backup`; deleting one, `destructive` too.
 
@@ -173,6 +173,8 @@ A click on a stage opens **Stage name**. It is edited as a whole: what is change
 | **export → data/** | the data of the stage, to `data/` of the workspace | runs at once |
 | **import…** | an export file into the stage | asks for the file, then shows the rows it will write |
 | **seed…** | inserts the rows of the seed files of the stage that are not there yet | shows its files |
+| **backup** | a [backup](Sources.md) of all its sources | shows how each one goes |
+| **restore…** | restores one of its backups | lists them; then, which of its sources |
 | **migrations** | the history of the migrations of the stage: version, source, applied or undone, when and who; **go back here** on an applied version runs **migrate**, which undoes the later ones | runs at once; **migrate** shows the sentences of the undo |
 
 To run one that shows first what it will do:

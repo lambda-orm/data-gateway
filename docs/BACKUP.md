@@ -6,14 +6,18 @@ WebSocket, MCP and in the IDE. What each engine copies, and how, is in the `docs
 
 ## Where they go
 
-In the connection of the source, in `backup`:
+In the source, in `backup`; the IDE writes it from the tab Backups of the source or of the stage (**Destination…**):
 
 ```yaml
-connection:
-  host: db
-  database: shop
+- name: shop
+  dialect: PostgreSQL
+  mapping: shop
+  connection: ${SHOP_CNX}
   backup: { type: s3, bucket: backups, region: eu-west-1, accessKeyId: ${S3_KEY}, secretAccessKey: ${S3_SECRET}, path: shop }
 ```
+
+Its variables are the ones of the connections: of the environment of the gateway or of the `.env` of the schema. In 9.45.0
+it was part of the connection (`connection.backup`): it still works, and the one of the source wins.
 
 | `type` | Data |
 | --- | --- |
@@ -62,7 +66,7 @@ All the sources of a stage at once, each to its destination and with the same id
 | `POST` | `/stages/{stage}/backups/{id}/cancel` | cancels all of them: nothing is kept, neither of the ones that had finished | `backup` |
 | `DELETE` | `/stages/{stage}/backups/{id}` | deletes it, of all its sources | `backup`, `destructive` |
 
-- **They all start or none does**: 400 if the connection of one doesn't say where it goes, 409 if one is busy. The
+- **They all start or none does**: 400 if one doesn't say where it goes, 409 if one is busy. The
   sources without backup (an API) are in `skipped`.
 - It is `completed` when every source is. If one fails, the others go on, and the stage can be resumed.
 - Each source is of its own instant: there is no common one to several databases.

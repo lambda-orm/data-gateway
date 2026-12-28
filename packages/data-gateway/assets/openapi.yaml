@@ -602,7 +602,7 @@ paths:
                 $ref: '#/components/schemas/StageBackupStatus'
           description: Ok
         "400":
-          description: The connection of one of its sources does not say where the backups go, or none of them has a backup
+          description: One of its sources does not say where its backups go, or none of them has a backup
         "403":
           description: The credential lacks the action backup or the stage (ForbiddenError)
         "404":
@@ -816,7 +816,7 @@ paths:
       - backup
     post:
       operationId: backupStart
-      summary: Starts the backup of a source where its connection says (connection.backup); it runs on its own
+      summary: Starts the backup of a source where it says (its backup); it runs on its own
       parameters:
       - explode: false
         in: path
@@ -840,7 +840,7 @@ paths:
                 $ref: '#/components/schemas/BackupStatus'
           description: Ok
         "400":
-          description: Its connection does not say where the backups go, or its dialect has no backup
+          description: It does not say where its backups go, or its dialect has no backup
         "403":
           description: The credential lacks the action backup (ForbiddenError)
         "404":
@@ -1442,7 +1442,7 @@ components:
         destination:
           type: object
           nullable: true
-          description: Where they go (null when the connection of the source does not say it)
+          description: Where they go (null when the source does not say it)
           properties:
             type: { type: string, enum: [file, ftp, s3] }
             place: { type: string }

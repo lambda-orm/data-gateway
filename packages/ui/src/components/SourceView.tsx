@@ -24,6 +24,7 @@ import { ExpressionView } from './ExpressionView'
 import { Icons, Modal } from './dialogs'
 import { Steps } from './Steps'
 import { recentTab, rememberTab } from './useRecentTab'
+import { useBackupActions } from './BackupActions'
 import { BackupsPanel } from './BackupsPanel'
 import { backupMessagesOf } from '../domain/backupI18n'
 import { hasBackup } from '../domain/backups'
@@ -376,7 +377,11 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	)
 	const item = (key: 'fetch' | 'push' | 'pull' | 'drop' | 'introspect' | 'incorporate', icon: React.ReactNode, onRun: () => void): ActionItem =>
 		({ key, name: key === 'fetch' ? m.compare : key, icon, onRun, asks: key !== 'fetch', text: a[`src_${key}`], allowed: !summary || !!summary.can[key], disabled: !can(key) })
-	const actions: ActionItem[] = [
+	const ofBackups = useBackupActions({
+		api, schema, owner: withBackups ? { source, targets } : undefined, locale, revision, disabled: disconnected,
+		onBackups: () => { rememberTab('backups'); setView({ tab: 'backups' }) }
+	})
+	const ownActions: ActionItem[] = [
 		...(onWizard ? [{ key: 'wizard', name: sourceWizardMessagesOf(locale).title, icon: <Icons.wizard size={18} />, text: a.src_wizard, allowed: true, disabled: disconnected, onRun: onWizard }] : []),
 		item('fetch', <Icons.compare size={18} />, () => { setAction(undefined); setJob(undefined); compare() }),
 		item('push', <Icons.push size={18} />, () => askPush()),
@@ -385,6 +390,7 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 		item('introspect', <Icons.introspect size={18} />, () => setAction({ kind: 'introspect', name: '' })),
 		item('incorporate', <Icons.incorporate size={18} />, () => setAction({ kind: 'incorporate', name: '' }))
 	]
+	const actions = [...ownActions.map(it => ({ ...it, onRun: () => { ofBackups.clear(); it.onRun() } })), ...ofBackups.actions]
 	// what an action asks or answers, under it
 	const at = action?.kind ?? job?.command ?? 'fetch'
 	const comparedNote = compareError ? <div className="lw-notice" role="alert">{compareError}</div> : comparing ? <p className="lw-type">{m.comparing}</p> : summaryLine
@@ -587,14 +593,14 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 
 			{tab === 'backups' && withBackups && (
 				<BackupsPanel api={api} backups={api.backups!} schema={schema} source={source} theme={theme} locale={locale} revision={revision} disconnected={disconnected}
-					targets={targets} onConfigure={() => setView({ tab: 'connection' })} />
+					targets={targets} admin={admin} />
 			)}
 
 			{tab === 'actions' && (
 				<div className="lw-view">
 					{stageChoice && <div className="lw-toolbar">{stageChoice}</div>}
 					{routings && where.length === 0 && <p className="lw-muted">{m.inNoStage}</p>}
-					<ActionList actions={actions} at={at} detail={detail} locale={locale} />
+					<ActionList actions={actions} at={ofBackups.at ?? at} detail={ofBackups.detail ?? detail} locale={locale} />
 				</div>
 			)}
 
