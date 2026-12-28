@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.45.0 (Unreleased)
+
+- **Backups of the sources**, and their restore: to a folder of the gateway, an FTP or an S3 (`backup` in the connection of the source), through
+  its connection, without tools of the engine. Started, followed, stopped, resumed, cancelled, restored and deleted by REST
+  (`/{schema}/sources/{source}/backups`, in the Swagger), by WebSocket (`backups.*`) and by MCP (`backup_*`).
+- **The actions `backup` and `restore`** of a role; what loses data also needs `destructive`. A role with all the actions (`'*'`) has them.
+- The WebSocket of management tells `backup.started` and `backup.finished`, and a listener of a project can be `on: [backup, restore]`.
+
 ### 9.44.0 (2026-12-28)
 
 - **The roles of an identity provider with names of its own**: `principal.roles.map` of `adapter: jwt` says which roles of the gateway each one gives

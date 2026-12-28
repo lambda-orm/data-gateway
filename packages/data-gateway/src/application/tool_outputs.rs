@@ -287,6 +287,52 @@ fn def(name: &str) -> Value {
     }
 }
 
+fn backup_status() -> Value {
+    object(
+        "A backup or a restore",
+        json!({
+            "id": text("Its id"),
+            "kind": { "type": "string", "enum": ["backup", "restore"], "description": "What it is" },
+            "source": text("The source (of a restore: the one it is restored in)"),
+            "dialect": text("Its dialect"),
+            "state": { "type": "string", "enum": ["running", "stopping", "stopped", "cancelling", "cancelled", "completed", "failed"], "description": "How it is" },
+            "startedAt": text("When it started (ISO 8601)"),
+            "finishedAt": text("When it ended (ISO 8601)"),
+            "objects": integer("The tables, collections, views… it has"),
+            "objectsDone": integer("Those done"),
+            "current": text("The one it is on"),
+            "rows": integer("The rows done"),
+            "estimatedRows": integer("What the database estimates: it may be less than what there is"),
+            "bytes": integer("What it takes where it is kept, compressed"),
+            "consistent": boolean("All of it is of one instant"),
+            "error": text("Why it failed"),
+            "warnings": texts("What didn't make it fail: something of the database that isn't copied, a listener that failed")
+        }),
+        &[
+            "id",
+            "kind",
+            "source",
+            "dialect",
+            "state",
+            "startedAt",
+            "objects",
+            "objectsDone",
+            "rows",
+            "estimatedRows",
+            "bytes",
+            "consistent",
+        ],
+    )
+}
+
+fn backup_example() -> Value {
+    json!({
+        "id": "20261228T101500Z-1a2b3c4d", "kind": "backup", "source": "main", "dialect": "PostgreSQL",
+        "state": "completed", "startedAt": "2026-12-28T10:15:00Z", "finishedAt": "2026-12-28T10:15:09Z",
+        "objects": 12, "objectsDone": 12, "rows": 48210, "estimatedRows": 48210, "bytes": 1830214, "consistent": true
+    })
+}
+
 // ─── the tools of a schema ───────────────────────────────────────────────────
 
 const ROWS_NOTE: &str = "The text content has the value as REST answers it (a list of rows, an object or a number); structuredContent wraps it in an object.";
@@ -1393,6 +1439,35 @@ pub fn work_tool(name: &str) -> Option<Output> {
             );
         }
         "job_get" => return same("admin_job", "A job of a command, with its result when it ended"),
+        "backup_list" => (
+            Wrap::Object,
+            output(
+                "The backups of the source and its restores",
+                json!({
+                    "source": text("The source"),
+                    "destination": { "type": ["object", "null"], "description": "Where its backups go: { type, place } (null: its connection doesn't say it)" },
+                    "backups": list("The last one first", backup_status()),
+                    "restores": list("The restores in this source this gateway remembers", backup_status())
+                }),
+                &["source", "destination", "backups", "restores"],
+                json!([{ "source": "main", "destination": { "type": "s3", "place": "s3://backups/shop" }, "backups": [backup_example()], "restores": [] }]),
+            ),
+        ),
+        "backup_delete" => (
+            Wrap::Object,
+            output(
+                "The backup deleted",
+                json!({ "id": text("Its id"), "source": text("Its source"), "deleted": boolean("It is no longer there") }),
+                &["id", "source", "deleted"],
+                json!([{ "id": "20261228T101500Z-1a2b3c4d", "source": "main", "deleted": true }]),
+            ),
+        ),
+        "backup_get" | "backup_start" | "backup_stop" | "backup_resume" | "backup_cancel" | "backup_restore" => {
+            let mut status = backup_status();
+            status["description"] = Value::from("How the backup or the restore goes");
+            status["examples"] = json!([backup_example()]);
+            (Wrap::Object, status)
+        }
         _ => return None,
     };
     Some(Output { wrap, schema })

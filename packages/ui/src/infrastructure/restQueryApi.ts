@@ -7,7 +7,7 @@ const namesOf = (list: unknown): string[] => Array.isArray(list)
 	? list.map(item => typeof item === 'string' ? item : (item as { name?: unknown })?.name).filter((name): name is string => typeof name === 'string')
 	: []
 import type { TraceEvent } from '../domain/trace'
-import { Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload, MappingInfo, StreamOutcome } from '../application/ports'
+import { BackupsApiPort, Options, QueryApiPort, SchemaInfo, FileProperty, SignedUpload, MappingInfo, StreamOutcome } from '../application/ports'
 
 export type HeadersProvider = () => Record<string, string> | Promise<Record<string, string>>
 
@@ -35,10 +35,25 @@ export class RestQueryApi implements QueryApiPort {
 		return `${this.baseUrl}${schema ? `/${schema}` : ''}${path}`
 	}
 
-	private async request (url: string, body?: unknown, accept: 'json' | 'text' = 'json'): Promise<any> {
+	public readonly backups: BackupsApiPort = {
+		list: (schema, source) => this.request(this.sourceUrl(schema, source, 'backups')),
+		status: (schema, source, kind, id) => this.request(this.sourceUrl(schema, source, `${kind}s`, id)),
+		start: (schema, source, request = {}) => this.request(this.sourceUrl(schema, source, 'backups'), request),
+		stop: (schema, source, id) => this.request(this.sourceUrl(schema, source, 'backups', id, 'stop'), {}),
+		resume: (schema, source, id) => this.request(this.sourceUrl(schema, source, 'backups', id, 'resume'), {}),
+		cancel: (schema, source, kind, id) => this.request(this.sourceUrl(schema, source, `${kind}s`, id, 'cancel'), {}),
+		restore: (schema, source, id, request = {}) => this.request(this.sourceUrl(schema, source, 'backups', id, 'restore'), request),
+		delete: (schema, source, id) => this.request(this.sourceUrl(schema, source, 'backups', id), undefined, 'json', 'DELETE')
+	}
+
+	private sourceUrl (schema: string, source: string, ...path: string[]): string {
+		return this.url(schema, ['', 'sources', source, ...path].map(encodeURIComponent).join('/'))
+	}
+
+	private async request (url: string, body?: unknown, accept: 'json' | 'text' = 'json', method = body !== undefined ? 'POST' : 'GET'): Promise<any> {
 		const headers: Record<string, string> = { ...(await this.headers()) }
 		if (body !== undefined) headers['content-type'] = 'application/json'
-		const response = await this.fetcher(url, { method: body !== undefined ? 'POST' : 'GET', headers, body: body !== undefined ? JSON.stringify(body) : undefined })
+		const response = await this.fetcher(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined })
 		const text = await response.text()
 		if (!response.ok) {
 			let error: any = {}

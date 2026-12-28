@@ -165,6 +165,8 @@ pub struct ServedSchema {
     pub data_changes: broadcast::Sender<Arc<Vec<DataChange>>>,
     /// the answers of the queries of the keys of the context its clients chose, until when each is kept
     pub context_kept: std::sync::Mutex<std::collections::HashMap<String, (bool, Instant)>>,
+    /// the backups of its sources: those running go on when it is loaded again
+    backups: Arc<lambdaorm::backup::Backups>,
 }
 
 impl std::fmt::Debug for ServedSchema {
@@ -191,7 +193,9 @@ impl ServedSchema {
             restarts: 0,
             pending: None,
         };
+        let backups = super::backups::of_schema(&path, &events);
         ServedSchema {
+            backups,
             path,
             workspace,
             settings,
@@ -256,7 +260,7 @@ impl ServedSchema {
     /// Loads (or reloads) its λORM from the workspace. A reload that fails keeps the one serving: its error is
     /// `pending`; a first load that fails leaves the schema in error.
     pub async fn load(&self) -> GatewayResult<()> {
-        let loaded = load_orm(&self.workspace).await;
+        let loaded = load_orm_with(&self.workspace, Some(Arc::clone(&self.backups))).await;
         let serving = self.orm.read().expect("schema orm").is_some();
         match loaded {
             Ok(orm) => {
@@ -269,8 +273,10 @@ impl ServedSchema {
                 self.set_state("ready", None, None);
                 if let Some(old) = old {
                     // the requests in flight finish with it; its pools close when the last one leaves
+                    let backups = Arc::clone(&self.backups);
                     tokio::spawn(async move {
                         tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                        super::backups::ended(&backups).await;
                         let _ = old.end().await;
                     });
                 }
@@ -297,6 +303,7 @@ impl ServedSchema {
     }
 
     pub async fn stop(&self) {
+        super::backups::stop_all(&self.backups).await;
         let orm = self.orm.write().expect("schema orm").take();
         if let Some(orm) = orm {
             let _ = orm.end().await;
@@ -337,10 +344,18 @@ fn connect_with_dot_env(orm: &Orm, workspace: &Path) -> Result<(), lambdaorm::Er
 }
 
 pub(crate) async fn load_orm(workspace: &Path) -> GatewayResult<Orm> {
+    load_orm_with(workspace, None).await
+}
+
+async fn load_orm_with(workspace: &Path, backups: Option<Arc<lambdaorm::backup::Backups>>) -> GatewayResult<Orm> {
     let source = workspace.to_string_lossy().into_owned();
     // loading reads and checks the schema (files, expressions): off the threads of the requests
     let orm = tokio::task::spawn_blocking(move || {
-        let mut orm = Orm::new();
+        let mut dependencies = lambdaorm::orm::infrastructure::default_dependencies();
+        if let Some(backups) = backups {
+            dependencies.backups = backups;
+        }
+        let mut orm = Orm::with_dependencies(dependencies);
         orm.init(&source)?;
         // a schema without `infrastructure.observability` is traced and measured as the gateway (L73): its spans
         // under the request's, its metrics with the gateway's

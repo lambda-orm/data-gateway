@@ -48,6 +48,14 @@ pub const METHODS: &[&str] = &[
     "stage.exists",
     "stage.export",
     "stage.import",
+    "backups.list",
+    "backups.get",
+    "backups.start",
+    "backups.stop",
+    "backups.resume",
+    "backups.cancel",
+    "backups.delete",
+    "backups.restore",
 ];
 
 fn text<'a>(params: &'a Value, name: &str) -> GatewayResult<&'a str> {
@@ -143,6 +151,9 @@ pub async fn dispatch(
                 .stage_import(ctx, &stage, p.get("data").unwrap_or(&Value::Null))
                 .await?;
             Value::Null
+        }
+        backups if METHODS.contains(&backups) && backups.starts_with("backups.") => {
+            schema.backup(ctx, &backups["backups.".len()..], p).await?
         }
         other => {
             return Err(GatewayError::rpc(-32601, format!("method \"{other}\" not found")));

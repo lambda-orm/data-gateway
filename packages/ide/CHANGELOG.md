@@ -1,5 +1,10 @@
 # Changelog
 
+### 1.45.0 (Unreleased)
+
+- **The backups of a source** in a tab of its own: started, followed, stopped, resumed, cancelled, restored (also in another source) and deleted.
+  The form of its connection says where they go: a folder of the gateway, an FTP or an S3. It needs the gateway 9.45.0.
+
 ### 1.44.0 (2026-12-27)
 
 - **Public sources**: the known schemas mark the databases, APIs and MCP servers that anyone can use, with a filter for them, and the

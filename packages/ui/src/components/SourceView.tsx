@@ -24,11 +24,14 @@ import { ExpressionView } from './ExpressionView'
 import { Icons, Modal } from './dialogs'
 import { Steps } from './Steps'
 import { recentTab, rememberTab } from './useRecentTab'
+import { BackupsPanel } from './BackupsPanel'
+import { backupMessagesOf } from '../domain/backupI18n'
+import { hasBackup } from '../domain/backups'
 import { isApiDialect } from '../domain/sourceWizard'
 
 /** How the view of a source was left (kept with its tab): its tab, the stage of its diagram, physical or logical */
 export interface SourceViewState {
-	tab?: 'information' | 'connection' | 'list' | 'diagram' | 'actions'
+	tab?: 'information' | 'connection' | 'list' | 'diagram' | 'actions' | 'backups'
 	stage?: string
 	logical?: boolean
 }
@@ -83,9 +86,11 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 	// an API (Http, Grpc, Mcp): no tables; push, drop and truncate do nothing on it, read and fetch have nothing to read
 	const isApi = isApiDialect(dialect)
 	// the last tab chosen, as it opened; asked to edit or remove it, its form
-	const [opened] = useState(() => editRequest !== undefined ? undefined : recentTab(['information', 'connection', 'list', 'diagram', 'actions'] as const))
+	const [opened] = useState(() => editRequest !== undefined ? undefined : recentTab(['information', 'connection', 'list', 'diagram', 'actions', 'backups'] as const))
 	const asked = view?.tab ?? opened ?? 'information'
-	const tab = isApi && asked === 'actions' ? 'information' : asked
+	// the backups it can have: of a dialect λORM copies, in a gateway that has them
+	const withBackups = !!api.backups && hasBackup(dialect)
+	const tab = (isApi && asked === 'actions') || (dialect && !withBackups && asked === 'backups') ? 'information' : asked
 	const [bar, setBar] = useState<HTMLElement | null>(null)
 	const inModel = tab === 'list' || tab === 'diagram'
 	const modelHere = inModel && !!canEditModel && !!admin.patchSchemaAll
@@ -135,6 +140,8 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 		return () => { live = false }
 	}, [admin, api, schema, source, revision, saves])
 
+	// where a backup of it can be restored: the sources of its dialect
+	const targets = useMemo(() => [...new Set((routings ?? []).flatMap(r => r.sources).filter(s => s.dialect === dialect && s.name !== source).map(s => s.name))], [routings, dialect, source])
 	const where = useMemo(() => stagesOfSource(source, routings ?? []), [source, routings])
 	const stage = view?.stage && where.some(w => w.stage === view.stage) ? view.stage : where[0]?.stage
 	const routing = routings?.find(r => r.stage === stage)
@@ -536,8 +543,8 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 			<div className="lw-header">
 				<div className="lw-title-row"><h2 className="lw-title">{source}</h2><code>/{schema}</code></div>
 				<div className="lw-toolbar" role="tablist" aria-label={source}>
-					{(['information', 'connection', 'list', 'diagram', ...(isApi ? [] : ['actions' as const])] as const).map(key => (
-						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => { rememberTab(key); setView({ tab: key }) }}>{key === 'information' ? <Icons.info size={14} /> : key === 'connection' ? <Icons.sources size={14} /> : key === 'list' ? <Icons.list size={14} /> : key === 'diagram' ? <Icons.diagram size={14} /> : <Icons.run size={14} />}{key === 'actions' ? a.actions : key === 'connection' ? 'Connection' : key === 'list' ? `${a.viewList}${drawnNames ? ` (${drawnNames.length})` : ''}` : m[key]}</button>
+					{(['information', 'connection', 'list', 'diagram', ...(isApi ? [] : ['actions' as const]), ...(withBackups ? ['backups' as const] : [])] as const).map(key => (
+						<button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'lw-active' : ''} onClick={() => { rememberTab(key); setView({ tab: key }) }}>{key === 'information' ? <Icons.info size={14} /> : key === 'connection' ? <Icons.sources size={14} /> : key === 'list' ? <Icons.list size={14} /> : key === 'diagram' ? <Icons.diagram size={14} /> : key === 'backups' ? <Icons.exportData size={14} /> : <Icons.run size={14} />}{key === 'actions' ? a.actions : key === 'backups' ? backupMessagesOf(locale).title : key === 'connection' ? 'Connection' : key === 'list' ? `${a.viewList}${drawnNames ? ` (${drawnNames.length})` : ''}` : m[key]}</button>
 					))}
 				</div>
 				<span className="lw-form-bar" ref={setBar}>
@@ -576,6 +583,11 @@ export const SourceView: React.FC<SourceViewProps> = ({ admin, api, schema, sour
 						</table>
 					)}
 				</div>
+			)}
+
+			{tab === 'backups' && withBackups && (
+				<BackupsPanel api={api} backups={api.backups!} schema={schema} source={source} theme={theme} locale={locale} revision={revision} disconnected={disconnected}
+					targets={targets} onConfigure={() => setView({ tab: 'connection' })} />
 			)}
 
 			{tab === 'actions' && (

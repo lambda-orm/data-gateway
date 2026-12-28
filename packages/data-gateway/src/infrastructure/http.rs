@@ -491,6 +491,13 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
         ),
         (Method::GET, ["sources"]) => answer(schema.sources(&ctx), beautiful),
         (Method::GET, ["sources", name]) => answer(schema.source(&ctx, name), beautiful),
+        // the backups of a source and their restores (docs/BACKUP.md)
+        (method, ["sources", source, "backups", rest @ ..]) => {
+            backups(t, req, schema, &ctx, &method, source, rest).await
+        }
+        (method, ["sources", source, "restores", rest @ ..]) => {
+            restores(t, req, schema, &ctx, &method, source, rest).await
+        }
         (Method::GET, ["entities"]) => answer(
             schema.entities_in(&ctx, req.query.get("view").map(String::as_str)),
             beautiful,
@@ -545,6 +552,81 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
             )
         }
     }
+}
+
+/// The body of a request on the backups (it may have none), with its source and the id of the route
+fn backup_params(req: &Req, source: &str, more: &[(&str, &str)]) -> GatewayResult<Value> {
+    let mut params = if req.body.is_empty() { json!({}) } else { req.json()? };
+    let Some(map) = params.as_object_mut() else {
+        return Err(GatewayError::bad_request("the body is an object"));
+    };
+    map.insert("source".into(), Value::from(source));
+    for (key, value) in more {
+        map.insert((*key).to_owned(), Value::from(*value));
+    }
+    Ok(params)
+}
+
+/// What starts something answers 202, with how it goes
+async fn backup_answer(
+    req: &Req,
+    schema: &Arc<ServedSchema>,
+    ctx: &Ctx,
+    operation: &str,
+    params: GatewayResult<Value>,
+) -> Response {
+    let result = match params {
+        Ok(params) => schema.backup(ctx, operation, &params).await,
+        Err(error) => Err(error),
+    };
+    match result {
+        Ok(status) if matches!(operation, "start" | "resume" | "restore") => {
+            json_response(202, &status, req.beautiful())
+        }
+        other => answer(other, req.beautiful()),
+    }
+}
+
+/// `/sources/{source}/backups`: list, start; `/{id}`: how it goes, delete, stop, resume, cancel, restore
+async fn backups(
+    t: &HttpTransport,
+    req: &Req,
+    schema: &Arc<ServedSchema>,
+    ctx: &Ctx,
+    method: &Method,
+    source: &str,
+    rest: &[&str],
+) -> Response {
+    let (operation, more) = match (method, rest) {
+        (&Method::GET, []) => ("list", vec![]),
+        (&Method::POST, []) => ("start", vec![]),
+        (&Method::GET, [id]) => ("get", vec![("id", *id), ("kind", "backup")]),
+        (&Method::DELETE, [id]) => ("delete", vec![("id", *id)]),
+        (&Method::POST, [id, action @ ("stop" | "resume" | "cancel" | "restore")]) => {
+            (*action, vec![("id", *id), ("kind", "backup")])
+        }
+        _ => return not_a_route(t, req),
+    };
+    backup_answer(req, schema, ctx, operation, backup_params(req, source, &more)).await
+}
+
+/// `/sources/{source}/restores/{id}`: how the restore of a backup in this source goes; `/cancel`
+async fn restores(
+    t: &HttpTransport,
+    req: &Req,
+    schema: &Arc<ServedSchema>,
+    ctx: &Ctx,
+    method: &Method,
+    source: &str,
+    rest: &[&str],
+) -> Response {
+    let (operation, id) = match (method, rest) {
+        (&Method::GET, [id]) => ("get", *id),
+        (&Method::POST, [id, "cancel"]) => ("cancel", *id),
+        _ => return not_a_route(t, req),
+    };
+    let more = [("id", id), ("kind", "restore")];
+    backup_answer(req, schema, ctx, operation, backup_params(req, source, &more)).await
 }
 
 /// A read in streaming as NDJSON: a row a line, then {"@end":{"rows":n}}; an error before the first batch is the usual

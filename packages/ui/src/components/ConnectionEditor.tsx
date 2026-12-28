@@ -6,6 +6,8 @@ import {
 	modeOf, plainSecretIn, rawOf, suggestedFieldVariable, suggestedVariable, takesVariable, variableOf, variableValueOf
 } from '../domain/connectionForm'
 
+import { backupOf, Destination, DESTINATION_TYPES, destinationFields, destinationOf, DestinationType, hasBackup } from '../domain/backups'
+
 export interface ConnectionEditorProps {
 	admin: AdminApiPort
 	schema: string
@@ -121,6 +123,41 @@ const Fields: React.FC<{ fields: ConnectionField[], form: ConnectionForm, editab
 	</>
 )
 
+/** where the backups of the source go (its `backup`): a folder of the gateway, an FTP or an S3, with its fields */
+const BackupFields: React.FC<{ form: ConnectionForm, editable: boolean, m: ConnectionMessages, prefix: string, variables?: FieldVariables, onChange: (form: ConnectionForm) => void }> = ({ form, editable, m, prefix, variables, onChange }) => {
+	const destination = destinationOf(form.extra.backup)
+	const change = (next: Destination | undefined) => {
+		const extra = { ...form.extra }
+		if (next) extra.backup = backupOf(next)
+		else delete extra.backup
+		onChange({ ...form, extra })
+	}
+	return (
+		<fieldset className="lw-form-group" aria-label={`${prefix}backup`}>
+			<legend>{m.backup}</legend>
+			<label className="lw-form-field">
+				<span>{m.backup}</span>
+				<select aria-label={`${prefix}backup type`} disabled={!editable} value={destination?.type ?? ''}
+					onChange={e => change(e.target.value ? { type: e.target.value as DestinationType, form: { values: {}, extra: {} } } : undefined)}>
+					<option value="">{m.backupNone}</option>
+					{DESTINATION_TYPES.map(type => <option key={type} value={type}>{type === 'file' ? m.backupFile : type.toUpperCase()}</option>)}
+				</select>
+			</label>
+			{destination && (
+				<Fields fields={destinationFields(destination.type)} form={destination.form} editable={editable} m={m} prefix={`${prefix}backup `}
+					variables={variables && { ...variables, source: `${variables.source ?? 'SOURCE'}_BACKUP` }} onChange={next => change({ ...destination, form: next })} />
+			)}
+		</fieldset>
+	)
+}
+
+/** what the form doesn't show, as JSON: the backups have their own fields, unless those can't show them (a variable) */
+const extraShown = (extra: ConnectionForm['extra']): string => {
+	const { backup, ...rest } = extra
+	const shown = backup === undefined || destinationOf(backup) ? rest : extra
+	return Object.keys(shown).length ? JSON.stringify(shown, null, 2) : ''
+}
+
 /**
  * The connection of a source (docs/SOURCE.md §10), like DBeaver's: a form by dialect (host, port with its default,
  * database, user, password, its options), a variable of the .env that has it, or its JSON as it is; and Test, which asks
@@ -133,7 +170,7 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 	const fields = fieldsOf(dialect)
 	const [mode, setMode] = useState<ConnectionMode>(() => modeFor(dialect, value))
 	const [form, setForm] = useState<ConnectionForm>(() => formOf(dialect, value) ?? initialForm(dialect))
-	const [extraText, setExtraText] = useState(() => Object.keys(form.extra).length ? JSON.stringify(form.extra, null, 2) : '')
+	const [extraText, setExtraText] = useState(() => extraShown(form.extra))
 	const [extraInvalid, setExtraInvalid] = useState(false)
 	const [rawText, setRawText] = useState(() => rawOf(value))
 	const [variable, setVariable] = useState(() => variableOf(value) ?? suggestedVariable(source))
@@ -153,7 +190,7 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 	const emit = (connection: unknown) => { emitted.current = connection; onChange(connection) }
 	const showForm = (next: ConnectionForm) => {
 		setForm(next)
-		setExtraText(Object.keys(next.extra).length ? JSON.stringify(next.extra, null, 2) : '')
+		setExtraText(extraShown(next.extra))
 		setExtraInvalid(false)
 	}
 	useEffect(() => {
@@ -182,7 +219,7 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 		if (!admin.variables) return
 		admin.variables(schema).then(r => setVariables(r.variables), () => setVariables(undefined))
 	}
-	const usesVariables = mode === 'variable' || (mode === 'form' && fields.some(f => variableOf(form.values[f.key])))
+	const usesVariables = mode === 'variable' || (mode === 'form' && (fields.some(f => variableOf(form.values[f.key])) || Object.values(destinationOf(form.extra.backup)?.form.values ?? {}).some(variableOf)))
 	useEffect(() => { if (usesVariables) loadVariables() }, [usesVariables, schema])
 
 	useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(undefined), 4000); return () => clearTimeout(t) }, [notice])
@@ -190,12 +227,14 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 	const changeForm = (next: ConnectionForm) => { setForm(next); emit(connectionOf(dialect, next)) }
 	const changeExtra = (text: string) => {
 		setExtraText(text)
-		if (!text.trim()) { setExtraInvalid(false); changeForm({ ...form, extra: {} }); return }
+		// the backups shown in their own fields are not in the text
+		const backup = destinationOf(form.extra.backup) ? { backup: form.extra.backup } : {}
+		if (!text.trim()) { setExtraInvalid(false); changeForm({ ...form, extra: backup }); return }
 		try {
 			const extra = JSON.parse(text)
 			if (typeof extra !== 'object' || extra === null || Array.isArray(extra)) throw new Error('not an object')
 			setExtraInvalid(false)
-			changeForm({ ...form, extra })
+			changeForm({ ...form, extra: { ...backup, ...extra } })
 		} catch { setExtraInvalid(true) }
 	}
 	const changeVariable = (name: string) => {
@@ -258,6 +297,12 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 		if (await saveInVariable(variable, connectionOf(dialect, valueForm))) setValueForm(undefined)
 	}
 
+	const fieldVariables = (encoded: string | undefined): FieldVariables => ({
+		source,
+		names: variables?.filter(v => v.defined).map(v => v.name),
+		connects: result?.ok === true,
+		...(canAdmin ? { save: (name: string, field: string, text: string) => saveInVariable(name, variableValueOf(encoded, field, text)) } : {})
+	})
 	const defined = variables ? variables.find(v => v.name === variable)?.defined === true : undefined
 	const secret = mode !== 'variable' && plainSecretIn(current())
 	const testTitle = !admin.testConnection && !admin.checkSources ? m.testUnavailable : canCheck ? m.testSaved : m.testDraft
@@ -280,12 +325,10 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 
 			{mode === 'form' && (
 				<>
-					<Fields fields={fields} form={form} editable={editable} m={m} prefix="" onChange={changeForm} variables={{
-						source,
-						names: variables?.filter(v => v.defined).map(v => v.name),
-						connects: result?.ok === true,
-						...(canAdmin ? { save: (name: string, field: string, text: string) => saveInVariable(name, variableValueOf(dialect, field, text)) } : {})
-					}} />
+					<Fields fields={fields} form={form} editable={editable} m={m} prefix="" onChange={changeForm} variables={fieldVariables(dialect)} />
+					{hasBackup(dialect) && (editable || !!destinationOf(form.extra.backup)) && (
+						<BackupFields form={form} editable={editable} m={m} prefix="" onChange={changeForm} variables={{ ...fieldVariables(undefined), connects: false }} />
+					)}
 					{(editable || extraText) && (
 						<label className="lw-form-field">
 							<span>{m.extra}</span>
@@ -309,6 +352,7 @@ export const ConnectionEditor: React.FC<ConnectionEditorProps> = ({ admin, schem
 						? (
 							<div className="lw-form-group">
 								<Fields fields={fields} form={valueForm} editable m={m} prefix="value " onChange={setValueForm} />
+								{hasBackup(dialect) && <BackupFields form={valueForm} editable m={m} prefix="value " onChange={setValueForm} />}
 								<div className="lw-form-actions">
 									<button type="button" onClick={saveValue}>{m.saveVariable}</button>
 									<button type="button" onClick={() => setValueForm(undefined)}>✕</button>

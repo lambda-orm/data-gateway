@@ -535,6 +535,30 @@ curl http://localhost:8080/entities/Categories -H "X-Api-Key: $KEY"
 }
 ```
 
+### The backups of a source {#backups}
+
+(9.45.0) To where its connection says: `backup: { type: file | ftp | s3, … }`, a folder of the gateway, an FTP or an S3.
+
+| Method | Path | Does | Actions |
+| --- | --- | --- | --- |
+| `GET` | `/{schema}/sources/{source}/backups` | the backups, the last one first, where they go and the restores of this gateway | `backup` |
+| `POST` | `/{schema}/sources/{source}/backups` | starts one (`{ objects? }`) | `backup` |
+| `GET` | `/{schema}/sources/{source}/backups/{id}` | how it goes | `backup` |
+| `POST` | `/{schema}/sources/{source}/backups/{id}/stop` | stops it; what it finished is kept | `backup` |
+| `POST` | `/{schema}/sources/{source}/backups/{id}/resume` | goes on from the last whole object | `backup` |
+| `POST` | `/{schema}/sources/{source}/backups/{id}/cancel` | stops it and deletes what it wrote | `backup` |
+| `DELETE` | `/{schema}/sources/{source}/backups/{id}` | deletes one | `backup`, `destructive` |
+| `POST` | `/{schema}/sources/{source}/backups/{id}/restore` | restores it (`{ target?, replace?, objects? }`) | `restore`; with `replace`, `destructive` |
+| `GET` | `/{schema}/sources/{source}/restores/{id}` | how a restore goes (`source`: the target) | `backup` |
+| `POST` | `/{schema}/sources/{source}/restores/{id}/cancel` | cancels a restore | `restore` |
+
+- Starting, resuming and restoring answer **202** at once, with the state: `running`, `stopping`, `stopped`,
+  `cancelling`, `cancelled`, `completed`, `failed`.
+- **409**: the source already has a backup or a restore running, the backup isn't in a state for that, or the database
+  already has objects of the backup and `replace` wasn't asked. **400**: the source has no backup (its dialect), or its
+  connection doesn't say where they go.
+- A resumed backup is no longer of one instant: `consistent` is `false`.
+
 ### Large schemas
 
 With hundreds of entities, the whole domain is too much to read to write one query. `/search` finds names by part of
@@ -595,6 +619,7 @@ curl -X POST http://localhost:8080/stages/default/import -H "X-Api-Key: $BACKEND
 | domain | `GET /domain` | `schema_domain` | `schema.domain` | `read` |
 | entities | `GET /entities[/{entity}]` | `schema_entities` | `schema.entities`, `schema.entity` | `read` |
 | enums | `GET /enums[/{enum}]` | `schema_enums` | `schema.enums`, `schema.enum` | `read` |
+| backups | `/sources/{source}/backups…`, `/sources/{source}/restores…` | `backup_*` | `backups.*` | `backup`, `restore`, `destructive` |
 | sources | `GET /sources[/{source}]` | `schema_sources` | `schema.sources`, `schema.source` | `read` |
 | mappings | `GET /mappings[/{mapping}[/{entity}]]` | `schema_mappings` | `schema.mappings`, `schema.mapping`, `schema.entityMapping` | `read` |
 | views | `GET /views` | `schema_views` | `schema.views` | `read` |

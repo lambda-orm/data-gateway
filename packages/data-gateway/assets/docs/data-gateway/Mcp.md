@@ -42,6 +42,10 @@ credential allows it**. The descriptions and input schemas are generated when th
 | `schema_stages` | `stage?` | `GET /stages[/{stage}]` | `read` | read only |
 | `schema_search` | `text` | `GET /search?q=` | `read` | read only |
 | `schema_describe` | `entities` | `GET /describe?entities=` | `read` | read only |
+| `backup_list`, `backup_get` | `source`, `id?`, `kind?` | `GET /sources/{source}/backups[/{id}]` | `backup` | read only |
+| `backup_start`, `backup_stop`, `backup_resume`, `backup_cancel` | `source`, `id?` | `POST /sources/{source}/backups…` | `backup` | writes (`mcp.workWrites`) |
+| `backup_restore` | `source`, `id`, `target?`, `replace?` | `POST /sources/{source}/backups/{id}/restore` | `restore` | destructive (`mcp.workWrites`) |
+| `backup_delete` | `source`, `id` | `DELETE /sources/{source}/backups/{id}` | `backup`, `destructive` | destructive (`mcp.workWrites`) |
 | `stage_exists` | `stage` | `GET /stages/{stage}/exists` | `read` | read only |
 | `stage_export` | `stage` | `GET /stages/{stage}/export` | `stage.export` | read only |
 | `stage_import` | `stage`, `data` | `POST /stages/{stage}/import` | `stage.import` | destructive |

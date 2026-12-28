@@ -23,6 +23,8 @@ tags:
   name: stage
 - description: 'Subscriptions: Server-Sent Events of the changes of an entity or of the result of a query (docs/SUBSCRIPTIONS.md)'
   name: subscriptions
+- description: The backups of the sources and their restores
+  name: backup
 security:
 - bearerAuth: []
 - {}
@@ -554,6 +556,356 @@ paths:
       tags:
       - schema
       x-eov-operation-handler: controllers/SchemaController
+  /sources/{source}/backups:
+    get:
+      operationId: backups
+      summary: The backups of a source, where they go and its restores
+      parameters:
+      - explode: false
+        in: path
+        name: source
+        required: true
+        description: The source of the schema
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Backups'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup (ForbiddenError)
+        "404":
+          description: There is no source or backup with that name (NotFoundError)
+      tags:
+      - backup
+    post:
+      operationId: backupStart
+      summary: Starts the backup of a source where its connection says (connection.backup); it runs on its own
+      parameters:
+      - explode: false
+        in: path
+        name: source
+        required: true
+        description: The source of the schema
+        schema:
+          type: string
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackupRequest'
+        required: false
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupStatus'
+          description: Ok
+        "400":
+          description: Its connection does not say where the backups go, or its dialect has no backup
+        "403":
+          description: The credential lacks the action backup (ForbiddenError)
+        "404":
+          description: There is no source or backup with that name (NotFoundError)
+        "409":
+          description: The source already has one running (ConflictError)
+      tags:
+      - backup
+  /sources/{source}/backups/{id}:
+    get:
+      operationId: backupStatus
+      summary: How a backup goes
+      parameters:
+      - explode: false
+        in: path
+        name: source
+        required: true
+        description: The source of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup (ForbiddenError)
+        "404":
+          description: There is no source or backup with that name (NotFoundError)
+      tags:
+      - backup
+    delete:
+      operationId: backupDelete
+      summary: Deletes a backup from where it is kept (the actions backup and destructive)
+      parameters:
+      - explode: false
+        in: path
+        name: source
+        required: true
+        description: The source of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupDeleted'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup (ForbiddenError)
+        "404":
+          description: There is no source or backup with that name (NotFoundError)
+        "409":
+          description: It is in use (ConflictError)
+      tags:
+      - backup
+  /sources/{source}/backups/{id}/stop:
+    post:
+      operationId: backupStop
+      summary: Stops a backup that runs, keeping what it finished (resume goes on from there)
+      parameters:
+      - explode: false
+        in: path
+        name: source
+        required: true
+        description: The source of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup (ForbiddenError)
+        "404":
+          description: There is no source or backup with that name (NotFoundError)
+        "409":
+          description: It is not running (ConflictError)
+      tags:
+      - backup
+  /sources/{source}/backups/{id}/resume:
+    post:
+      operationId: backupResume
+      summary: Goes on with a stopped or failed backup
+      parameters:
+      - explode: false
+        in: path
+        name: source
+        required: true
+        description: The source of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup
+        schema:
+          type: string
+        style: simple
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup (ForbiddenError)
+        "404":
+          description: There is no source or backup with that name (NotFoundError)
+        "409":
+          description: It is running or completed (ConflictError)
+      tags:
+      - backup
+  /sources/{source}/backups/{id}/cancel:
+    post:
+      operationId: backupCancel
+      summary: Cancels a backup that runs; nothing of it is kept
+      parameters:
+      - explode: false
+        in: path
+        name: source
+        required: true
+        description: The source of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup (ForbiddenError)
+        "404":
+          description: There is no source or backup with that name (NotFoundError)
+        "409":
+          description: It is not running (ConflictError)
+      tags:
+      - backup
+  /sources/{source}/backups/{id}/restore:
+    post:
+      operationId: backupRestore
+      summary: Restores a completed backup in its source or in another of its dialect (the action restore, and destructive with replace)
+      parameters:
+      - explode: false
+        in: path
+        name: source
+        required: true
+        description: The source of the schema
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup
+        schema:
+          type: string
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreRequest'
+        required: false
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action restore, or destructive with replace (ForbiddenError)
+        "404":
+          description: There is no source or backup with that name (NotFoundError)
+        "409":
+          description: The database already has objects of the backup and replace was not asked, or it is not completed (ConflictError)
+      tags:
+      - backup
+  /sources/{source}/restores/{id}:
+    get:
+      operationId: restoreStatus
+      summary: How the restore of a backup goes
+      parameters:
+      - explode: false
+        in: path
+        name: source
+        required: true
+        description: The source it is restored in
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action backup (ForbiddenError)
+        "404":
+          description: There is no source or backup with that name (NotFoundError)
+      tags:
+      - backup
+  /sources/{source}/restores/{id}/cancel:
+    post:
+      operationId: restoreCancel
+      summary: Cancels a restore that runs (the database undoes what it can)
+      parameters:
+      - explode: false
+        in: path
+        name: source
+        required: true
+        description: The source it is restored in
+        schema:
+          type: string
+        style: simple
+      - explode: false
+        in: path
+        name: id
+        required: true
+        description: The id of the backup
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupStatus'
+          description: Ok
+        "403":
+          description: The credential lacks the action restore (ForbiddenError)
+        "404":
+          description: There is no source or backup with that name (NotFoundError)
+        "409":
+          description: It is not running (ConflictError)
+      tags:
+      - backup
   /mappings:
     get:
       operationId: mappings
@@ -830,6 +1182,57 @@ components:
   requestBodies: {}
   responses: {}
   schemas:
+    BackupStatus:
+      type: object
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [backup, restore] }
+        source: { type: string, description: The source (of a restore, the one it is restored in) }
+        dialect: { type: string }
+        state: { type: string, enum: [running, stopping, stopped, cancelling, cancelled, completed, failed] }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        objects: { type: integer, description: 'The tables, collections, views… it has' }
+        objectsDone: { type: integer }
+        current: { type: string, description: The object it is on }
+        rows: { type: integer, format: int64 }
+        estimatedRows: { type: integer, format: int64, description: What the database estimates }
+        bytes: { type: integer, format: int64, description: 'What it takes where it is kept, compressed' }
+        consistent: { type: boolean, description: All of it is of one instant }
+        error: { type: string }
+        warnings: { type: array, items: { type: string }, description: What of the database is not copied and what else did not make it fail }
+      required: [id, kind, source, dialect, state, startedAt, objects, objectsDone, rows, estimatedRows, bytes, consistent]
+    Backups:
+      type: object
+      properties:
+        source: { type: string }
+        destination:
+          type: object
+          nullable: true
+          description: Where they go (null when the connection of the source does not say it)
+          properties:
+            type: { type: string, enum: [file, ftp, s3] }
+            place: { type: string }
+        backups: { type: array, items: { $ref: '#/components/schemas/BackupStatus' } }
+        restores: { type: array, items: { $ref: '#/components/schemas/BackupStatus' } }
+      required: [source, destination, backups, restores]
+    BackupRequest:
+      type: object
+      properties:
+        objects: { type: array, items: { type: string }, description: 'Only these tables or collections, by their name in the database' }
+    RestoreRequest:
+      type: object
+      properties:
+        target: { type: string, description: The source it is restored in (its own when it is not given) }
+        replace: { type: boolean, description: Drop the objects of the backup the database already has }
+        objects: { type: array, items: { type: string }, description: Only these objects of the backup }
+    BackupDeleted:
+      type: object
+      properties:
+        id: { type: string }
+        source: { type: string }
+        deleted: { type: boolean }
+      required: [id, source, deleted]
     Metadata:
       additionalProperties: false
       example:

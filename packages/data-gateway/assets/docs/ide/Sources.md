@@ -38,6 +38,8 @@ It is edited as in a database IDE, in one of three ways:
 
 - **A password written in the form** is noticed: it would go to `lambdaORM.yaml` as it is. **Keep in a variable**
   writes the connection in the `.env` (a name like `ORM_MAIN_CNX` is suggested) and leaves `${NAME}` in the source.
+- **Backups** says where the [backups](#backups) of the source go: a folder of the gateway, an FTP or an S3, with its
+  fields. It is shown for the engines λORM copies.
 - **Test** asks the gateway to open the connection and says in how many ms (`Connected in 12 ms`), or why not
   (`Failed after 30 ms: …`). On a source saved as the schema serves it, it opens that one; on a connection being edited,
   it opens it once without saving it. It needs `infrastructure.write`.
@@ -141,6 +143,20 @@ its entities into the schema of this source, its tables created and its rows imp
 
 Each command shows its job under its button (running, done, failed) and, when it ends, compares again if there was a
 comparison.
+
+## Backups {#backups}
+
+The copies of this source, of the engines λORM can copy, where its [connection](#the-connection) says (**Set where they
+go** takes there when it doesn't). **Back up now** starts one, and its row says how it goes: its tables, rows and size.
+
+| Button | What it does |
+| --- | --- |
+| **Stop** | stops it and keeps the tables it finished; **Resume** goes on. What it copies then is no longer of the same instant, and it says so |
+| **Cancel** | stops it and deletes what it wrote |
+| **Restore…** | in this source, or in another one of the same dialect. If it already has any of the tables it doesn't start, unless **Replace the tables it already has** (`destructive`) |
+| **Delete…** | deletes it from where it is kept (`destructive`) |
+
+It needs the action `backup`, and `restore` to restore. They run in the gateway: the page can be closed.
 
 ## Remove a source {#remove-a-source}
 
