@@ -5,7 +5,7 @@ ones its credential may use**: the list it gets from `tools/list` depends on its
 gateway. Every tool has an input schema, an output schema and examples, so the model knows what to send and what it
 gets back.
 
-The list is also in the IDE, *Administration › Security › Authorization › Permissions*: each permission with the tools
+The list is also in the IDE, *Administration › Security › Permissions*: each permission with the tools
 it shows. Use it to decide what to give a role.
 
 ## Who sees a tool {#who-sees-a-tool}

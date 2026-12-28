@@ -24,7 +24,6 @@ use crate::domain::auth::Principal;
 use crate::domain::error::{GatewayError, GatewayResult};
 use crate::domain::line_diff::line_diff;
 use crate::domain::source_removal::listed;
-use crate::infrastructure::loader::read_dot_env;
 
 /// Reading a database (its tables, columns, keys, indexes and relations) takes at most this
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
@@ -416,9 +415,7 @@ impl AdminService {
                 self.require(principal, section, &path)?;
                 let schema = self.schema(&path)?;
                 let text = Self::read_file(&schema, &path)?;
-                if let Ok(env) = std::fs::read_to_string(schema.workspace.join(".env")) {
-                    variables.extend(read_dot_env(&env));
-                }
+                variables.extend(self.values_of(&schema));
                 let version = version_of(text.as_bytes());
                 (text, Some(version))
             }
@@ -801,7 +798,7 @@ mod tests {
             Arc::new(ServedSchema::new(
                 path.to_owned(),
                 workspace,
-                settings_of(&config, &descriptor),
+                settings_of(&config, &descriptor, &Default::default()),
                 Arc::clone(&made),
                 events.clone(),
             ))

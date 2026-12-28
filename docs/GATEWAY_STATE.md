@@ -95,7 +95,7 @@ recarga en blue-green los workers cuyo SDK cambia; al arrancar, el supervisor la
 **Dónde está, visto desde la administración (5.0.0):** `GET /admin/state` (permiso `roles`) dice la fuente (SQLite del
 volumen, una base por λORM o memoria), cómo se lee y escribe, si la dice `state.source`, cada cuánto la releen las
 réplicas, si es obligatoria, si se puede leer ahora, y el `lambdaORM.yaml` del schema de sistema; la conexión, sin
-secretos (contraseñas de una URL o de un objeto, `***`). En el IDE: **Administration › Persist** y **› Config** (en
+secretos (contraseñas de una URL o de un objeto, `***`). En el IDE: **Administration › Settings › Persist** (y su **Mapping**) (en
 Monaco, de solo lectura).
 
 **Cambiar dónde está, desde la administración (5.0.0, permiso `persist`):**

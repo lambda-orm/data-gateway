@@ -11,8 +11,9 @@ const HELP: [string, HelpTopic[]][] = [
 	['actions:', ['ide/Connections#roles', 'data-gateway/Security#permissions']],
 	['sessions:', ['ide/Connections#sessions', 'data-gateway/Security']],
 	['approvals:', ['ide/Connections#approvals', 'data-gateway/Security#approvals']],
-	['persist:', ['ide/Connections#persist', 'data-gateway/Admin#persist']],
-	['config:', ['ide/Connections#persist', 'data-gateway/Admin#persist']],
+	['settings:', ['ide/Administration#settings', 'ide/Connections#persist', 'data-gateway/Admin']],
+	['storage', ['ide/Administration#storages', 'data-gateway/Admin']],
+	['variables:', ['ide/Administration#gateway-variables', 'data-gateway/Security']],
 	['metrics:', ['ide/Connections#observability', 'data-gateway/Admin#observability', 'schema/Observability']],
 	['logs:', ['ide/Connections#observability', 'data-gateway/Admin#observability', 'schema/Observability']],
 	['traces:', ['ide/Connections#observability', 'ide/Trace', 'data-gateway/Admin#observability', 'schema/Observability']],
@@ -27,8 +28,6 @@ const HELP: [string, HelpTopic[]][] = [
 ]
 
 export const helpOfPage = (key: string): HelpTopic[] | undefined => {
-	// the connection to the database of the administration, not the one of a gateway
-	if (key.startsWith('admin:connection:')) return ['ide/Connections#persist', 'data-gateway/Admin#persist']
 	const page = key.replace(/^admin:/, '')
 	return HELP.find(([start]) => page.startsWith(start))?.[1]
 }

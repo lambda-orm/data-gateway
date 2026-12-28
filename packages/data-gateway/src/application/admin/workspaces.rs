@@ -59,7 +59,7 @@ pub fn normalize_path(path: &str) -> String {
     path.replace('\\', "/").trim_matches('/').to_owned()
 }
 
-fn path_issues(path: &str) -> Vec<String> {
+pub(super) fn path_issues(path: &str) -> Vec<String> {
     let mut issues = Vec::new();
     if path.is_empty() {
         issues.push("a new schema needs a route (the root is for a gateway with one schema)".into());
@@ -134,6 +134,25 @@ fn variables_of(given: Option<&Value>, key: &str) -> GatewayResult<Vec<(String, 
     Ok(set)
 }
 
+/// The variables set, with their value, and the ones removed
+type VariableChanges = (Vec<(String, String)>, Vec<String>);
+
+/// What a request changes of some variables: `{ set: { NAME: "value" }, remove: [NAME] }`
+pub(super) fn changes_of_variables(body: &Value) -> GatewayResult<VariableChanges> {
+    let set = variables_of(body.get("set"), "set")?;
+    let remove: Vec<String> = match body.get("remove") {
+        None | Some(Value::Null) => vec![],
+        Some(Value::Array(list)) => list
+            .iter()
+            .map(|v| v.as_str().map(str::to_owned))
+            .collect::<Option<_>>()
+            .ok_or_else(|| validation("remove is a list of names"))?,
+        _ => return Err(validation("remove is a list of names")),
+    };
+    check_variable_names(remove.iter().map(String::as_str))?;
+    Ok((set, remove))
+}
+
 fn line_name(line: &str) -> Option<String> {
     dot_env_names(line).into_iter().next()
 }
@@ -164,7 +183,7 @@ pub fn edit_dot_env(text: &str, set: &[(String, String)], remove: &[String]) -> 
 }
 
 /// How many lines one text has that the other doesn't (each way)
-fn lines_changed(before: &str, after: &str) -> (usize, usize) {
+pub(super) fn lines_changed(before: &str, after: &str) -> (usize, usize) {
     let mut counts: std::collections::HashMap<&str, i64> = std::collections::HashMap::new();
     for line in before.lines() {
         *counts.entry(line).or_default() -= 1;
@@ -411,17 +430,18 @@ impl AdminService {
     pub async fn set_variables(&self, principal: &Principal, path: &str, body: &Value) -> GatewayResult<Value> {
         self.require(principal, "infrastructure.write", path)?;
         let schema = self.schema(path)?;
-        let set = variables_of(body.get("set"), "set")?;
-        let remove: Vec<String> = match body.get("remove") {
-            None | Some(Value::Null) => vec![],
-            Some(Value::Array(list)) => list
-                .iter()
-                .map(|v| v.as_str().map(str::to_owned))
-                .collect::<Option<_>>()
-                .ok_or_else(|| validation("remove is a list of names"))?,
-            _ => return Err(validation("remove is a list of names")),
-        };
-        check_variable_names(remove.iter().map(String::as_str))?;
+        let (set, remove) = changes_of_variables(body)?;
+        let given = schema.settings.environment.secrets();
+        if let Some(name) = set
+            .iter()
+            .map(|(n, _)| n)
+            .chain(&remove)
+            .find(|n| given.contains_key(*n))
+        {
+            return Err(GatewayError::conflict(format!(
+                "{name} is given by the deployment (a file of its secrets): it is changed there"
+            )));
+        }
         {
             let _guard = self.lock.lock().await;
             let file = schema.workspace.join(".env");
@@ -700,7 +720,7 @@ mod flow {
             Arc::new(ServedSchema::new(
                 path.to_owned(),
                 workspace,
-                settings_of(&c, &d),
+                settings_of(&c, &d, &Default::default()),
                 Arc::clone(&k),
                 events.clone(),
             ))

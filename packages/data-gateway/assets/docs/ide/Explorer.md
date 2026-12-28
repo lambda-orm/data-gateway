@@ -8,7 +8,7 @@ in a tab on the right.
 
 ```text
 northwind  http://data-gateway:9090         ⟳
-├─ Administration                           Users · Security · Activity · Observability · Persist · AI · Endpoints
+├─ Administration                           Settings · Security · Storages · Interfaces · Observability · Writes that wait
 └─ Schemas                                  the list of them; import and export of their workbench
    └─ northwind  default · default          its tab: view, role, stage, history, actions   ⟳
       ├─ application                        its YAML; its projects              (application.read)

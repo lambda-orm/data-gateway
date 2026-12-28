@@ -4,8 +4,8 @@
 //! The Node gateway runs each schema in a worker; here every schema is an `Arc<Orm>` in the same process (λORM in Rust
 //! has no event loop to protect), and a reload swaps it: the requests in flight finish with the one they took.
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
@@ -119,6 +119,8 @@ pub struct SchemaSettings {
     pub context_keys: BTreeMap<String, ContextKey>,
     /// its files: its own (`orm.schemas[].files`) or the global ones
     pub files: Arc<crate::domain::files::FilesConfig>,
+    /// where the values of its variables are, and the storages of its backups
+    pub environment: Arc<super::settings::Settings>,
 }
 
 /// A key of the context a client chooses in its requests: the query that says whether its value is of who calls (its
@@ -165,6 +167,10 @@ pub struct ServedSchema {
     pub data_changes: broadcast::Sender<Arc<Vec<DataChange>>>,
     /// the answers of the queries of the keys of the context its clients chose, until when each is kept
     pub context_kept: std::sync::Mutex<std::collections::HashMap<String, (bool, Instant)>>,
+    /// the variables it was loaded with that the deployment gives, and their names: when they change, it is loaded again
+    loaded_with: RwLock<(BTreeSet<String>, BTreeMap<String, String>)>,
+    /// one reload for a change of its secrets, whoever sees it first
+    following: tokio::sync::Mutex<()>,
     /// the backups of its sources: those running go on when it is loaded again
     backups: Arc<lambdaorm::backup::Backups>,
 }
@@ -205,6 +211,8 @@ impl ServedSchema {
             events,
             transactions: Arc::default(),
             context_kept: std::sync::Mutex::default(),
+            loaded_with: RwLock::default(),
+            following: tokio::sync::Mutex::default(),
             data_changes: broadcast::channel(256).0,
         }
     }
@@ -257,10 +265,57 @@ impl ServedSchema {
         });
     }
 
+    /// The secrets of the deployment that it uses, as they are now
+    fn secrets_now(&self, names: &BTreeSet<String>) -> BTreeMap<String, String> {
+        let mut values = self.settings.environment.secret_values();
+        values.retain(|name, _| names.contains(name));
+        values
+    }
+
+    fn remember_secrets(&self) {
+        let text = std::fs::read_to_string(self.workspace.join("lambdaORM.yaml")).unwrap_or_default();
+        let names = self.settings.environment.names_used(&text);
+        let values = self.secrets_now(&names);
+        *self.loaded_with.write().expect("schema secrets") = (names, values);
+    }
+
+    /// Loads it again if the deployment changed a secret it uses (a password that was rotated). One that is no longer
+    /// there, or is being written, changes nothing: the value there was goes on.
+    pub async fn follow_secrets(&self) {
+        let _one = self.following.lock().await;
+        let changed: Vec<String> = {
+            let loaded = self.loaded_with.read().expect("schema secrets");
+            let now = self.secrets_now(&loaded.0);
+            if loaded.1.keys().any(|name| !now.contains_key(name)) {
+                return;
+            }
+            now.into_iter()
+                .filter(|(name, value)| loaded.1.get(name) != Some(value))
+                .map(|(name, _)| name)
+                .collect()
+        };
+        if changed.is_empty() {
+            return;
+        }
+        let names = changed.join(", ");
+        match self.load().await {
+            Ok(()) => crate::infrastructure::log::info(&format!(
+                "schema \"{}\" loaded again: the deployment changed {names}",
+                self.label()
+            )),
+            Err(error) => crate::infrastructure::log::error(&format!(
+                "schema \"{}\" was not loaded with the new {names}: {}",
+                self.label(),
+                error.message
+            )),
+        }
+    }
+
     /// Loads (or reloads) its λORM from the workspace. A reload that fails keeps the one serving: its error is
     /// `pending`; a first load that fails leaves the schema in error.
     pub async fn load(&self) -> GatewayResult<()> {
-        let loaded = load_orm_with(&self.workspace, Some(Arc::clone(&self.backups))).await;
+        self.remember_secrets();
+        let loaded = load_orm_with(self, Some(Arc::clone(&self.backups))).await;
         let serving = self.orm.read().expect("schema orm").is_some();
         match loaded {
             Ok(orm) => {
@@ -311,14 +366,11 @@ impl ServedSchema {
     }
 }
 
-/// The connections (and the destinations of the backups) that need a variable the environment of the gateway doesn't have, with the .env of the schema as it
-/// is now: one set in management (the IDE, a schema just created) is used without restarting the gateway. Only the pool
-/// gets the value: the schema keeps its `${NAME}`, so nothing that writes it shows the value.
-fn connect_with_dot_env(orm: &Orm, workspace: &Path) -> Result<(), lambdaorm::Error> {
-    let Ok(text) = std::fs::read_to_string(workspace.join(".env")) else {
-        return Ok(());
-    };
-    let variables = crate::infrastructure::loader::read_dot_env(&text).into_iter().collect();
+/// The connections and the destinations of the backups that need a variable the environment of the gateway doesn't have,
+/// with those of the schema as they are now (the secrets of the deployment, its .env): one set in management (the IDE, a
+/// schema just created) is used without restarting the gateway. And the destinations that say a storage of the gateway. Only the pool gets the
+/// values: the schema keeps what is written, so nothing that writes it shows them.
+fn connect_with(orm: &Orm, context: &super::settings::LoadContext) -> Result<(), lambdaorm::Error> {
     let sources = orm
         .state()
         .schema
@@ -331,11 +383,20 @@ fn connect_with_dot_env(orm: &Orm, workspace: &Path) -> Result<(), lambdaorm::Er
         };
         // a variable that is nowhere: λORM says which one when the source is used
         let connection = Some(connection)
-            .filter(|c| c.to_string().contains("${"))
-            .and_then(|c| super::admin::connections::connection_of(dialect, &c, &variables).ok());
-        let backup = Some(&source.backup)
-            .filter(|b| b.to_json().contains("${"))
-            .map(|b| super::admin::connections::solved(b, &variables));
+            .filter(|c| c.to_string().contains('$'))
+            .and_then(|c| super::admin::connections::connection_of(dialect, &c, &context.variables).ok());
+        let written = source.backup.to_json();
+        let backup = if written.contains('$') || written.contains("\"storage\"") {
+            // a destination that is wrong doesn't keep the schema from being served
+            context
+                .destination(&source.backup)
+                .map_err(|why| {
+                    crate::infrastructure::log::warn(&format!("the backups of the source {}: {why}", source.name))
+                })
+                .ok()
+        } else {
+            None
+        };
         if connection.is_some() || backup.is_some() {
             orm.connections().load(&lambdaorm_base::Source {
                 connection: connection.unwrap_or_else(|| source.connection.clone()),
@@ -347,11 +408,14 @@ fn connect_with_dot_env(orm: &Orm, workspace: &Path) -> Result<(), lambdaorm::Er
     Ok(())
 }
 
-pub(crate) async fn load_orm(workspace: &Path) -> GatewayResult<Orm> {
-    load_orm_with(workspace, None).await
+/// The λORM of a schema apart from the one serving
+pub(crate) async fn load_orm(schema: &ServedSchema) -> GatewayResult<Orm> {
+    load_orm_with(schema, None).await
 }
 
-async fn load_orm_with(workspace: &Path, backups: Option<Arc<lambdaorm::backup::Backups>>) -> GatewayResult<Orm> {
+async fn load_orm_with(schema: &ServedSchema, backups: Option<Arc<lambdaorm::backup::Backups>>) -> GatewayResult<Orm> {
+    let workspace = &schema.workspace;
+    let context = schema.settings.environment.context(&schema.path, workspace);
     let source = workspace.to_string_lossy().into_owned();
     // loading reads and checks the schema (files, expressions): off the threads of the requests
     let orm = tokio::task::spawn_blocking(move || {
@@ -372,7 +436,7 @@ async fn load_orm_with(workspace: &Path, backups: Option<Arc<lambdaorm::backup::
         if !own && let Some(config) = crate::infrastructure::telemetry::for_schema() {
             orm.observe_with(config);
         }
-        connect_with_dot_env(&orm, Path::new(&source))?;
+        connect_with(&orm, &context)?;
         Ok::<_, lambdaorm::Error>(orm)
     })
     .await
@@ -417,6 +481,22 @@ pub fn route_issue<'a>(existing: impl Iterator<Item = &'a str>, path: &str) -> O
 }
 
 impl Directory {
+    /// The secrets of the deployment, looked at every so often: a schema that uses one that changed is loaded again
+    pub fn spawn_follow_secrets(self: &Arc<Self>, every: std::time::Duration) {
+        let directory = Arc::downgrade(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(every).await;
+                let Some(directory) = directory.upgrade() else {
+                    return;
+                };
+                for schema in directory.all() {
+                    schema.follow_secrets().await;
+                }
+            }
+        });
+    }
+
     pub fn new(schemas: Vec<Arc<ServedSchema>>, events: broadcast::Sender<GatewayEvent>) -> Self {
         Directory {
             schemas: RwLock::new(schemas),

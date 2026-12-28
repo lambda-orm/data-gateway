@@ -692,6 +692,9 @@ The [users and roles](Admin.md#roles): `/admin/users`, `/admin/roles`, `/admin/s
 `…/revert`, `/admin/changes`, `/admin/access`, `/admin/scopes` (`roles`) and `/admin/state` (`roles` or `persist`);
 and of a session, `PUT /sessions/current/schemas/{schema}` ([Sessions](Transports.md#sessions)).
 
+The [settings](Admin.md#settings) of the gateway: `/admin/settings…`, and its [storages](Admin.md#storages): `/admin/storages…`
+(`settings`).
+
 The [projects of the application](Admin.md#projects): `GET …/projects`, `GET` / `PUT …/projects/{name}`
 and `…/project-file?file=` (the file of a project; `config.read` / `config.write`), `POST …/projects` (a new one),
 `POST` / `PUT …/project-elements` (an element added or replaced; a function or a script only if its tests pass, else

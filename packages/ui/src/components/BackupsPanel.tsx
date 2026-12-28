@@ -144,7 +144,7 @@ export const BackupsPanel: React.FC<BackupsPanelProps> = ({ api, backups, schema
 			{restores.length > 0 && <><h4>{m.restores}</h4>{table(restores, m.restores)}</>}
 
 			{configuring && admin && (
-				<BackupDestination admin={admin} schema={schema} sources={[source]} theme={theme} locale={locale}
+				<BackupDestination admin={admin} schema={schema} sources={[source]} current={found?.destination?.place} theme={theme} locale={locale}
 					onClose={() => setConfiguring(false)} onSaved={() => { setConfiguring(false); read() }} />
 			)}
 			{asked && asked.kind !== 'restore' && (

@@ -9,9 +9,9 @@ RUN cargo build --release --locked --bin data-gateway \
 	&& cp target/release/data-gateway /usr/local/bin/data-gateway
 
 FROM debian:bookworm-slim
-# the Oracle sources need its client (the driver loads libclntsh at runtime), as in flaviorita/data-gateway-node
+# git: the repository of the configuration (docs/SETTINGS.md). And the Oracle sources need its client (the driver loads libclntsh at runtime), as in flaviorita/data-gateway-node
 RUN apt-get update \
-	&& apt-get install -y --no-install-recommends libaio1 unzip wget ca-certificates \
+	&& apt-get install -y --no-install-recommends libaio1 unzip wget ca-certificates git \
 	&& wget -q https://download.oracle.com/otn_software/linux/instantclient/1918000/instantclient-basic-linux.x64-19.18.0.0.0dbru.zip -O instantclient.zip \
 	&& unzip -q instantclient.zip \
 	&& rm instantclient.zip \

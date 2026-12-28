@@ -27,7 +27,7 @@ orm:
           shop.modeler: { stages: [ '*' ], actions: [ config.*, domain.*, infrastructure.*, application.*, ddl, sourceCode.write, workbench.write ] }
 authorization:
   roles:                       # the roles of the administration: what is not of a schema
-    admin: { actions: [ roles, observability, persist, schema.admin, session.admin ] }
+    admin: { actions: [ roles, observability, persist, schema.admin, session.admin, settings ] }
   users:
     modeler: { roles: [ shop.shop.modeler ], keys: [ { name: modeler, value: $MODELER_KEY } ] }
     analyst: { roles: [ shop.shop.analyst ], keys: [ { name: analyst, value: $ANALYST_KEY } ] }
@@ -57,6 +57,7 @@ actions are **never given by default**: a user has them only when one of its [ro
 | `roles` | the [users and roles](#roles), and who may come in (`/admin/access`, `/admin/scopes`) (a role of the administration) |
 | `observability` | (5.0.0) the [observability](#observability) of the gateway (a role of the administration) |
 | `persist` | (5.0.0) [where the state is kept](#persist) (a role of the administration) |
+| `settings` | (9.47.0) the [settings](#settings) of the gateway, its [storages](#storages) and where its [variables](Configuration.md#secrets) have their value; with `roles` too, its configuration whole (a role of the administration) |
 
 A `.write` gives its `.read`; with some `.read` the schema is seen, and the whole `lambdaORM.yaml` only with
 `config.read` (without it, the sections it may read). The names of 5.0 (`schemaRead`, `schemaWrite`, `schemaAdmin`,
@@ -426,6 +427,45 @@ without its secrets. With the permission `persist` it is changed:
   the new. A new database that already has a state is refused (`409`); a SQLite that had one is kept aside
   (`.bak-<time>`); if the copy fails, nothing changes. Then the gateway restarts its edge and reloads the schemas with
   the new source; the sessions go on (they were copied), and the old tables are not removed.
+
+## The settings {#settings}
+
+Since 9.47.0. With the action `settings`, under `/admin/settings`. The whole configuration says who the users are: to read or
+to replace it, `roles` is needed too (**＋**).
+
+| Method | Route | |
+| --- | --- | --- |
+| `GET` | `/admin/settings` | the version, where the configuration file is and whether it can be written, the schemas, the sections that wait for the next start (`restart`) and where a credential is written instead of a variable (`plainSecrets`) |
+| `GET` / `PUT` | `/admin/settings/config` | ＋ the `data-gateway.config.yaml` / replaced (`{ text, version }`; `412` when it changed). One the gateway wouldn't start with is refused (`422`) |
+| `GET` / `PUT` / `DELETE` | `/admin/settings/repository` | the [repository](Configuration.md#repository); `POST …/test` says whether it answers |
+| `GET` | `/admin/settings/variables` | the variables of the configuration and of each schema: where each one has its value (`from`: `file` of the [deployment](Configuration.md#secrets), `environment`, `.env` or `null`), when it changed and whether it waits for a restart; never the value |
+| `GET` | `/admin/settings/download` | ＋ a `.zip` with every file of the configuration |
+| `POST` | `/admin/settings/upload` | ＋ the body is a `.zip` like that one, or a `data-gateway.config.yaml`: answers what would change |
+| `POST` | `/admin/settings/pull` | ＋ what the repository would change |
+| `POST` | `/admin/settings/apply/{id}` | ＋ writes what `upload` or `pull` showed: all of it or nothing |
+| `POST` | `/admin/settings/push/preview`, `/admin/settings/push` | ＋ what would change in the repository / a commit with it (`{ message?, replace? }`) |
+
+These files are the `data-gateway.config.yaml` and, in `schemas/<route>/` (`schemas/_/` the one at the root), the workspace of
+each schema: its `lambdaORM.yaml`, its projects and views, `data/`, `src/` and `workbench/`. Never the `.env`, what the
+gateway writes for itself (`.data-gateway/`, the state, the logs, the reports), databases, files over 5 MB, nor the users and
+roles created in the administration, which are in its [state](#persist).
+
+- **What comes is seen first.** `upload` and `pull` write nothing: they answer the files that change, the variables without a
+  value here and what is wrong. `apply` writes exactly that, if nothing changed meanwhile (`409`). What it replaces is kept in
+  `.data-gateway/settings/<date>.zip` of the workspaces.
+- A schema that doesn't come stays as it is; one that is new is served at once (it needs `orm.workspacePath`).
+- **`push` doesn't lose the work of others:** when the repository has changes this gateway hasn't pulled, it answers `409`, unless
+  `replace: true`. Nor does it send credentials: one written in a file instead of a variable stops it (`422`, saying where).
+- The storages, the repository and the schemas are used at once. The other sections, when the gateway starts again.
+- **The file has to be writable.** Mounted `:ro`, as in the examples, it can be read, downloaded and pushed, not changed
+  (`409`).
+
+## The storages {#storages}
+
+`GET /admin/storages` answers the [storages](Configuration.md#storages), with the sources that use each one.
+`PUT /admin/storages/{name}` creates or changes one, `DELETE` takes it out of the configuration (what it keeps stays there), and
+`POST /admin/storages/test` writes a small file, reads it and deletes it. One that a source uses isn't removed, nor renamed, nor
+loses that path (`409`). They need `settings`; who has `infrastructure.read` or `backup` sees only the names, to choose one.
 
 ## Over MCP
 

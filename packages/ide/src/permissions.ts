@@ -3,10 +3,10 @@ import type { Locale } from '@lambdaorm/ui'
 /** The permissions of the gateway (docs/DATA_GATEWAY.md §6.2): those of the data and those of the administration */
 export const DATA_PERMISSIONS = ['read', 'write', 'script', 'queue', 'stage.export', 'stage.import', 'metadata.read']
 /** the actions of a role of the administration (of the gateway, not of a schema) */
-export const GATEWAY_ACTIONS = ['roles', 'observability', 'persist', 'schema.admin', 'session.admin']
+export const GATEWAY_ACTIONS = ['roles', 'observability', 'persist', 'schema.admin', 'session.admin', 'settings']
 /** the sections of a schema, to read and to write (a write gives its read) */
 export const SECTION_PERMISSIONS = ['config.read', 'config.write', 'domain.read', 'domain.write', 'infrastructure.read', 'infrastructure.write', 'application.read', 'application.write', 'state.read', 'sourceCode.read', 'sourceCode.write']
-export const ADMIN_PERMISSIONS = [...SECTION_PERMISSIONS, 'schema.admin', 'workbench.write', 'ddl', 'destructive', 'backup', 'restore', 'session.admin', 'approve', 'roles', 'observability', 'persist']
+export const ADMIN_PERMISSIONS = [...SECTION_PERMISSIONS, 'schema.admin', 'workbench.write', 'ddl', 'destructive', 'backup', 'restore', 'session.admin', 'approve', 'roles', 'observability', 'persist', 'settings']
 
 type Descriptions = Record<string, string> & { data: string, admin: string, granted: string, notGranted: string, other: string }
 
@@ -40,7 +40,8 @@ const EN: Descriptions = {
 	approve: 'Approve or reject the writes of agents that wait for a person (never its own).',
 	roles: 'See and change the users, the roles and the permissions of the gateway and of each schema (also those of its configuration).',
 	observability: 'See and change the observability of the gateway: where its metrics, logs and traces go and where they are seen (it restarts the edge).',
-	persist: 'See and change where the gateway keeps its administration (its database and the mapping of its tables): the state is copied there and the gateway restarts.'
+	persist: 'See and change where the gateway keeps its administration (its database and the mapping of its tables): the state is copied there and the gateway restarts.',
+	settings: 'See and change the settings of the gateway: its storages, its variables and the repository; with roles, also its configuration (download, upload, pull, push).'
 }
 const ES: Descriptions = {
 	data: 'Datos', admin: 'Administración', granted: 'otorgado', notGranted: 'no otorgado', other: 'Otros',
@@ -72,7 +73,8 @@ const ES: Descriptions = {
 	approve: 'Aprobar o rechazar las escrituras de agentes que esperan a una persona (nunca las propias).',
 	roles: 'Ver y cambiar los usuarios, los roles y los permisos de la gateway y de cada schema (también los de su configuración).',
 	observability: 'Ver y cambiar la observabilidad del gateway: a dónde van sus métricas, logs y trazas y dónde se ven (reinicia el edge).',
-	persist: 'Ver y cambiar dónde guarda el gateway su administración (su base y el mapping de sus tablas): el estado se copia ahí y el gateway se reinicia.'
+	persist: 'Ver y cambiar dónde guarda el gateway su administración (su base y el mapping de sus tablas): el estado se copia ahí y el gateway se reinicia.',
+	settings: 'Ver y cambiar los settings del gateway: sus storages, sus variables y el repositorio; con roles, también su configuración (download, upload, pull, push).'
 }
 const PT: Descriptions = {
 	data: 'Dados', admin: 'Administração', granted: 'concedida', notGranted: 'não concedida', other: 'Outras',
@@ -104,7 +106,8 @@ const PT: Descriptions = {
 	approve: 'Aprovar ou recusar as escritas de agentes que aguardam uma pessoa (nunca as próprias).',
 	roles: 'Ver e mudar os papéis guardados no estado do gateway: adicionar um, ou dar a um mais views, stages ou permissões.',
 	observability: 'Ver e mudar a observabilidade do gateway: para onde vão suas métricas, logs e traces e onde se veem (reinicia o edge).',
-	persist: 'Ver e mudar onde o gateway guarda sua administração (seu banco e o mapping das tabelas): o estado é copiado para lá e o gateway reinicia.'
+	persist: 'Ver e mudar onde o gateway guarda sua administração (seu banco e o mapping das tabelas): o estado é copiado para lá e o gateway reinicia.',
+	settings: 'Ver e mudar os settings do gateway: seus storages, suas variáveis e o repositório; com roles, também sua configuração (download, upload, pull, push).'
 }
 const FR: Descriptions = {
 	data: 'Données', admin: 'Administration', granted: 'accordée', notGranted: 'non accordée', other: 'Autres',
@@ -136,7 +139,8 @@ const FR: Descriptions = {
 	approve: 'Approuver ou rejeter les écritures des agents qui attendent une personne (jamais les siennes).',
 	roles: 'Voir et changer les rôles gardés dans l’état de la gateway : en ajouter un, ou donner à un plus de vues, de stages ou de permissions.',
 	observability: 'Voir et changer l’observabilité de la gateway : où vont ses métriques, logs et traces et où on les voit (redémarre l’edge).',
-	persist: 'Voir et changer où la gateway garde son administration (sa base et le mapping de ses tables) : l’état y est copié et la gateway redémarre.'
+	persist: 'Voir et changer où la gateway garde son administration (sa base et le mapping de ses tables) : l’état y est copié et la gateway redémarre.',
+	settings: 'Voir et changer les réglages de la gateway : ses stockages, ses variables et le dépôt ; avec roles, aussi sa configuration (download, upload, pull, push).'
 }
 const IT: Descriptions = {
 	data: 'Dati', admin: 'Amministrazione', granted: 'concesso', notGranted: 'non concesso', other: 'Altri',
@@ -168,7 +172,8 @@ const IT: Descriptions = {
 	approve: 'Approvare o rifiutare le scritture degli agenti che attendono una persona (mai le proprie).',
 	roles: 'Vedere e cambiare i ruoli tenuti nello stato del gateway: aggiungerne uno, o dare a uno più viste, stage o permessi.',
 	observability: 'Vedere e cambiare l’osservabilità del gateway: dove vanno metriche, log e tracce e dove si vedono (riavvia l’edge).',
-	persist: 'Vedere e cambiare dove il gateway conserva la sua amministrazione (il database e il mapping delle tabelle): lo stato viene copiato lì e il gateway si riavvia.'
+	persist: 'Vedere e cambiare dove il gateway conserva la sua amministrazione (il database e il mapping delle tabelle): lo stato viene copiato lì e il gateway si riavvia.',
+	settings: 'Vedere e cambiare le impostazioni del gateway: i suoi storage, le sue variabili e il repository; con roles, anche la sua configurazione (download, upload, pull, push).'
 }
 const DE: Descriptions = {
 	data: 'Daten', admin: 'Verwaltung', granted: 'erteilt', notGranted: 'nicht erteilt', other: 'Weitere',
@@ -200,7 +205,8 @@ const DE: Descriptions = {
 	approve: 'Schreibvorgänge von Agenten, die auf eine Person warten, genehmigen oder ablehnen (nie die eigenen).',
 	roles: 'Die im Zustand des Gateways gehaltenen Rollen sehen und ändern: eine hinzufügen oder einer mehr Views, Stages oder Berechtigungen geben.',
 	observability: 'Die Observability des Gateways sehen und ändern: wohin Metriken, Logs und Traces gehen und wo man sie sieht (startet den Edge neu).',
-	persist: 'Sehen und ändern, wo das Gateway seine Administration aufbewahrt (Datenbank und Mapping der Tabellen): der Zustand wird dorthin kopiert und das Gateway startet neu.'
+	persist: 'Sehen und ändern, wo das Gateway seine Administration aufbewahrt (Datenbank und Mapping der Tabellen): der Zustand wird dorthin kopiert und das Gateway startet neu.',
+	settings: 'Die Einstellungen des Gateways sehen und ändern: seine Storages, seine Variablen und das Repository; mit roles auch seine Konfiguration (download, upload, pull, push).'
 }
 const NL: Descriptions = {
 	data: 'Gegevens', admin: 'Beheer', granted: 'toegekend', notGranted: 'niet toegekend', other: 'Overige',
@@ -232,7 +238,8 @@ const NL: Descriptions = {
 	approve: 'Schrijfacties van agents die op een persoon wachten goedkeuren of afwijzen (nooit de eigen).',
 	roles: 'De rollen in de staat van de gateway zien en wijzigen: er een toevoegen, of er een meer views, stages of rechten geven.',
 	observability: 'De observability van de gateway zien en wijzigen: waar metrics, logs en traces heen gaan en waar je ze ziet (herstart de edge).',
-	persist: 'Zien en wijzigen waar de gateway zijn beheer bewaart (database en mapping van de tabellen): de staat wordt gekopieerd en de gateway herstart.'
+	persist: 'Zien en wijzigen waar de gateway zijn beheer bewaart (database en mapping van de tabellen): de staat wordt gekopieerd en de gateway herstart.',
+	settings: 'De instellingen van de gateway zien en wijzigen: zijn storages, zijn variabelen en de repository; met roles ook zijn configuratie (download, upload, pull, push).'
 }
 const CA: Descriptions = {
 	data: 'Dades', admin: 'Administració', granted: 'atorgat', notGranted: 'no atorgat', other: 'Altres',
@@ -264,7 +271,8 @@ const CA: Descriptions = {
 	approve: 'Aprovar o rebutjar les escriptures d’agents que esperen una persona (mai les pròpies).',
 	roles: 'Veure i canviar els rols desats a l’estat de la gateway: afegir-ne un, o donar-ne a un més vistes, stages o permisos.',
 	observability: 'Veure i canviar l’observabilitat de la gateway: on van les mètriques, logs i traces i on es veuen (reinicia l’edge).',
-	persist: 'Veure i canviar on guarda la gateway la seva administració (la base i el mapping de les taules): l’estat s’hi copia i la gateway es reinicia.'
+	persist: 'Veure i canviar on guarda la gateway la seva administració (la base i el mapping de les taules): l’estat s’hi copia i la gateway es reinicia.',
+	settings: 'Veure i canviar la configuració de la gateway: els emmagatzematges, les variables i el repositori; amb roles, també els seus fitxers (download, upload, pull, push).'
 }
 const GL: Descriptions = {
 	data: 'Datos', admin: 'Administración', granted: 'outorgado', notGranted: 'non outorgado', other: 'Outros',
@@ -296,7 +304,8 @@ const GL: Descriptions = {
 	approve: 'Aprobar ou rexeitar as escritas de axentes que agardan unha persoa (nunca as propias).',
 	roles: 'Ver e cambiar os roles gardados no estado da gateway: engadir un, ou darlle a un máis vistas, stages ou permisos.',
 	observability: 'Ver e cambiar a observabilidade da gateway: a onde van as métricas, logs e trazas e onde se ven (reinicia o edge).',
-	persist: 'Ver e cambiar onde garda a gateway a súa administración (a base e o mapping das táboas): o estado cópiase alí e a gateway reiníciase.'
+	persist: 'Ver e cambiar onde garda a gateway a súa administración (a base e o mapping das táboas): o estado cópiase alí e a gateway reiníciase.',
+	settings: 'Ver e cambiar os axustes da gateway: os almacenamentos, as variables e o repositorio; con roles, tamén a súa configuración (download, upload, pull, push).'
 }
 const EU: Descriptions = {
 	data: 'Datuak', admin: 'Administrazioa', granted: 'emanda', notGranted: 'eman gabe', other: 'Besteak',
@@ -328,7 +337,8 @@ const EU: Descriptions = {
 	approve: 'Pertsona baten zain dauden agenteen idazketak onartu edo baztertu (inoiz ez norberarenak).',
 	roles: 'Gatewayaren egoeran gordetako rolak ikusi eta aldatu: bat gehitu, edo bati view, stage edo baimen gehiago eman.',
 	observability: 'Gatewayaren behagarritasuna ikusi eta aldatu: metrikak, logak eta trazak nora doazen eta non ikusten diren (edge-a berrabiarazten du).',
-	persist: 'Gatewayak bere administrazioa non gordetzen duen ikusi eta aldatu (datu-basea eta taulen mapping-a): egoera bertara kopiatzen da eta gatewaya berrabiarazten da.'
+	persist: 'Gatewayak bere administrazioa non gordetzen duen ikusi eta aldatu (datu-basea eta taulen mapping-a): egoera bertara kopiatzen da eta gatewaya berrabiarazten da.',
+	settings: 'Gatewayaren ezarpenak ikusi eta aldatu: biltegiak, aldagaiak eta biltegi-errepositorioa; roles-ekin, konfigurazioa ere bai (download, upload, pull, push).'
 }
 
 const BY_LOCALE: Record<string, Descriptions> = { en: EN, es: ES, pt: PT, fr: FR, it: IT, de: DE, nl: NL, ca: CA, gl: GL, eu: EU }

@@ -3,7 +3,7 @@ import { OidcSettings, OidcTokens, renew, signIn, signOut as oidcSignOut } from 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdministrationNode, BrowserSessionStore, performanceRunner, Workspace, WorkspaceConnection } from '@lambdaorm/ui'
 import { desktopFiles } from './desktopFiles'
-import { Activity, BarChart3, BookOpen, Bot, Cable, ClipboardCheck, Database, FileCode, KeyRound, ListChecks, Lock, MessageSquareText, Network, Plug, PlugZap, Plus, ScrollText, Settings, Shield, ShieldPlus, User, UserCog, UserPlus, Users, Waypoints, Wrench } from 'lucide-react'
+import { BarChart3, BookOpen, Bot, Cable, ClipboardCheck, Database, HardDrive, KeyRound, ListChecks, Lock, MessageSquareText, MonitorDot, Network, Plug, PlugZap, Plus, ScrollText, Settings, ShieldPlus, SlidersHorizontal, User, UserCog, UserPlus, Users, Variable, Waypoints, Wrench } from 'lucide-react'
 import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
 import { PageTools, useItemActions } from './pageBar'
@@ -11,9 +11,11 @@ import { withHelp } from './pageHelp'
 import { ManagementClient, ManagementState, testConnection, missingIn } from './management'
 import { SessionsPanel } from './sessions'
 import { ApprovalsPanel } from './approvals'
-import { AccessPage, MeCard, ObservabilityPage, PersistConnectionPage, PersistPage, Signal, StateConfigPage } from './administration'
+import { AccessPage, MeCard, ObservabilityPage, Signal } from './administration'
 import { ActionsPage, AdminRolePage, AdminRolesPage, loadSecurity, NewKeyPage, SchemaRolePage, SchemaRolesPage, SecurityIndex, UserPage, UsersPage } from './security'
 import { securityTextsOf } from './securityTexts'
+import { loadStorages, SettingsPage, StoragePage, StoragesPage, VariablesPage } from './settings'
+import { settingsTextsOf } from './settingsTexts'
 import { endpointsOf, McpTab, SwaggerTab, useTransports, WebSocketTab } from './tools'
 import { AiConnection, availableEndpoints, EndpointKind, EndpointPage, EndpointsPage, McpPromptPage, McpPromptsPage, McpResourcePage, McpResourcesPage, McpToolPage, McpToolsPage, schemaOfSource, ToolSource } from './ai'
 import { aiTextsOf } from './aiTexts'
@@ -288,7 +290,8 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 	}, [addresses])
 	// what the administration of each gateway answers it doesn't have (501): its pages are not in the tree
 	const [missing, setMissing] = useState<Record<string, string[]>>({})
-	const signedIn = connections.filter(c => whos[c.id]).map(c => `${c.id}|${whos[c.id]?.name}`).join(',')
+	// with its permissions: after a reload they are known a moment after its name
+	const signedIn = connections.filter(c => whos[c.id]).map(c => `${c.id}|${whos[c.id]?.name}|${whos[c.id]?.permissions.join(' ')}`).join(',')
 	useEffect(() => {
 		let alive = true
 		for (const c of connections) {
@@ -309,6 +312,15 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		if (index) setSecurity(all => ({ ...all, [id]: index }))
 	}, [])
 	useEffect(() => { for (const id of canRoles.split(',').filter(Boolean)) loadIndex(id).catch(() => undefined) }, [canRoles, adminRefresh, loadIndex])
+	// the storages of each gateway (with the action settings): the children of its Storages
+	const [storagesBy, setStoragesBy] = useState<Record<string, string[]>>({})
+	const canSettings = connections.filter(c => whos[c.id]?.permissions.includes('settings') && missing[c.id] && !missing[c.id].includes('settings')).map(c => c.id).join(',')
+	const loadStoragesOf = useCallback(async (id: string): Promise<void> => {
+		const client = clients.current.get(id)?.client
+		const names = client && await loadStorages(client).catch(() => undefined)
+		if (names) setStoragesBy(all => ({ ...all, [id]: names }))
+	}, [])
+	useEffect(() => { for (const id of canSettings.split(',').filter(Boolean)) loadStoragesOf(id).catch(() => undefined) }, [canSettings, adminRefresh, loadStoragesOf])
 	// what the AI and Endpoints pages of a connection need: its management, the URLs of its transports, its credential
 	const aiConnectionOf = (c: IdeConnection): AiConnection | undefined => {
 		const client = clients.current.get(c.id)?.client
@@ -351,7 +363,9 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 	}
 	/** a user, a role or a permission saved or removed: the tree and the pages read them again */
 	const securityChanged = async (id: string) => { await loadIndex(id); setAdminRefresh(n => n + 1) }
+	const storagesChanged = async (id: string) => { await loadStoragesOf(id); setAdminRefresh(n => n + 1) }
 	const st = securityTextsOf(locale)
+	const sx = settingsTextsOf(locale)
 	const problems = useMemo(() => Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state.problem ?? (state.expiring ? t.sessionExpiring : undefined)])), [states, t])
 	const save = (existing: IdeConnection | undefined) => (connection: IdeConnection, secret: string) => {
 		const id = existing?.id ?? `c${Date.now().toString(36)}`
@@ -408,18 +422,19 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 		const page = (key: string, label: string, I: React.FC<any>, extra: Partial<AdministrationNode> = {}): AdministrationNode => ({ key, label, icon: icon(I), onOpen: () => openOf(`admin:${key}:${c.id}`), ...extra })
 		const index = security[c.id]
 		const nodes: AdministrationNode[] = []
-		if (has('roles')) {
-			nodes.push(page('users', st.users, Users, {
-				actions: [{ label: st.addUser, icon: icon(Plus), onClick: () => openOf(`admin:user-new:${c.id}`) }],
-				children: (index?.users ?? []).map(name => ({ key: `user:${name}`, label: name, icon: icon(User), onOpen: () => openOf(`admin:user:${c.id}:${name}`) }))
-			}))
-			nodes.push({
-				key: 'security', label: st.security, icon: icon(Lock),
-				children: [
-					page('access', t.authentication, KeyRound),
-					{
-						key: 'authorization', label: st.authorization, icon: icon(Shield),
-						children: [
+		const settings = has('settings') && !!missing[c.id] && !lacks('settings')
+		// how the gateway is; also where its administration is kept (the tab Persist), that has permissions of its own
+		if (settings || has('roles') || has('persist')) nodes.push(page('settings', sx.settings, SlidersHorizontal))
+		// who comes in and what they may do: the people and their roles, how they come in and who is in, and its own credentials
+		nodes.push({
+			key: 'security', label: st.security, icon: icon(Lock),
+			children: [
+				...(has('roles')
+					? [
+							page('users', st.users, Users, {
+								actions: [{ label: st.addUser, icon: icon(Plus), onClick: () => openOf(`admin:user-new:${c.id}`) }],
+								children: (index?.users ?? []).map(name => ({ key: `user:${name}`, label: name, icon: icon(User), onOpen: () => openOf(`admin:user:${c.id}:${name}`) }))
+							}),
 							page('adminroles', t.roles, UserCog, {
 								actions: [{ label: st.addRole, icon: icon(Plus), onClick: () => openOf(`admin:adminrole-new:${c.id}`) }],
 								children: (index?.adminRoles ?? []).map(name => ({ key: `adminrole:${name}`, label: name, icon: icon(UserCog), onOpen: () => openOf(`admin:adminrole:${c.id}:${name}`) }))
@@ -434,15 +449,32 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 									children: (of.roles.length ? of.roles : ['default']).map(name => ({ key: `schemarole:${schema}:${name}`, label: name, icon: icon(UserCog), onOpen: () => openOf(`admin:schemarole:${c.id}:${schema}:${name}`) }))
 								}))
 							},
-							page('actions', st.permissions, ListChecks)
+							page('actions', st.permissions, ListChecks),
+							page('access', t.authentication, KeyRound)
 						]
-					}
-				]
-			})
+					: []),
+				page('sessions', t.sessions, MonitorDot),
+				...(settings ? [page('variables', sx.variables, Variable)] : [])
+			]
+		})
+		// where it keeps files
+		if (settings) {
+			nodes.push(page('storages', sx.storages, HardDrive, {
+				actions: [{ label: sx.newStorage, icon: icon(Plus), onClick: () => openOf(`admin:storage-new:${c.id}`) }],
+				children: (storagesBy[c.id] ?? []).map(name => ({ key: `storage:${name}`, label: name, icon: icon(HardDrive), onOpen: () => openOf(`admin:storage:${c.id}:${name}`) }))
+			}))
 		}
+		// how it is used from outside. Endpoints: by the transports its credential may use; AI: the tools of its MCPs
+		const ai = aiTextsOf(locale)
 		nodes.push({
-			key: 'activity', label: st.activity, icon: icon(Activity),
-			children: [page('sessions', t.sessions, Users), ...(lacks('approvals') ? [] : [page('approvals', t.approvals, ClipboardCheck)])]
+			key: 'interfaces', label: sx.interfaces, icon: icon(Plug),
+			children: [
+				page('endpoints', ai.endpoints, Network, { children: (endpointsBy[c.id] ?? []).map(kind => page(`endpoint-${kind}`, ai[kind], Cable)) }),
+				{
+					key: 'ai', label: ai.ai, icon: icon(Bot),
+					children: [{ key: 'mcp', label: ai.mcp, icon: icon(Plug), children: [page('mcptools', ai.tools, Wrench), page('mcpresources', ai.resources, BookOpen), page('mcpprompts', ai.prompts, MessageSquareText)] }]
+				}
+			]
 		})
 		if (has('observability') && !lacks('observability')) {
 			nodes.push({
@@ -450,21 +482,8 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				children: [page('metrics', t.obsMetrics, BarChart3), page('logs', t.obsLogs, ScrollText), page('traces', t.obsTraces, Waypoints)]
 			})
 		}
-		// where the administration is kept: its lambdaORM.yaml (the mapping) and its database
-		if (has('roles') || has('persist')) {
-			nodes.push(page('persist', t.persistTitle, Database, {
-				children: [page('config', t.stateConfigTitle, FileCode), page('connection', t.persistConnectionTitle, Cable)]
-			}))
-		}
-		// AI: the tools of its MCPs; Endpoints: where clients reach it, by the transports its credential may use
-		const ai = aiTextsOf(locale)
-		nodes.push({
-			key: 'ai', label: ai.ai, icon: icon(Bot),
-			children: [{ key: 'mcp', label: ai.mcp, icon: icon(Plug), children: [page('mcptools', ai.tools, Wrench), page('mcpresources', ai.resources, BookOpen), page('mcpprompts', ai.prompts, MessageSquareText)] }]
-		})
-		nodes.push(page('endpoints', ai.endpoints, Network, {
-			children: (endpointsBy[c.id] ?? []).map(kind => page(`endpoint-${kind}`, ai[kind], Cable))
-		}))
+		// not configuration but what waits for a decision: at hand, not inside another one
+		if (!lacks('approvals')) nodes.push(page('approvals', t.approvals, ClipboardCheck))
 		// the same, in the + of the bar
 		const create = (schema?: string) => !has('roles')
 			? []
@@ -502,7 +521,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			// its page (edit, test, remove): a click on its name
 			onOpen: () => openOf(`connection:${c.id}`)
 		}
-	}), [connections, states, problems, whos, explores, missing, security, t, endpointsBy, locale])
+	}), [connections, states, problems, whos, explores, missing, security, t, endpointsBy, locale, storagesBy])
 	const pages = useMemo(() => withHelp({
 		preferences: { title: t.preferences, icon: <Settings size={14} aria-hidden="true" />, render: () => <PreferencesPage /> },
 		'connection:new': { title: t.newConnection, icon: <Plus size={14} aria-hidden="true" />, render: () => <ConnectionEditor secret="" onSave={save(undefined)} /> },
@@ -546,9 +565,12 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 					tab(`admin:schemarole-new:${c.id}:${schema}`, `${st.newRole} · ${schema || '/'}`, roleIcon, () => <SchemaRolePage client={client} schema={schema} refresh={adminRefresh} onSaved={name => { securityChanged(c.id).then(() => openOf(`admin:schemarole:${c.id}:${schema}:${name}`), () => undefined) }} onRemoved={() => undefined} />, schema),
 					...x.roles.map(name => tab(`admin:schemarole:${c.id}:${schema}:${name}`, `${st.roleName}: ${schema || '/'}.${name}`, roleIcon, () => <SchemaRolePage key={`${schema}.${name}`} client={client} schema={schema} name={name} refresh={adminRefresh} onSaved={changed} onRemoved={changed} />, schema))
 				]),
-				of('persist', t.persistTitle, <Database size={14} aria-hidden="true" />, () => <PersistPage client={client} />),
-				of('config', t.stateConfigTitle, <FileCode size={14} aria-hidden="true" />, () => <StateConfigPage client={client} theme={dark ? 'dark' : 'light'} canEdit={who.permissions.includes('persist')} />),
-				of('connection', t.persistConnectionTitle, <Cable size={14} aria-hidden="true" />, () => <PersistConnectionPage client={client} canEdit={who.permissions.includes('persist')} />),
+				// its settings, its storages and its variables
+				of('settings', sx.settings, <SlidersHorizontal size={14} aria-hidden="true" />, () => <SettingsPage key={c.id} client={client} theme={dark ? 'dark' : 'light'} permissions={who.permissions.filter(p => p !== 'settings' || !lacks('settings'))} onChanged={() => { storagesChanged(c.id).catch(() => undefined) }} />),
+				of('storages', sx.storages, <HardDrive size={14} aria-hidden="true" />, () => lacks('settings') ? notInGateway(sx.storages) : <StoragesPage client={client} refresh={adminRefresh} onOpen={name => openOf(`admin:storage:${c.id}:${name}`)} onAdd={() => openOf(`admin:storage-new:${c.id}`)} />),
+				tab(`admin:storage-new:${c.id}`, sx.newStorage, <HardDrive size={14} aria-hidden="true" />, () => <StoragePage client={client} refresh={adminRefresh} onSaved={name => { storagesChanged(c.id).then(() => openOf(`admin:storage:${c.id}:${name}`), () => undefined) }} onRemoved={() => undefined} />),
+				...(storagesBy[c.id] ?? []).map(name => tab(`admin:storage:${c.id}:${name}`, `Storage: ${name}`, <HardDrive size={14} aria-hidden="true" />, () => <StoragePage key={name} client={client} name={name} refresh={adminRefresh} onSaved={saved => { storagesChanged(c.id).then(() => { if (saved !== name) openOf(`admin:storage:${c.id}:${saved}`) }, () => undefined) }} onRemoved={() => { storagesChanged(c.id).catch(() => undefined) }} />)),
+				of('variables', sx.variables, <Variable size={14} aria-hidden="true" />, () => lacks('settings') ? notInGateway(sx.variables) : <VariablesPage key={c.id} client={client} />),
 				of('sessions', t.sessions, <Users size={14} aria-hidden="true" />, () => <div className="dg-pane"><h2>{t.sessions}</h2><SessionsPanel client={client} who={who} /></div>),
 				of('approvals', t.approvals, <ClipboardCheck size={14} aria-hidden="true" />, () => lacks('approvals') ? notInGateway(t.approvals) : <div className="dg-pane"><h2>{t.approvals}</h2><ApprovalsPanel client={client} self={who.name} /></div>),
 				// AI › MCP › Tools, each tool opened, and the Endpoints
@@ -585,7 +607,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			of: { connection: c.id },
 			render: () => <ToolTab connection={c} tool={tool} headers={() => headersOf(credentialOf(c, secrets))} theme={dark ? 'dark' : 'light'} />
 		}])))
-	}), [connections, secrets, whos, problems, t, dark, oidcTokens, missing, security, adminRefresh, toolTabs, resourceTabs, promptTabs, locale])
+	}), [connections, secrets, whos, problems, t, dark, oidcTokens, missing, security, adminRefresh, toolTabs, resourceTabs, promptTabs, locale, storagesBy])
 	// where the IDE was (its tabs across the connections): in this browser; its active tab, told to the gateways as what
 	// the person is looking at (session.activity)
 	const session = useMemo(() => {

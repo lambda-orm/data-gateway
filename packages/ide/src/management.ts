@@ -354,9 +354,11 @@ export const testConnection = async (url: string, credential: Credential): Promi
  */
 export const missingIn = async (client: ManagementClient, permissions: string[]): Promise<string[]> => {
 	const lacks = async (path: string) => (await client.fetch(`${client.base}${path}`).catch(() => undefined))?.status === 501
-	const [approvals, observability] = await Promise.all([
+	const [approvals, observability, settings] = await Promise.all([
 		lacks('/admin/workspaces/~/approvals?status=pending'),
-		permissions.includes('observability') ? lacks('/admin/observability') : false
+		permissions.includes('observability') ? lacks('/admin/observability') : false,
+		// a gateway before 9.47
+		permissions.includes('settings') ? client.fetch(`${client.base}/admin/settings`).then(r => r.status === 404 || r.status === 501, () => false) : true
 	])
-	return [...(approvals ? ['approvals'] : []), ...(observability ? ['observability'] : [])]
+	return [...(approvals ? ['approvals'] : []), ...(observability ? ['observability'] : []), ...(settings ? ['settings'] : [])]
 }

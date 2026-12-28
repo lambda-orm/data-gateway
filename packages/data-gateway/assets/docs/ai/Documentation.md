@@ -63,7 +63,7 @@ can rely on `docs_search` + `docs_read`.
 
 For a large schema, `schema_search` and `schema_describe` read only what is needed ([Tools](Tools.md#schema)).
 
-In the IDE (1.28.0), *Administration › AI › MCP › Resources* lists every resource of the MCP of a schema, as a grid or as
+In the IDE (1.28.0), *Administration › Interfaces › AI › MCP › Resources* lists every resource of the MCP of a schema, as a grid or as
 cards, filtered by its words: its URI, title, description, group and type. A click opens one with its content
 (Markdown or JSON); a template (`lambdaorm://entities/{entity}`) asks for its parameters first. It is what the agent
 reads, as the agent reads it.
@@ -81,7 +81,7 @@ In Claude Code a prompt is a slash command: `/mcp__<server>__start`, with the ta
 /mcp__northwind__start how many customers per country, the top ten
 ```
 
-In the IDE, *Administration › AI › MCP › Prompts* lists them; open one, fill in its arguments and **Get** shows the
+In the IDE, *Administration › Interfaces › AI › MCP › Prompts* lists them; open one, fill in its arguments and **Get** shows the
 messages as the agent gets them.
 
 ## Prompts for a task {#prompts-for-a-task}

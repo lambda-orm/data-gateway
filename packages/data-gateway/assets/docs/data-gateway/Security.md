@@ -63,7 +63,7 @@ authentication:
 ```yaml
 authorization:
   roles:                                   # the roles of the administration: what is not of a schema
-    admin: { actions: [ roles, observability, persist, schema.admin, session.admin ] }
+    admin: { actions: [ roles, observability, persist, schema.admin, session.admin, settings ] }
   users:
     ana:
       roles: [ ilusor.crm.company, northwind.default, admin ]
@@ -211,7 +211,7 @@ orm:
 | Given as | `ilusor.crm.company` | `admin` |
 | What it does with the data | the role of λORM (`lambdaORM.yaml`) | nothing |
 | `stages`, `maxRows`, `approval` | `orm.schemas[].authorization.roles` | — |
-| `actions` | those of the schema | those of the gateway: `roles`, `observability`, `persist`, `schema.admin`, `session.admin` |
+| `actions` | those of the schema | those of the gateway: `roles`, `observability`, `persist`, `schema.admin`, `session.admin`, `settings` |
 
 ## What λORM decides {#views}
 
@@ -305,7 +305,7 @@ orm:
 | `keys`, `tokens` or `users` in a method `local`, each with its `roles` and `context` | a user of `authorization.users` with its `roles`, `context`, `password` and `keys`; the method keeps `adapter`, `type` and `header` |
 | a role of `authorization.roles` with `permissions` and `views` | a role of a view in the `lambdaORM.yaml` (`infrastructure.views[].roles`), and the user with `roles: [<schema>.<view>.<role>]` |
 | `schemas`, `stages`, `maxRows`, `approval` of a role | `orm.schemas[].authorization.roles.<view.role>` (or `.<view>`): `stages`, `actions`, `maxRows`, `approval` |
-| the permissions of the administration in a role | the actions of a role of `authorization.roles` (`roles`, `observability`, `persist`, `schema.admin`, `session.admin`), or of a role of a schema |
+| the permissions of the administration in a role | the actions of a role of `authorization.roles` (`roles`, `observability`, `persist`, `schema.admin`, `session.admin`, `settings`), or of a role of a schema |
 | `principal.permissions.claim` of a method `jwt` | `principal.roles.claim`: the claim names `<schema>.<view>.<role>` and the roles of the administration |
 | `schemaRead` | `config.read`, `domain.read`, `infrastructure.read`, `application.read`, `state.read` or `sourceCode.read` |
 | `schemaWrite` | `config.write`, `domain.write`, `infrastructure.write` or `application.write` |
@@ -353,6 +353,7 @@ entity, and each query is checked entity by entity ([above](#views)). The rest a
 | `observability` | the administration | (5.0.0) the [observability](Admin.md#observability) |
 | `persist` | the administration | (5.0.0) [where the state is kept](Admin.md#persist) |
 | `schema.admin` | the administration | creating and removing workspaces |
+| `settings` | the administration | (9.47.0) the [settings](Admin.md#settings), the storages and where the variables have their value; with `roles`, the whole configuration |
 | `session.admin` | the administration | listing every [session](Transports.md#sessions) of `management` and revoking those of other users (without it, a user sees and closes only its own) |
 
 - A `.write` gives its `.read`. With some `.read` the schema is seen in the explorer of the IDE; the whole

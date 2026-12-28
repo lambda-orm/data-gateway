@@ -259,6 +259,28 @@ fn category(code: Option<&str>, message: &str) -> Option<&'static str> {
     }
 }
 
+/// Whether a database may not have let the gateway in because its password was changed. A pool that can't connect doesn't
+/// always say why ("db error"), so any failure to connect counts
+pub fn refuses_the_credential(error: &GatewayError) -> bool {
+    if error.name == "ConnectionError"
+        || matches!(error.code.as_deref(), Some("28P01" | "1045" | "18456" | "ORA-01017"))
+    {
+        return true;
+    }
+    let text = error.message.to_lowercase();
+    [
+        "password authentication failed",
+        "access denied for user",
+        "login failed for user",
+        "ora-01017",
+        "authentication failed",
+        "wrongpass",
+        "28p01",
+    ]
+    .iter()
+    .any(|w| text.contains(w))
+}
+
 /// The entity and the action of the sentence that failed, from the message of λORM
 /// (`ERROR: … SOURCE: … ENTITY: <entity> QUERY: "<sentence>"  DATA:…`)
 fn sentence(message: &str) -> (Option<String>, Option<String>) {
@@ -403,6 +425,14 @@ mod tests {
             let e: GatewayError = lambdaorm::Error::Other(other.into()).into();
             assert_eq!((e.status, e.message.as_str()), (500, other));
         }
+    }
+
+    #[test]
+    fn a_database_that_refuses_the_credential() {
+        let of = |message: &str| refuses_the_credential(&GatewayError::internal(message));
+        assert!(of("db error: FATAL: password authentication failed for user \"app\""));
+        assert!(of("Access denied for user 'app'@'%' (using password: YES)"));
+        assert!(!of("permission denied for table orders"));
     }
 
     #[test]

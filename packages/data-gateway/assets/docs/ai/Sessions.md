@@ -1,7 +1,7 @@
 # Sessions
 
 Everything that connects to the gateway with its credential is listed in the IDE, in
-**Administration › Activity › Sessions** (data-gateway ≥ 9.23.0, IDE ≥ 1.27.0): the people in the IDE and every agent,
+**Administration › Security › Sessions** (data-gateway ≥ 9.23.0, IDE ≥ 1.27.0): the people in the IDE and every agent,
 with its user and its roles.
 
 ## What a session of an agent shows
@@ -37,7 +37,7 @@ An agent doesn't log in: it brings its key in every request. The gateway groups 
 A session of an agent has no **Close**: closing it would not stop the next request, which brings its key again. To cut
 an agent:
 
-- **disable its key** (*Administration › Users*, the user, its API keys) or **its user**: the next request answers
+- **disable its key** (*Administration › Security › Users*, the user, its API keys) or **its user**: the next request answers
   `401`;
 - **take a permission from its role**: the next `tools/list` doesn't show the tool, and a call answers `403`.
 

@@ -74,23 +74,22 @@ administer; what needs a permission it doesn't have doesn't show:
 ```text
 northwind  http://data-gateway:9090
 ├─ Administration
-│  ├─ Users                    (roles)        each user a node
-│  ├─ Security                 (roles)
-│  │  ├─ Authentication        how one comes in
-│  │  └─ Authorization
-│  │     ├─ Roles              the roles of the administration, each one a node
-│  │     ├─ Roles by schema    each schema: its roles of λORM, with what the gateway adds to them
-│  │     └─ Permissions        the actions there are, who has them and the tools they show
-│  ├─ Activity
+│  ├─ Settings                 its tabs, by its permissions: Information · Config · Repository · Persist · Actions
+│  ├─ Security                 who comes in and what they may do
+│  │  ├─ Users                 (roles)        each user a node
+│  │  ├─ Roles                 (roles)        the roles of the administration, each one a node
+│  │  ├─ Roles by schema       (roles)        each schema: its roles of λORM, with what the gateway adds to them
+│  │  ├─ Permissions           (roles)        the actions there are, who has them and the tools they show
+│  │  ├─ Authentication        (roles)        how one comes in
 │  │  ├─ Sessions              who is connected
-│  │  └─ Writes that wait     (when the gateway has it)
+│  │  └─ Variables             (settings)     where each one has its value
+│  ├─ Storages                 (settings)     where it keeps files, each storage a node
+│  ├─ Interfaces               how it is used from outside
+│  │  ├─ Endpoints             HTTP · HTTP SSE · WebSocket · MCP HTTP
+│  │  └─ AI
+│  │     └─ MCP                Tools · Resources · Prompts
 │  ├─ Observability            (observability)   Metrics · Logs · Traces (when the gateway has it)
-│  ├─ Persist                  (roles or persist)
-│  │  ├─ Config                its lambdaORM.yaml
-│  │  └─ Connection            (persist)
-│  ├─ AI
-│  │  └─ MCP                   Tools · Resources · Prompts
-│  └─ Endpoints                HTTP · HTTP SSE · WebSocket · MCP HTTP
+│  └─ Writes that wait         (when the gateway has it)
 └─ Schemas
    └─ northwind
 ```
@@ -100,14 +99,14 @@ A click on the name of a node with a page opens it; its chevron unfolds it. Its 
 reload, and the search box to filter a list. **New user**, **New API key**, **New role of the administration** and **New
 role in** a schema are in the **+**.
 
-Everything under **Users** and **Security** needs `roles` (and data-gateway ≥ 9.14); a change applies at once, and nobody gives a role or an
+The users, the authentication and the authorization need `roles` (and data-gateway ≥ 9.14); a change applies at once, and nobody gives a role or an
 action it doesn't have. What comes from the configuration of the gateway and is changed here is kept in its state and
 wins over the configuration; **Back to the configuration** undoes it. Each page has **Its changes**: who changed what
 and when. See [Security](../data-gateway/Security.md).
 
 ### Users {#users}
 
-**Users** lists the users of the gateway: **User**, **Roles**, **Password** and how many **API keys**, and whether
+**Security › Users** lists the users of the gateway: **User**, **Roles**, **Password** and how many **API keys**, and whether
 each one is *of the configuration* or *of the administration*. Those marked **Of the AI agents (the gateway)**
 (`agent-analyst`, `agent-developer`…) come with the gateway for the [AI agents](../ai/Roles.md), without a key until one
 is created. Each user is a node of its own:
@@ -128,10 +127,10 @@ A token of an identity provider brings its user and its roles in its claims: its
 
 ### Roles {#roles}
 
-**Security › Authorization** has three nodes:
+What each one may do is in three nodes of **Security**:
 
 - **Roles**: the **Roles of the administration**, a role by row and an action of the gateway by column (`roles`,
-  `observability`, `persist`, `schema.admin`, `session.admin`). Each role is a node, with a box per action. They give nothing in the data of a
+  `observability`, `persist`, `schema.admin`, `session.admin`, `settings`). Each role is a node, with a box per action. They give nothing in the data of a
   schema.
 - **Roles by schema**: a node per schema, with its roles. Its page lists, by role of λORM
   (`view.role`, or a view for each of its roles without an entry), what the gateway adds to it: its **Stages**, its
@@ -159,12 +158,12 @@ users.
 
 ### Persist {#persist}
 
-Where the gateway keeps its administration (the sessions, the roles, its observability, the writes that wait and the
+The tab **Persist** of **Settings** (with `roles` or `persist`): where the gateway keeps its administration (the sessions, the roles, its observability, the writes that wait and the
 changes of each): its database or file, who reads and writes it, who says it (*state.source of the configuration*,
 *by default: the SQLite of the volume*, *the administration*), how often the replicas read it again, whether it is
 required and whether it can be read now.
 
-- **Config:** the `lambdaORM.yaml` of the administration, in Monaco: the entities, the mapping and the source of the
+- **Mapping:** the `lambdaORM.yaml` of the administration, in Monaco: the entities, the mapping and the source of the
   state as λORM uses them. With `persist` its mapping can be edited (the table of each entity and its columns):
   **Save the mapping** copies the state to the new tables and the gateway restarts.
 - **Connection** (with `persist`): **Now**, the database of the moment, and **Another database**: **Copy the state and
@@ -173,7 +172,7 @@ required and whether it can be read now.
 
 ### The tools of its MCP {#mcp}
 
-**AI › MCP** shows what an [AI agent](../ai/index.md) gets from the gateway, in three pages. A combo at the top chooses the
+**Interfaces › AI › MCP** shows what an [AI agent](../ai/index.md) gets from the gateway, in three pages. A combo at the top chooses the
 MCP: the one of the administration or the one of a schema. Each page is a list, as a grid or as cards (**View**), that the
 search box filters.
 
@@ -191,7 +190,7 @@ search box filters.
 
 ### The endpoints {#tools}
 
-**Endpoints**: where a client reaches the gateway, a page for each transport (**HTTP**, **HTTP SSE**, **WebSocket**, **MCP
+**Interfaces › Endpoints**: where a client reaches the gateway, a page for each transport (**HTTP**, **HTTP SSE**, **WebSocket**, **MCP
 HTTP**). The IDE learns them from the gateway (`GET /transports` of its `management`), or from **Other URLs of its
 transports**; one that isn't exposed says so.
 
@@ -240,7 +239,7 @@ keeps the token in that tab of the browser, and every request carries it, never 
   another IDE, the CLI through the gateway) is announced under the connection, `modeler changed Orders in /`, with
   **Refresh**.
 
-**Activity › Sessions** shows who is connected, in two tabs. A switch keeps only the ones **Connected** or **All** of them,
+**Security › Sessions** shows who is connected, in two tabs. A switch keeps only the ones **Connected** or **All** of them,
 and the search box filters by user, client, address or activity.
 
 - **My sessions (n):** those of your credential, this one marked (**this one**).

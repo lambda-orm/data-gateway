@@ -2,6 +2,7 @@ import { DIALECT_NAMES } from '../domain/dialects'
 import { changedByText } from '../domain/changedBy'
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { connectionMessagesOf } from '../domain/connectionI18n'
 import { AdminApiPort, QueryApiPort, SchemaPatch, SchemaVariable, SourceRelated, SourceRemoval } from '../application/ports'
 import { RoleEditor } from './RoleEditor'
 import { informationMessagesOf } from '../domain/informationI18n'
@@ -105,9 +106,10 @@ const Variables: React.FC<{ admin: AdminApiPort, schema: string, canAdmin: boole
 					{rows.map(v => (
 						<tr key={v.name}>
 							<td><code>{v.name}</code></td>
-							<td className={v.defined ? undefined : 'lw-warning-text'}>{v.defined ? m.defined : m.notDefined}</td>
+							<td className={v.defined ? undefined : 'lw-warning-text'}>{v.given ? connectionMessagesOf(locale).variableGiven : v.defined ? m.defined : m.notDefined}</td>
 							<td className="lw-type">{v.usedBy.join(', ')}</td>
-							{canAdmin && (
+							{canAdmin && v.given && <><td /><td /></>}
+							{canAdmin && !v.given && (
 								<>
 									<td><input type="password" autoComplete="off" aria-label={`${v.name} ${m.newValue}`} placeholder={m.newValue} value={values[v.name] ?? ''} onChange={e => setValues({ ...values, [v.name]: e.target.value })} /></td>
 									<td>

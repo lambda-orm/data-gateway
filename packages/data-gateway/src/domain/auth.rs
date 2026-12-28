@@ -38,7 +38,15 @@ pub const SECTION_PERMISSIONS: &[&str] = &[
 ];
 
 /// The actions of a role of the administration: of the gateway, not of a schema.
-pub const GATEWAY_ACTIONS: &[&str] = &["roles", "observability", "persist", "schema.admin", "session.admin"];
+pub const GATEWAY_ACTIONS: &[&str] = &[
+    "roles",
+    "observability",
+    "persist",
+    "schema.admin",
+    "session.admin",
+    // the storages, the secrets, the repository and the configuration (docs/SETTINGS.md)
+    "settings",
+];
 
 /// The other actions of a role of a schema: the workbench, the commands, the approvals and the backups of its sources
 /// (`backup`: to make them and see them; `restore`: to bring one back; what loses data, `destructive` too).

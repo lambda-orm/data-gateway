@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.47.0 (2026-12-28)
+
+- **Passwords that rotate without a restart**: a folder of secrets of the deployment (`DATA_GATEWAY_SECRETS_DIR`, `/run/secrets` by default), a file for each
+  variable. When one changes, only the schemas that use it are loaded again; when a database refuses the password, the folder is read at once
+  and a query is run again. The folder wins over the environment and the `.env`: **a gateway that already has a `/run/secrets` uses it**.
+- **Where each variable has its value** (`GET /admin/settings/variables`), of the configuration and of each schema, never the value.
+- **Storages** (`storages`): a folder, an FTP or an S3 with its paths, said once. A source says `backup: { storage, path, folder }`: a path of the storage, and a folder inside it, both optional.
+- **The settings of the gateway** in the administration (`/admin/settings`): its configuration read and written, a git repository for it
+  (`repository`), and `pull`, `push`, `download` and `upload` of all its files, showing first what changes.
+- **The action `settings`** of a role of the administration. Its configuration whole also needs `roles`.
+- The image has `git`.
+
 ### 9.46.0 (2026-12-28)
 
 - **Where the backups of a source go is of the source** (`backup: { type: file | ftp | s3, … }`), beside its connection: it is said also when the
