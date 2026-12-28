@@ -1,6 +1,5 @@
 package io.github.lambdaorm.gateway;
 
-import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.function.Function;
@@ -73,9 +72,8 @@ public class Repository<T> {
 		return client.execute(query, data, queryOptions());
 	}
 
-	List<T> rows(JsonNode result) {
-		JavaType list = Json.MAPPER.getTypeFactory().constructCollectionType(List.class, type);
-		return Json.MAPPER.convertValue(result, list);
+	<R> List<R> list(String query, Object data, Class<R> row) {
+		return client.list(query, data, queryOptions(), row);
 	}
 
 	/**

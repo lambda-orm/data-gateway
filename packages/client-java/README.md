@@ -67,6 +67,7 @@ The operations block until the gateway answers (or the timeout): with virtual th
 | --- | --- |
 | `execute(query, data, options)` → `JsonNode`, `execute(…, Product.class)`, `execute(…, new TypeReference<List<Product>>() {})` | runs a query: its rows, or what an insert, update or delete answers |
 | `forEachRow(query, data, options, row -> …)` | runs a query and gives its rows one at a time, once the answer is complete: a large result is not in memory at once as JSON; it returns null, or the result when it is not a list |
+| `readRows(query, data, options, row -> …)` | the same, each row given while the others arrive: the fastest for a large result; an error of the connection may come after some rows |
 | `stream(query, data, options)` → `RowStream` | a read in streaming (gateway ≥ 8.2, http(s) and ws(s)): `nextBatch()` / `nextBatch(type)` give its rows a batch at a time as the gateway reads them, `QueryOptions.batchSize(n)` rows each; `close()` (try-with-resources) before its end stops the read in the gateway |
 | `executeScript(script, data, options)`, `executeScript(…, type)` | a script of λORM in one transaction (the gateway needs `scripts.enabled`) |
 | `executeQueued(query, topic, data, chunk, options)` | queues a query to run in the background |
@@ -87,6 +88,18 @@ The operations block until the gateway answers (or the timeout): with virtual th
 | `close()` | closes the connection |
 
 The listeners of `on` and `subscribe` run on the thread that reads the socket: they must not block.
+
+### Large results
+
+- With a gateway that has [the rows in binary](../../docs/ROWS_FORMAT.md), over `http://` and `https://`, the client asks for them by itself and reads
+  your classes straight from the bytes. With another one it is JSON, as always.
+- An object that is in several rows (the customer of its orders) comes once. A **record** is then the same object in all of them;
+  a class that can change is one for each row, unless `GatewayOptions.builder(url).sharedObjects()` says they can be shared.
+- The dates of `java.time` (`LocalDate`, `LocalDateTime`, `Instant`, `OffsetDateTime`, `ZonedDateTime`, `LocalTime`) need no module of
+  Jackson. A field with `@JsonDeserialize(using = LocalDateDeserializer.class)` works, but it is slower: it takes the date as a text.
+- `objectMapper(mapper)` reads and writes your classes with a mapper of yours.
+- Over `http://`, without a proxy or an `HttpClient` of yours, the requests of up to 16 KB go on sockets the client keeps open: a small
+  read takes half the time. The others go by `java.net.http`.
 
 ## Typed queries
 

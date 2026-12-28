@@ -11,9 +11,17 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /** The JSON of the client: Jackson, without the nulls, tolerant of the fields it doesn't know */
 final class Json {
-	static final ObjectMapper MAPPER = new ObjectMapper()
-		.setSerializationInclusion(JsonInclude.Include.NON_NULL)
-		.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+	static final ObjectMapper MAPPER = mapper(false);
+
+	/** The one of {@link GatewayOptions.Builder#sharedObjects} */
+	static final ObjectMapper SHARING = mapper(true);
+
+	private static ObjectMapper mapper(boolean sharing) {
+		return new ObjectMapper()
+			.setSerializationInclusion(JsonInclude.Include.NON_NULL)
+			.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+			.registerModule(new JavaTime().setDeserializerModifier(new SharedObjects(sharing)));
+	}
 
 	static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
@@ -26,12 +34,26 @@ final class Json {
 
 	/** A value as JSON (a map, a record, a POJO by its getters, a JsonNode as it is); null stays null */
 	static JsonNode of(Object value, String what) {
+		return of(MAPPER, value, what);
+	}
+
+	static JsonNode of(ObjectMapper mapper, Object value, String what) {
 		if (value == null) return null;
-		if (value instanceof JsonNode node) return node.deepCopy();
+		// nobody changes what an operation is called with: it is written before the call returns
+		if (value instanceof JsonNode node) return node;
+		if (value instanceof String text) return NODES.textNode(text);
 		try {
-			return MAPPER.valueToTree(value);
+			return mapper.valueToTree(value);
 		} catch (IllegalArgumentException e) {
 			throw new GatewayException(ErrorCode.INVALID, what + " is not JSON: " + e.getMessage());
+		}
+	}
+
+	static byte[] bytes(JsonNode node) {
+		try {
+			return MAPPER.writeValueAsBytes(node);
+		} catch (JsonProcessingException e) {
+			throw new GatewayException(ErrorCode.INVALID, "the request is not JSON: " + e.getMessage());
 		}
 	}
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Faster reads**: the results come in binary from a gateway that has the format, and are read straight into your classes while they
+  arrive. Nothing to change; with another gateway it is JSON, as before.
+- **Small requests over `http://` on sockets of the client**, kept open: a read by key takes half the time. With `https://`, a proxy or
+  your own `HttpClient`, they go by `java.net.http` as before.
+- `readRows` of the client and of a transaction: the rows one at a time while the others arrive.
+- `GatewayOptions.objectMapper(mapper)`: your own mapper of Jackson. The one of the client now knows the dates of `java.time`.
+- `GatewayOptions.sharedObjects()`: an object that is in several rows is one in all of them. Always so for the records.
+
 ## 0.11.0 (2026-12-25)
 
 - **`forEachRow`** of the client and of a transaction: runs a query and gives its rows one at a time, without the whole result in

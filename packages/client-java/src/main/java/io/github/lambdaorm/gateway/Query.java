@@ -137,7 +137,7 @@ public final class Query<T> {
 	 * @return the rows
 	 */
 	public List<T> list(Object data) {
-		return repository.rows(execute(data));
+		return repository.list(text(), data, repository.type());
 	}
 
 	/**
@@ -147,7 +147,7 @@ public final class Query<T> {
 	 * @return the row, or null when there is none
 	 */
 	public T first(Object data) {
-		List<T> rows = repository.rows(action("first()", data));
+		List<T> rows = repository.list(actionText("first()"), data, repository.type());
 		return rows == null || rows.isEmpty() ? null : rows.get(0);
 	}
 

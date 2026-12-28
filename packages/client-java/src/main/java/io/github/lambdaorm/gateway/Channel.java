@@ -1,6 +1,8 @@
 package io.github.lambdaorm.gateway;
 
+import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.function.Consumer;
@@ -10,6 +12,11 @@ interface Channel extends AutoCloseable {
 	void open();
 
 	JsonNode call(String operation, ObjectNode args);
+
+	/** The same, its result read into a type; an IllegalArgumentException when it is not of that type */
+	default <T> T call(String operation, ObjectNode args, JavaType type, ObjectMapper mapper) {
+		return mapper.convertValue(call(operation, args), type);
+	}
 
 	/**
 	 * The same, with the rows of its result one at a time, so that all of them are not in memory at once as JSON. The
@@ -23,6 +30,11 @@ interface Channel extends AutoCloseable {
 		// each row, let go once it is given
 		for (int i = 0; i < rows.size(); i++) each.accept(rows.set(i, (JsonNode) null));
 		return null;
+	}
+
+	/** The same, each row given while the others arrive where the transport can: an error may come after some of them */
+	default JsonNode arriving(String operation, ObjectNode args, Consumer<JsonNode> each) {
+		return rows(operation, args, each);
 	}
 
 	@Override

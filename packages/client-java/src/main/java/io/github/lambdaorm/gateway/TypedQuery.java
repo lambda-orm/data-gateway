@@ -117,7 +117,8 @@ public final class TypedQuery<T, M> {
 	 */
 	public ObjectNode data(Object data) {
 		JsonNode given = Json.of(data, "the data of the query");
-		ObjectNode out = given instanceof ObjectNode object ? object : Json.object();
+		ObjectNode out = Json.object();
+		if (given instanceof ObjectNode object) out.setAll(object);
 		if (given != null && !(given instanceof ObjectNode)) {
 			throw new GatewayException(ErrorCode.INVALID, "the data of a typed query is an object");
 		}
@@ -144,13 +145,12 @@ public final class TypedQuery<T, M> {
 	 * @return the rows as that class
 	 */
 	public <R> List<R> list(Class<R> type) {
-		JsonNode result = execute();
-		return Json.MAPPER.convertValue(result, Json.MAPPER.getTypeFactory().constructCollectionType(List.class, type));
+		return repository.list(text(), data(null), type);
 	}
 
 	/** @return the rows */
 	public List<T> list() {
-		return repository.rows(execute());
+		return repository.list(text(), data(null), repository.type());
 	}
 
 	/** @return the first row, or null */
