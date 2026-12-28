@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.44.0 (2026-12-28)
 
 - **The roles of an identity provider with names of its own**: `principal.roles.map` of `adapter: jwt` says which roles of the gateway each one gives
   (`map: { shop_admin: [shop.shop.support, admin] }`). One that isn't in the map is taken with its own name, as before.
