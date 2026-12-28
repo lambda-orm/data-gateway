@@ -42,6 +42,8 @@ credential allows it**. The descriptions and input schemas are generated when th
 | `schema_stages` | `stage?` | `GET /stages[/{stage}]` | `read` | read only |
 | `schema_search` | `text` | `GET /search?q=` | `read` | read only |
 | `schema_describe` | `entities` | `GET /describe?entities=` | `read` | read only |
+| `export_storages` | — | `GET /exports` | `export` | read only |
+| `export_query` | `query`, `to`, `data?`, `options?`, `name?`, `split?`, `encrypt?`, `compression?` | `POST /exports` (it answers when it ends) | `export`, `read` | writes (`mcp.workWrites`) |
 | `backup_list`, `backup_get` | `source`, `id?`, `kind?` | `GET /sources/{source}/backups[/{id}]` | `backup` | read only |
 | `backup_start`, `backup_stop`, `backup_resume`, `backup_cancel` | `source`, `id?`, `encrypt?` | `POST /sources/{source}/backups…` | `backup` | writes (`mcp.workWrites`) |
 | `backup_restore` | `source`, `id`, `target?`, `replace?` | `POST /sources/{source}/backups/{id}/restore` | `restore` | destructive (`mcp.workWrites`) |

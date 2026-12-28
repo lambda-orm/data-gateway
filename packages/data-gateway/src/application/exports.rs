@@ -146,6 +146,30 @@ impl Files {
     }
 }
 
+/// The error of one, that also says what it left
+fn failed(error: &Value) -> GatewayError {
+    let said = |key: &str| error[key].as_str().unwrap_or_default().to_owned();
+    let saved = &error["saved"];
+    let mut message = said("message");
+    if saved["files"].as_array().is_some_and(|files| !files.is_empty()) {
+        message = format!(
+            "{message} (incomplete: {} rows stayed in {} of {})",
+            saved["rows"],
+            saved["files"],
+            said_place(saved)
+        );
+    }
+    let status = error["status"]
+        .as_u64()
+        .and_then(|s| u16::try_from(s).ok())
+        .unwrap_or(500);
+    GatewayError::new(status, &said("error"), message)
+}
+
+fn said_place(saved: &Value) -> &str {
+    saved["place"].as_str().unwrap_or_default()
+}
+
 impl ServedSchema {
     /// The storages it can leave files in: their names and their paths, never how they are reached
     pub fn export_storages(&self, ctx: &Ctx) -> GatewayResult<Value> {
@@ -291,6 +315,20 @@ impl ServedSchema {
         Ok(received)
     }
 
+    /// One that is waited for until its end: whoever stops waiting stops it
+    pub async fn export_whole(self: &Arc<Self>, ctx: &Ctx, body: &Value) -> GatewayResult<Value> {
+        let mut events = self.export(ctx, body).await?;
+        while let Some(mut event) = events.recv().await {
+            if let Some(done) = event.get_mut("@end") {
+                return Ok(done.take());
+            }
+            if let Some(error) = event.get("@error") {
+                return Err(failed(error));
+            }
+        }
+        Err(GatewayError::internal("the export ended without saying how"))
+    }
+
     /// Whether it was stopped before its end
     async fn export_rows(
         &self,
@@ -342,6 +380,19 @@ impl ServedSchema {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_error_says_what_stayed() {
+        let mut error = json!({ "status": 502, "error": "ConnectionError", "message": "gone", "saved": { "place": "disk/shop/exports", "files": ["a_1.jsonl"], "rows": 10 } });
+        let said = failed(&error);
+        assert_eq!((said.status, said.name.as_str()), (502, "ConnectionError"));
+        assert_eq!(
+            said.message,
+            "gone (incomplete: 10 rows stayed in [\"a_1.jsonl\"] of disk/shop/exports)"
+        );
+        error["saved"]["files"] = json!([]);
+        assert_eq!(failed(&error).message, "gone");
+    }
 
     #[test]
     fn what_is_asked() {

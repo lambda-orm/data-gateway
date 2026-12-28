@@ -1499,6 +1499,41 @@ pub fn work_tool(name: &str) -> Option<Output> {
             );
         }
         "job_get" => return same("admin_job", "A job of a command, with its result when it ended"),
+        "export_storages" => (
+            Wrap::Object,
+            output(
+                "The storages the files of a query can go to",
+                json!({ "storages": list("Each one", object("A storage", json!({
+                    "name": text("Its name"), "type": text("file, ftp or s3"), "description": { "type": ["string", "null"], "description": "What it is" }, "paths": texts("The names of its paths"),
+                    "encryption": { "type": ["object", "null"], "description": "{ encrypts, required, default } (null: what it keeps isn't encrypted)" }, "pathEncryption": { "type": "object", "description": "The same, of each path" },
+                    "compression": { "type": ["object", "null"], "description": "{ algorithm, level }" }, "pathCompression": { "type": "object", "description": "The same, of each path" }
+                }), &["name", "type", "paths"])) }),
+                &["storages"],
+                json!([{ "storages": [{ "name": "archive", "type": "s3", "description": null, "paths": ["daily"], "encryption": null, "pathEncryption": { "daily": null }, "compression": { "algorithm": "gzip", "level": 1 }, "pathCompression": { "daily": { "algorithm": "gzip", "level": 1 } } }] }]),
+            ),
+        ),
+        "export_query" => (
+            Wrap::Object,
+            output(
+                "What the query left in the storage",
+                json!({
+                    "place": text("Where its files are: storage, path, folder and schema"), "files": texts("Their names, in order"), "rows": integer("How many rows they have"),
+                    "bytes": integer("What they take, compressed"), "stopped": boolean("It was stopped before its end"),
+                    "compression": { "type": "object", "description": "{ algorithm, level }" }, "encrypted": boolean("They are opened with age and a private key"), "elapsedMs": integer("How long it took (ms)")
+                }),
+                &[
+                    "place",
+                    "files",
+                    "rows",
+                    "bytes",
+                    "stopped",
+                    "compression",
+                    "encrypted",
+                    "elapsedMs",
+                ],
+                json!([{ "place": "archive/daily/shop/exports", "files": ["Orders-1a2b3c4d_1.jsonl.gz", "Orders-1a2b3c4d_2.jsonl.gz"], "rows": 150_000, "bytes": 8_040_884, "stopped": false, "compression": { "algorithm": "gzip", "level": 1 }, "encrypted": false, "elapsedMs": 412 }]),
+            ),
+        ),
         "backup_list" => (
             Wrap::Object,
             output(

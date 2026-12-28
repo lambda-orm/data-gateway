@@ -336,6 +336,36 @@ async fn the_tools_and_the_swagger() {
     assert_eq!(found["structuredContent"]["state"], "completed", "{found}");
     let restored = g.tool("owner", "backup_restore", args).await;
     assert_eq!(restored["structuredContent"]["status"], 409, "{restored}");
+    // the rows of a query to files
+    let there = g.tool("owner", "export_storages", json!({})).await;
+    assert_eq!(there["structuredContent"]["storages"][0]["name"], "disk", "{there}");
+    let to = json!({ "storage": "disk", "path": "open" });
+    let args = json!({ "query": "Products", "to": to, "name": "mcp", "split": { "rows": 15 } });
+    let left = g.tool("owner", "export_query", args.clone()).await;
+    let done = &left["structuredContent"];
+    assert_eq!(
+        (&done["rows"], done["files"].as_array().map(Vec::len)),
+        (&json!(20), Some(2)),
+        "{left}"
+    );
+    for name in done["files"].as_array().unwrap() {
+        assert!(
+            g.dir
+                .join("exports/open/shop/exports")
+                .join(name.as_str().unwrap())
+                .is_file()
+        );
+    }
+    let writes = g
+        .tool(
+            "owner",
+            "export_query",
+            json!({ "query": "Products.deleteAll()", "to": to }),
+        )
+        .await;
+    assert_eq!(writes["structuredContent"]["status"], 422, "{writes}");
+    let refused = g.tool("reader", "export_query", args).await;
+    assert!(refused["structuredContent"]["files"].is_null(), "{refused}");
     let refused = g.tool("reader", "backup_list", json!({ "source": "main" })).await;
     assert_ne!(refused["structuredContent"]["source"], "main", "{refused}");
 

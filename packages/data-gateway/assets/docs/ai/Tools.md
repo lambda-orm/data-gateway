@@ -1,6 +1,6 @@
 # Tools
 
-The MCP of a schema has **72 tools** (one more for each named query), in families. **An agent sees only the
+The MCP of a schema has **73 tools** (one more for each named query), in families. **An agent sees only the
 ones its credential may use**: the list it gets from `tools/list` depends on its roles and on the configuration of the
 gateway. Every tool has an input schema, an output schema and examples, so the model knows what to send and what it
 gets back.
@@ -75,6 +75,13 @@ don't block anything.
 | `stage_exists` | whether a stage's databases exist | `read` |  |  |
 | `stage_export` | every row of a stage | `read` |  |  |
 | `stage_import` | loads rows into a stage | `stage.import` | yes |  |
+
+### The rows of a query to files {#exports}
+
+| Tool | What it does | Permission | Writes | Needs |
+| --- | --- | --- | --- | --- |
+| `export_storages` | the storages it can leave them in | `export` |  |  |
+| `export_query` | runs a query and leaves its rows in files of a storage; it answers when it ends | `export` and `read` | yes | `mcp.workWrites` |
 
 ### Backups {#backups}
 
