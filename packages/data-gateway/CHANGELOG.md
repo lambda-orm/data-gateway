@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### 9.45.0 (Unreleased)
+### 9.45.0 (2026-12-28)
 
 - **Backups of the sources**, and their restore: to a folder of the gateway, an FTP or an S3 (`backup` in the connection of the source), through
   its connection, without tools of the engine. Started, followed, stopped, resumed, cancelled, restored and deleted by REST
