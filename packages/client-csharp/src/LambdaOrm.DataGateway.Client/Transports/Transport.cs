@@ -18,6 +18,16 @@ internal interface IStreamer
     IAsyncEnumerable<JsonArray> StreamAsync(JsonObject args, CancellationToken cancel);
 }
 
+/// <summary>A transport that decodes the results into their type while they arrive: REST</summary>
+internal interface IDecoder
+{
+    /// <summary>A result that is not of the type is the exception of its decoding</summary>
+    Task<T> CallAsync<T>(string operation, JsonObject args, CancellationToken cancel);
+
+    /// <summary>The rows of a stream, each one decoded from its line</summary>
+    IAsyncEnumerable<T> StreamAsync<T>(JsonObject args, CancellationToken cancel);
+}
+
 /// <summary>A transport with the notifications of the gateway: only the WebSocket (JSON-RPC) one</summary>
 internal interface INotifier
 {

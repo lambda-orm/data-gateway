@@ -373,6 +373,66 @@ pub async fn answer_validated(req: &Req, result: GatewayResult<Value>) -> Respon
     }
 }
 
+/// Runs a query and answers it. The rows of a large read are written as JSON by parts while they come from the database,
+/// so they are never all in memory; the text waits for the end, that says whether there was an error, its ETag and its
+/// length.
+pub async fn execute_rows(
+    req: &Req,
+    schema: &crate::application::schemas::ServedSchema,
+    ctx: &crate::application::operations::Ctx,
+    body: &Value,
+) -> Response {
+    if req.beautiful() {
+        return answer_rows(req, schema.execute_rows(ctx, body).await).await;
+    }
+    let (out, mut parts) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+    let encode: lambdaorm::connection::PartEncoder = std::sync::Arc::new(|rows| {
+        let mut text = Vec::new();
+        for row in &rows {
+            text.push(b',');
+            serde_json::to_writer(&mut text, row).map_err(|e| lambdaorm::Error::Other(e.to_string()))?;
+        }
+        Ok(text)
+    });
+    let result = schema.execute_in_parts(ctx, body, Some((encode, out))).await;
+    let Ok(first) = parts.try_recv() else {
+        return answer_rows(req, result).await;
+    };
+    let rest = match result {
+        Ok(rest) => rest,
+        Err(error) => return error_response(&error),
+    };
+    let written = tokio::task::spawn_blocking(move || {
+        use std::io::Write;
+        let mut writer = ChunkedWriter::default();
+        writer.write_all(b"[")?;
+        // each row has a comma before it: not the first one
+        writer.write_all(&first[1..])?;
+        while let Ok(part) = parts.try_recv() {
+            writer.write_all(&part)?;
+        }
+        for row in rest.as_list().unwrap_or_default() {
+            writer.write_all(b",")?;
+            serde_json::to_writer(&mut writer, row)?;
+        }
+        writer.write_all(b"]")?;
+        Ok::<_, std::io::Error>(writer)
+    })
+    .await;
+    match written {
+        Ok(Ok(writer)) => {
+            let (digest, body, len) = writer.finish();
+            respond_validated(req, &digest, body, Some(len))
+        }
+        Ok(Err(e)) => error_response(&GatewayError::internal(format!(
+            "the answer could not be serialized: {e}"
+        ))),
+        Err(e) => error_response(&GatewayError::internal(format!(
+            "the answer could not be serialized: {e}"
+        ))),
+    }
+}
+
 /// [`answer_validated`] for a result of λORM: serialized once to its text, off the runtime, with no tree of serde_json
 /// in between (a read of 1000 customers with their orders is tens of MB). Its ETag is hashed while it is written (no
 /// second pass over the text), and the result is freed in another task after the answer, not before it (freeing

@@ -2,6 +2,7 @@
 
 mod mcp;
 mod rest;
+pub(crate) mod rows;
 mod socket;
 pub(crate) mod stream;
 
@@ -95,6 +96,43 @@ pub(crate) async fn within<T>(target: &Target, operation: &str, f: impl Future<O
     }
 }
 
+/// The result of an operation: over REST, the bytes of its JSON, to decode them once, straight into the type of the program
+pub(crate) enum Answer {
+    Value(Value),
+    Json {
+        text: Vec<u8>,
+        route: String,
+    },
+    /// its rows in the binary format of the gateway
+    Rows(Vec<u8>),
+}
+
+pub(crate) enum Undecoded {
+    /// it is not JSON
+    Transport(Box<Error>),
+    /// it is not of the type
+    Type(serde_json::Error),
+}
+
+impl Answer {
+    pub fn decode<T: serde::de::DeserializeOwned>(self) -> std::result::Result<T, Undecoded> {
+        match self {
+            Answer::Value(value) => serde_json::from_value(value).map_err(Undecoded::Type),
+            Answer::Rows(bytes) => rows::whole(&bytes).map_err(Undecoded::from),
+            Answer::Json { text, route } => serde_json::from_slice(&text).map_err(|e| {
+                if e.is_data() {
+                    Undecoded::Type(e)
+                } else {
+                    Undecoded::Transport(Box::new(Error::transport(
+                        Transport::Http,
+                        format!("{route} answered something that is not JSON"),
+                    )))
+                }
+            }),
+        }
+    }
+}
+
 pub(crate) enum Channel {
     Rest(rest::Rest),
     WebSocket(socket::WebSocket),
@@ -110,11 +148,11 @@ impl Channel {
         })
     }
 
-    pub async fn call(&self, operation: &str, a: &Args) -> Result<Value> {
+    pub async fn call(&self, operation: &str, a: &Args) -> Result<Answer> {
         match self {
             Channel::Rest(t) => t.call(operation, a).await,
-            Channel::WebSocket(t) => t.call(operation, a).await,
-            Channel::Mcp(t) => t.call(operation, a).await,
+            Channel::WebSocket(t) => t.call(operation, a).await.map(Answer::Value),
+            Channel::Mcp(t) => t.call(operation, a).await.map(Answer::Value),
         }
     }
 

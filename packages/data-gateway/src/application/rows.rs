@@ -64,8 +64,9 @@ struct Encoder {
     shapes: Vec<Vec<Arc<str>>>,
     /// the shape of the last object at each depth: the next one there almost always has the same
     last: Vec<usize>,
-    /// the objects written that are in several places, by their address (the value keeps them alive meanwhile)
-    shared: HashMap<*const Map, u32>,
+    /// the objects written that are in several places, by their address; kept, so that the address is of no other when
+    /// the rows that have them are freed
+    shared: HashMap<*const Map, (u32, Arc<Map>)>,
 }
 
 impl Encoder {
@@ -183,13 +184,13 @@ impl Encoder {
                     let next = self.shared.len() as u32;
                     match self.shared.entry(Arc::as_ptr(map)) {
                         std::collections::hash_map::Entry::Occupied(known) => {
-                            let number = *known.get();
+                            let number = known.get().0;
                             self.buffer.push(tag::SHARED_REF);
                             self.varint(u64::from(number));
                             return Ok(());
                         }
                         std::collections::hash_map::Entry::Vacant(place) => {
-                            place.insert(next);
+                            place.insert((next, Arc::clone(map)));
                             self.buffer.push(tag::SHARED);
                             self.varint(u64::from(next));
                         }
@@ -247,16 +248,18 @@ pub fn whole(value: &Value) -> serde_json::Result<Vec<u8>> {
     Ok(encoder.buffer)
 }
 
-/// A value in pieces, each one given when it is ready; it ends when `send` says that nobody takes them (false)
-pub fn in_pieces(value: &Value, mut send: impl FnMut(Vec<u8>) -> bool) {
+/// A value in pieces, each one given when it is ready; it ends when `send` says that nobody takes them (false). Each row
+/// is freed when it is encoded.
+pub fn in_pieces(value: Value, mut send: impl FnMut(Vec<u8>) -> bool) {
     let mut encoder = Encoder::new();
     encoder.buffer.extend_from_slice(&HEADER);
     let written = match value {
         Value::List(rows) => {
             encoder.buffer.push(tag::LIST_OPEN);
             let mut written = Ok(());
-            for row in rows.iter() {
-                written = encoder.value(row, 1);
+            let rows = Arc::try_unwrap(rows).unwrap_or_else(|rows| rows.as_ref().clone());
+            for row in rows {
+                written = encoder.value(&row, 1);
                 if written.is_err() {
                     break;
                 }
@@ -272,7 +275,7 @@ pub fn in_pieces(value: &Value, mut send: impl FnMut(Vec<u8>) -> bool) {
             }
             written
         }
-        other => encoder.value(other, 0),
+        other => encoder.value(&other, 0),
     };
     if let Err(error) = written {
         encoder.buffer.extend(end(Some(&GatewayError::internal(format!(
@@ -300,7 +303,7 @@ pub fn end(error: Option<&GatewayError>) -> Vec<u8> {
     encoder.buffer
 }
 
-/// The rows of a batch of a stream, encoded apart from the others
+/// The rows of a part of a list, encoded apart from the others: they go between [`start`] and [`end`]
 pub fn batch(rows: &[Value]) -> serde_json::Result<Vec<u8>> {
     let mut encoder = Encoder::new();
     encoder.buffer.push(tag::BATCH);
@@ -471,7 +474,7 @@ mod tests {
             assert_eq!(larger_than(&value, SMALL), n > 1000);
             assert_eq!(decode(&whole(&value).unwrap()), json, "{n} rows");
             let mut pieces = Vec::new();
-            in_pieces(&value, |piece| {
+            in_pieces(value.clone(), |piece| {
                 pieces.push(piece);
                 true
             });
@@ -484,7 +487,7 @@ mod tests {
     #[test]
     fn nobody_takes_the_pieces() {
         let mut sent = 0;
-        in_pieces(&rows(20_000), |_| {
+        in_pieces(rows(20_000), |_| {
             sent += 1;
             false
         });

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The connections over HTTP stay open** and are used again (REST, MCP and the administration): each request opened one, and closed
+  it. Less time in each call, much less over `https://` or with a network between. Without another dependency; by a proxy of the
+  environment, as before. They are of the process, up to 64 without a request for each host, and 30 seconds.
+
 ## 0.5.0 (2026-12-25)
 
 - **`bulk_delete` of a repository answers the number of rows deleted** (`int`), as `delete` does. It works from the gateway

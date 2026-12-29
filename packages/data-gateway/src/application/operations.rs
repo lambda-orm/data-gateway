@@ -229,6 +229,9 @@ fn to_h3(value: Option<&Value>) -> GatewayResult<h3lp::Value> {
     }
 }
 
+/// How the rows of a large read are encoded, and where they go
+pub type Parts = (lambdaorm::connection::PartEncoder, mpsc::UnboundedSender<Vec<u8>>);
+
 /// A batch of a read in streaming, already as text: each row its JSON on a line (NDJSON); serialized and freed off the
 /// threads of the runtime, so a transport only writes it
 #[derive(Debug)]
@@ -631,6 +634,13 @@ impl ServedSchema {
     /// What execute answers, as λORM gives it: a transport that writes it as text serializes it once
     /// ([`rows_to_bytes`]), without a tree of serde_json in between
     pub async fn execute_rows(&self, ctx: &Ctx, body: &Value) -> GatewayResult<h3lp::Value> {
+        self.execute_in_parts(ctx, body, None).await
+    }
+
+    /// [`Self::execute_rows`], with the rows of a large read encoded by parts while they come from the database: the
+    /// parts go out in order by the channel of `parts`, and the answer is the rows that did not. An error can come
+    /// after some parts.
+    pub async fn execute_in_parts(&self, ctx: &Ctx, body: &Value, parts: Option<Parts>) -> GatewayResult<h3lp::Value> {
         let chosen = self.with_context(ctx, body.get("options")).await?;
         let ctx = chosen.as_ref().unwrap_or(ctx);
         let query = required_text(body, "query")?;
@@ -650,8 +660,18 @@ impl ServedSchema {
             if r.options.trace == Some(true) {
                 self.timed(execute_traced(r, query, data)).await
             } else {
-                self.timed(async { Ok(Box::pin(r.orm.execute(query, data, &r.options)).await?) })
-                    .await
+                self.timed(async {
+                    Ok(match &parts {
+                        Some((encode, out)) => {
+                            let read = r
+                                .orm
+                                .execute_in_parts(query, data, &r.options, Arc::clone(encode), out.clone());
+                            Box::pin(read).await?
+                        }
+                        None => Box::pin(r.orm.execute(query, data, &r.options)).await?,
+                    })
+                })
+                .await
             }
         };
         let to_run_again = (built.kind == SentenceType::Dql).then(|| data.clone());

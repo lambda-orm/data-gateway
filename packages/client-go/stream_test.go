@@ -44,7 +44,7 @@ func TestRESTStream(t *testing.T) {
 		t.Fatalf("%v %v", rows, err)
 	}
 	r := (*requests)[0]
-	if r.path != "/northwind/execute" || r.header.Get("Accept") != "application/x-ndjson" || r.body["options"].(map[string]any)["batchSize"] != float64(2) {
+	if r.path != "/northwind/execute" || r.header.Get("Accept") != rowsOrLines || r.body["options"].(map[string]any)["batchSize"] != float64(2) {
 		t.Errorf("%+v", r)
 	}
 }

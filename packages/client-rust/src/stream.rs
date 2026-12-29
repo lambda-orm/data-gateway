@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use crate::client::{Client, QueryOptions};
 use crate::error::{Error, ErrorCode, Result};
 use crate::transport::stream::Rows;
+use crate::transport::Undecoded;
 
 /// A read in streaming: its rows a batch at a time as the gateway reads them, without the whole result in memory on
 /// either side. Dropping it (or [`RowStream::close`]) before its end stops the read in the gateway.
@@ -31,28 +32,36 @@ impl RowStream {
     /// The next batch, `None` at the end. An error after the first rows (the gateway's, with the same code as
     /// `execute`'s) comes here; a stream cut before its end is [`ErrorCode::Transport`].
     pub async fn next_batch(&mut self) -> Result<Option<Vec<Value>>> {
-        let Some(rows) = self.rows.as_mut() else { return Ok(None) };
-        let next = match rows {
-            Rows::Rest(r) => r.next().await,
-            Rows::WebSocket(r) => r.next().await,
-        };
-        match &next {
-            Ok(Some(_)) => {}
-            _ => self.finish(),
-        }
-        next.map_err(|mut e| {
-            e.operation.get_or_insert_with(|| "stream".to_string());
-            e.transport.get_or_insert(self.client.transport());
-            e
-        })
+        self.next_batch_as().await
     }
 
     /// [`RowStream::next_batch`] with its rows decoded into T.
     pub async fn next_batch_as<T: DeserializeOwned>(&mut self) -> Result<Option<Vec<T>>> {
-        let Some(batch) = self.next_batch().await? else { return Ok(None) };
-        serde_json::from_value(Value::Array(batch))
-            .map(Some)
-            .map_err(|e| Error::new(ErrorCode::Internal, format!("a batch of the stream doesn't decode: {e}")).on(self.client.transport()))
+        let Some(rows) = self.rows.as_mut() else { return Ok(None) };
+        let next = match rows {
+            Rows::Binary(r) => r.next().await,
+            Rows::Rest(r) => match r.next().await {
+                Ok(lines) => lines.map(|lines| lines.decode()).transpose(),
+                Err(e) => Err(Undecoded::Transport(Box::new(e))),
+            },
+            Rows::WebSocket(r) => match r.next().await {
+                Ok(values) => values.map(|v| serde_json::from_value(Value::Array(v)).map_err(Undecoded::Type)).transpose(),
+                Err(e) => Err(Undecoded::Transport(Box::new(e))),
+            },
+        };
+        if matches!(next, Ok(None) | Err(Undecoded::Transport(_))) {
+            self.finish();
+        }
+        next.map_err(|e| match e {
+            Undecoded::Type(e) => {
+                Error::new(ErrorCode::Internal, format!("a batch of the stream doesn't decode: {e}")).on(self.client.transport())
+            }
+            Undecoded::Transport(mut e) => {
+                e.operation.get_or_insert_with(|| "stream".to_string());
+                e.transport.get_or_insert(self.client.transport());
+                *e
+            }
+        })
     }
 
     /// Stops the stream: before its end, the read in the gateway stops too.

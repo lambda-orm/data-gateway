@@ -18,8 +18,8 @@ use super::events;
 use super::rows;
 use super::telemetry;
 use super::web::{
-    Gateway, Req, answer, answer_rows, empty, error_response, json_response, percent_decode, refusal_response,
-    text_response,
+    Gateway, Req, answer, answer_rows, empty, error_response, execute_rows, json_response, percent_decode,
+    refusal_response, text_response,
 };
 use crate::application::admin::AdminService;
 use crate::application::operations::Ctx;
@@ -445,9 +445,9 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
                 return ndjson(schema.stream(&ctx, &b).await).await;
             }
             if rows::accepted(&req.headers) {
-                return rows::answer(schema.execute_rows(&ctx, &b).await);
+                return rows::execute(Arc::clone(schema), ctx, b).await;
             }
-            answer_rows(req, schema.execute_rows(&ctx, &b).await).await
+            execute_rows(req, schema, &ctx, &b).await
         }
         (Method::GET, ["queries"]) => answer(schema.queries(&ctx), beautiful),
         (Method::POST, ["queries", name]) => {

@@ -1,6 +1,7 @@
 import { ConnectionTarget, headersOf } from '../connection'
 import { gatewayError, GatewayError, transportError, unsupported } from '../errors'
-import { Args, clean, Operation, REST, TRANSACTION_HEADER, WHERE } from '../operations'
+import { Args, Operation, REST, TRANSACTION_HEADER, WHERE } from '../operations'
+import { Answer, send } from './http'
 import { Transport } from './transport'
 
 /** The REST API: each operation a request under the route of the schema */
@@ -26,7 +27,7 @@ export class RestTransport implements Transport {
 			response = await fetch(this.target.url + path, {
 				method: 'POST',
 				headers: { ...await headersOf(this.target), 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
-				body: JSON.stringify(clean({ query: args.query, data: args.data ?? {}, options: args.options })),
+				body: JSON.stringify({ query: args.query, data: args.data ?? {}, options: args.options }),
 				signal: controller.signal
 			})
 		} catch (error: any) {
@@ -77,33 +78,35 @@ export class RestTransport implements Transport {
 		const route = REST[operation]
 		if (!route) throw unsupported(this.name, operation, WHERE[operation] ?? 'not on this transport')
 		const [method, path, body] = route(args)
-		let response: Response
+		let response: Answer
 		try {
-			response = await fetch(this.target.url + path, {
+			response = await send({
 				method,
+				url: this.target.url + path,
 				headers: {
 					...await headersOf(this.target),
 					...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
 					...(typeof args.transaction === 'string' ? { [TRANSACTION_HEADER]: args.transaction } : {})
 				},
-				body: body !== undefined ? JSON.stringify(clean(body)) : undefined,
-				signal: AbortSignal.timeout(this.target.timeout)
+				body: body !== undefined ? JSON.stringify(body) : undefined,
+				timeout: this.target.timeout
 			})
 		} catch (error: any) {
 			if (error?.name === 'TimeoutError') throw new GatewayError({ code: 'timeout', message: `${operation} took longer than ${this.target.timeout} ms`, transport: this.name, operation })
 			throw transportError(this.name, `${method} ${this.target.url + path}: ${error?.cause?.message ?? error?.message ?? error}`)
 		}
 		if (response.status === 204) return null
-		const text = await response.text()
+		const { text } = response
+		const ok = response.status >= 200 && response.status < 300
 		// typings: the declarations of TypeScript, a text
-		if (response.ok && (response.headers.get('content-type') ?? '').startsWith('text/plain')) return text
+		if (ok && response.contentType.startsWith('text/plain')) return text
 		let payload: any = null
 		try {
 			payload = text === '' ? null : JSON.parse(text)
 		} catch {
-			if (response.ok) throw transportError(this.name, `${method} ${path} answered something that is not JSON`)
+			if (ok) throw transportError(this.name, `${method} ${path} answered something that is not JSON`)
 		}
-		if (!response.ok) {
+		if (!ok) {
 			throw gatewayError(this.name, {
 				status: response.status,
 				errorName: payload?.error,

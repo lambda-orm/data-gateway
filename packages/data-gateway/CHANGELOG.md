@@ -8,7 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - **The rows in binary** (`Accept: application/vnd.lambdaorm.rows`, `docs/ROWS_FORMAT.md`) of `execute`, `queries/{name}`, the reads in
   streaming and those of an interactive transaction: 100 000 rows of 16 columns are 11 MB instead of 37 of JSON, and they are sent while they are
-  encoded. Only for who asks for it: the client of Java does. Without that `Accept` nothing changes.
+  encoded. Only for who asks for it: the clients of Java, Go, C# and Rust do. Without that `Accept` nothing changes.
+- **A large `execute` of PostgreSQL is encoded while its rows come from the database**, and each part of them is freed: they are no longer all in
+  memory. In binary the client gets the first ones at once; in JSON the answer waits for the end, to keep its status, its `ETag` and its
+  `Content-Length`. Not in the reads with includes, nor in the named queries and the transactions.
 - A small answer in JSON is written without passing by another thread.
 
 ### 9.49.0 (2026-12-28)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	oteltrace "go.opentelemetry.io/otel/trace"
+	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -56,6 +57,7 @@ type settings struct {
 	truncatedRows bool
 	stage         string
 	env           func(string) string
+	http          *http.Client
 }
 
 // Option is an option of Connect.
@@ -113,6 +115,11 @@ func WithStage(stage string) Option { return func(s *settings) { s.stage = stage
 // }) instead of an Error with CodeTruncated (the default: a program never gets incomplete data without knowing it).
 func WithTruncatedRows() Option { return func(s *settings) { s.truncatedRows = true } }
 
+// WithHTTPClient sends the requests (and the handshake of a WebSocket) with an http.Client of the program: its proxy, its
+// certificates or its pool. Without it, one shared by all the connections, that keeps up to 256 free connections for each
+// gateway. Its Timeout is for the whole answer, also of a stream: use WithTimeout.
+func WithHTTPClient(client *http.Client) Option { return func(s *settings) { s.http = client } }
+
 // withEnv replaces the environment (os.Getenv), for the tests
 func withEnv(env func(string) string) Option { return func(s *settings) { s.env = env } }
 
@@ -127,6 +134,7 @@ type target struct {
 	timeout       time.Duration
 	truncatedRows bool
 	stage         string
+	http          *http.Client
 }
 
 var schemes = map[string]struct {
@@ -192,6 +200,7 @@ func parse(connection string, options ...Option) (*target, error) {
 		timeout:       s.timeout,
 		truncatedRows: s.truncatedRows,
 		stage:         s.stage,
+		http:          s.http,
 	}
 	if t.timeout <= 0 {
 		t.timeout = DefaultTimeout

@@ -126,11 +126,14 @@ public sealed class GatewayClient : IAsyncDisposable
     }
 
     /// <summary>One operation of the common API on the transport: its result as JSON</summary>
-    internal async Task<JsonNode?> CallAsync(string operation, JsonObject args, CancellationToken cancel)
+    internal Task<JsonNode?> CallAsync(string operation, JsonObject args, CancellationToken cancel) =>
+        LabelledAsync(operation, transport.CallAsync, args, cancel);
+
+    private async Task<T> LabelledAsync<T>(string operation, Func<string, JsonObject, CancellationToken, Task<T>> call, JsonObject args, CancellationToken cancel)
     {
         try
         {
-            return await transport.CallAsync(operation, args, cancel).ConfigureAwait(false);
+            return await call(operation, args, cancel).ConfigureAwait(false);
         }
         catch (GatewayException e)
         {
@@ -143,10 +146,11 @@ public sealed class GatewayClient : IAsyncDisposable
     /// <summary>An operation with its result decoded into T</summary>
     internal async Task<T> CallAsync<T>(string operation, JsonObject args, CancellationToken cancel)
     {
-        var result = await CallAsync(operation, args, cancel).ConfigureAwait(false);
-        if (typeof(T) == typeof(JsonNode)) return (T)(object)result!;
+        if (typeof(T) == typeof(JsonNode)) return (T)(object)(await CallAsync(operation, args, cancel).ConfigureAwait(false))!;
         try
         {
+            if (transport is IDecoder decoder) return await LabelledAsync(operation, decoder.CallAsync<T>, args, cancel).ConfigureAwait(false);
+            var result = await CallAsync(operation, args, cancel).ConfigureAwait(false);
             return result is null ? default! : result.Deserialize<T>(Json)!;
         }
         catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException)
@@ -207,9 +211,29 @@ public sealed class GatewayClient : IAsyncDisposable
     public async IAsyncEnumerable<T> StreamAsync<T>(string query, object? data = null, QueryOptions? options = null,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel = default)
     {
-        await foreach (var batch in StreamBatchesAsync(query, data, options, cancel).ConfigureAwait(false))
-            foreach (var row in batch)
-                yield return typeof(T) == typeof(JsonNode) ? (T)(object)row! : row.Deserialize<T>(Json)!;
+        if (transport is not IDecoder decoder || typeof(T) == typeof(JsonNode))
+        {
+            await foreach (var batch in StreamBatchesAsync(query, data, options, cancel).ConfigureAwait(false))
+                foreach (var row in batch)
+                    yield return typeof(T) == typeof(JsonNode) ? (T)(object)row! : row.Deserialize<T>(Json)!;
+            yield break;
+        }
+        var args = Args(("query", query), ("data", data ?? new JsonObject()), ("options", WithStage(options)));
+        await using var rows = decoder.StreamAsync<T>(args, cancel).GetAsyncEnumerator(cancel);
+        while (true)
+        {
+            try
+            {
+                if (!await rows.MoveNextAsync().ConfigureAwait(false)) yield break;
+            }
+            catch (GatewayException e)
+            {
+                e.Operation ??= "stream";
+                e.Transport ??= Transport;
+                throw;
+            }
+            yield return rows.Current;
+        }
     }
 
     /// <summary>Begins an interactive transaction of the gateway (≥ 9.6; over http(s), ws(s) and MCP): see <see cref="Transaction"/>.</summary>

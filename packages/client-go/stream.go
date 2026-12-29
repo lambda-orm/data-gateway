@@ -37,6 +37,7 @@ type batches interface {
 type Stream struct {
 	ctx     context.Context
 	source  batches
+	binary  *binaryRows // the source, when its rows come in binary
 	batch   []json.RawMessage
 	err     error
 	done    bool
@@ -48,7 +49,13 @@ func (s *Stream) Next() bool {
 	if s.done {
 		return false
 	}
-	batch, err := s.source.next(s.ctx)
+	var batch []json.RawMessage
+	var err error
+	if s.binary != nil {
+		err = s.binary.advance()
+	} else {
+		batch, err = s.source.next(s.ctx)
+	}
 	if err != nil {
 		s.done = true
 		s.batch = nil
@@ -64,13 +71,25 @@ func (s *Stream) Next() bool {
 }
 
 // Batch is the rows of the batch Next advanced to, each one as its JSON.
-func (s *Stream) Batch() []json.RawMessage { return s.batch }
+func (s *Stream) Batch() []json.RawMessage {
+	if s.binary != nil && s.batch == nil && !s.done {
+		s.batch, _ = s.binary.raw()
+	}
+	return s.batch
+}
 
 // Decode decodes the rows of the current batch into v: a pointer to a slice ([]Order, []map[string]any, …).
 func (s *Stream) Decode(v any) error {
+	if s.binary != nil && !s.done {
+		return s.binary.decode(v)
+	}
+	return unmarshalRows(s.batch, v)
+}
+
+func unmarshalRows(rows []json.RawMessage, v any) error {
 	var text bytes.Buffer
 	text.WriteByte('[')
-	for i, row := range s.batch {
+	for i, row := range rows {
 		if i > 0 {
 			text.WriteByte(',')
 		}
@@ -93,7 +112,7 @@ func (s *Stream) Close() error {
 }
 
 // Stream reads a query in streaming: its rows in batches of options.BatchSize as the gateway reads them. Only reads
-// (a write is CodeInvalid, StreamNotSupportedError), over http(s):// (NDJSON) and ws(s):// (query.stream); on MCP,
+// (a write is CodeInvalid, StreamNotSupportedError), over http(s):// (binary rows, or NDJSON) and ws(s):// (query.stream); on MCP,
 // CodeUnsupported. An error before the first row may come here or in Err.
 func (c *Client) Stream(ctx context.Context, query string, data any, options *QueryOptions) (*Stream, error) {
 	s, ok := c.transport.(streamer)
@@ -111,7 +130,8 @@ func (c *Client) Stream(ctx context.Context, query string, data any, options *Qu
 	if err != nil {
 		return nil, label(err)
 	}
-	return &Stream{ctx: ctx, source: source, onError: label}, nil
+	binary, _ := source.(*binaryRows)
+	return &Stream{ctx: ctx, source: source, binary: binary, onError: label}, nil
 }
 
 // ------------------------------------------------------------------------------------------------- REST: NDJSON
@@ -149,7 +169,7 @@ func (r *restTransport) stream(ctx context.Context, a args) (batches, error) {
 		request.Header.Set(name, value)
 	}
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Accept", "application/x-ndjson")
+	request.Header.Set("Accept", rowsOrLines)
 	// the timeout of the connection is for its headers: the rows take what they take
 	var expired atomic.Bool
 	timer := time.AfterFunc(r.target.timeout, func() { expired.Store(true); cancel() })
@@ -161,6 +181,9 @@ func (r *restTransport) stream(ctx context.Context, a args) (batches, error) {
 			return nil, timeoutError(TransportHTTP, "stream", r.target.timeout, err)
 		}
 		return nil, failed(ctx, r.target, "stream", "POST "+url, err)
+	}
+	if response.StatusCode >= 200 && response.StatusCode < 300 && isRows(response) {
+		return &binaryRows{source: rowsReader{reader: response.Body}, body: response.Body, cancel: cancel}, nil
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 || !strings.Contains(response.Header.Get("Content-Type"), "ndjson") {
 		defer cancel()
