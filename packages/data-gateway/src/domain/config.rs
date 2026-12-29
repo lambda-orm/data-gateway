@@ -16,8 +16,66 @@ pub struct RoleConfig {
     pub actions: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
+    /// the most bytes of an answer, as JSON
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "size_limit")]
+    pub max_bytes: Option<u64>,
+    /// of each user with the role
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "queries_limit")]
+    pub max_queries_per_minute: Option<u64>,
+    /// the most time of a query, in ms
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "time_limit")]
+    pub timeout: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approval: Option<String>,
+}
+
+/// each query of the last minute of a user is kept to count them
+const QUERIES_PER_MINUTE_MAX: u64 = 100_000;
+
+/// A limit of a role as it is written: a size, an amount of queries or a time; or what it must be
+pub type ReadLimit = fn(&Value) -> Result<u64, String>;
+
+pub fn read_size_limit(value: &Value) -> Result<u64, String> {
+    parse_size(value)
+        .map(|n| n as u64)
+        .filter(|n| *n >= 1)
+        .ok_or_else(|| "a size, 1 byte or more (bytes, or 512KB, 1MB)".into())
+}
+
+pub fn read_queries_limit(value: &Value) -> Result<u64, String> {
+    value
+        .as_u64()
+        .or_else(|| value.as_str().and_then(|s| s.trim().parse().ok()))
+        .filter(|n| (1..=QUERIES_PER_MINUTE_MAX).contains(n))
+        .ok_or_else(|| format!("an integer from 1 to {QUERIES_PER_MINUTE_MAX}"))
+}
+
+pub fn read_time_limit(value: &Value) -> Result<u64, String> {
+    parse_duration(value)
+        .filter(|n| *n >= 1)
+        .ok_or_else(|| "a duration, 1 ms or more (ms, or 500ms, 10s, 1m)".into())
+}
+
+fn limit<'de, D: serde::Deserializer<'de>>(from: D, key: &str, read: ReadLimit) -> Result<Option<u64>, D::Error> {
+    let value = Value::deserialize(from)?;
+    if value.is_null() {
+        return Ok(None);
+    }
+    read(&value)
+        .map(Some)
+        .map_err(|what| serde::de::Error::custom(format!("{key} of a role must be {what}")))
+}
+
+fn size_limit<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<u64>, D::Error> {
+    limit(from, "maxBytes", read_size_limit)
+}
+
+fn queries_limit<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<u64>, D::Error> {
+    limit(from, "maxQueriesPerMinute", read_queries_limit)
+}
+
+fn time_limit<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<u64>, D::Error> {
+    limit(from, "timeout", read_time_limit)
 }
 
 /// A role of the administration: the actions of the gateway.
@@ -1002,6 +1060,28 @@ mod tests {
             "{:?}",
             read.issues
         );
+    }
+
+    #[test]
+    fn the_limits_of_a_role() {
+        let read = |text: &str| serde_yaml_ng::from_str::<RoleConfig>(text);
+        let role = read("{ maxBytes: 1MB, maxQueriesPerMinute: '100', timeout: 10s }").unwrap();
+        assert_eq!(
+            (role.max_bytes, role.max_queries_per_minute, role.timeout),
+            (Some(1024 * 1024), Some(100), Some(10_000))
+        );
+        assert_eq!(read("{ maxBytes: null }").unwrap(), RoleConfig::default());
+        for wrong in [
+            "maxBytes: x",
+            "maxBytes: 0",
+            "maxQueriesPerMinute: 0",
+            "timeout: 10 hours",
+        ] {
+            assert!(
+                read(wrong).unwrap_err().to_string().contains("of a role must be"),
+                "{wrong}"
+            );
+        }
     }
 
     #[test]

@@ -362,7 +362,7 @@ too. The roles of λORM themselves are changed in the `lambdaORM.yaml` (`infrast
 | `GET` / `PUT` / `DELETE` | `/admin/users[/{name}]` | the users / one added or changed (`{ config: { roles, context, password, keys }, reason? }`) / removed |
 | `POST` | `/admin/users/{name}/keys` | `{ name }`: a new key of the user, shown once |
 | `GET` / `PUT` / `DELETE` | `/admin/roles[/{name}]` | the roles of the administration (`{ config: { actions } }`) |
-| `GET` / `PUT` / `DELETE` | `/admin/schemas/{path}/roles[/{name}]` | what the gateway adds to a role of λORM of a schema (`{ config: { stages, actions, maxRows, approval } }`); the name is the `view.role` or the view (`crm.company`), the path in one segment (`iot%2Fv1`, `~` the root) |
+| `GET` / `PUT` / `DELETE` | `/admin/schemas/{path}/roles[/{name}]` | what the gateway adds to a role of λORM of a schema (`{ config: { stages, actions, maxRows, maxBytes, maxQueriesPerMinute, timeout, approval } }`); the name is the `view.role` or the view (`crm.company`), the path in one segment (`iot%2Fv1`, `~` the root) |
 | `POST` | `…/{name}/revert` | a user or a role back to what the YAML says |
 | `GET` | `/admin/changes` | who changed what, when, before and after |
 | `GET` | `/admin/scopes` | the roles of λORM (`view.role`), the stages and the entities of each schema served |

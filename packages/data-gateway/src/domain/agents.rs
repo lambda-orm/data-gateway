@@ -122,7 +122,7 @@ impl AgentRole {
             stages: self.stages.iter().map(|s| (*s).to_owned()).collect(),
             actions: self.actions.iter().map(|s| (*s).to_owned()).collect(),
             max_rows: Some(self.max_rows),
-            approval: None,
+            ..RoleConfig::default()
         }
     }
 }

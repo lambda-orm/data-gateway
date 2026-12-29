@@ -13,6 +13,7 @@ pub mod domain_text;
 pub mod exports;
 pub mod files;
 pub mod generate;
+pub mod limits;
 pub mod mcp;
 pub mod operations;
 pub mod prompts;

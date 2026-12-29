@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::domain::agents::{AGENT_ADMIN_ROLE, AGENT_ADMIN_USER, AGENT_ROLES};
 use crate::domain::auth::{
-    Principal, RoleGrant, expand_actions, gateway_actions, is_admin_role, is_owner, is_wildcard, qualify,
+    Principal, RoleGrant, RoleLimits, expand_actions, gateway_actions, is_admin_role, is_owner, is_wildcard, qualify,
     schema_actions, split_role, wildcard_matches, with_implied,
 };
 use crate::domain::config::{AdminRoleConfig, Config, RoleConfig, UserConfig, UserKeyConfig};
@@ -297,6 +297,8 @@ pub struct Catalog {
     /// the passwords already verified (the hash of user, kept and sent): scrypt takes ~50 ms of CPU, and Basic sends
     /// the password on every request
     verified: Mutex<HashSet<String>>,
+    /// the queries of the last minute of the users whose role limits them
+    pub(super) queries: super::limits::RateLimiter,
 }
 
 impl Catalog {
@@ -312,6 +314,7 @@ impl Catalog {
             stored: std::sync::RwLock::new(Vec::new()),
             schemas: std::sync::RwLock::new(schemas),
             verified: Mutex::new(HashSet::new()),
+            queries: super::limits::RateLimiter::default(),
         }
     }
 
@@ -589,7 +592,7 @@ impl Catalog {
                     .filter(|p| *p != "read" && *p != "write")
                     .cloned()
                     .collect(),
-                max_rows: None,
+                limits: RoleLimits::default(),
                 own: Some((principal.has("read"), principal.has("write"))),
             }];
         };
@@ -644,7 +647,7 @@ fn grant(role: &str, view: &str, config: &RoleConfig) -> RoleGrant {
         view: view.to_owned(),
         stages: config.stages.clone(),
         actions: expand_actions(&config.actions, &schema_actions()),
-        max_rows: config.max_rows,
+        limits: RoleLimits::of(config),
         own: None,
     }
 }

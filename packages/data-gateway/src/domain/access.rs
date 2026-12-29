@@ -3,8 +3,12 @@
 
 use serde_json::{Map, Value};
 
+use super::auth::RoleLimits;
 use super::auth::{GATEWAY_ACTIONS, is_admin_role, schema_actions};
-use super::config::{AdminRoleConfig, RoleConfig, UserConfig, UserKeyConfig};
+use super::config::{
+    AdminRoleConfig, ReadLimit, RoleConfig, UserConfig, UserKeyConfig, read_queries_limit, read_size_limit,
+    read_time_limit,
+};
 
 /// A name of a user, a key or a role of the administration: letters, digits and _ . : @ - (up to 200)
 pub fn is_name(name: &str) -> bool {
@@ -184,11 +188,14 @@ const OLD_ROLE_KEYS: &[(&str, &str)] = &[
     ),
 ];
 
-/// What the gateway adds to a role of λORM of a schema: `{ stages, actions, maxRows, approval }`
+/// What the gateway adds to a role of λORM of a schema: `{ stages, actions, maxRows, maxBytes,
+/// maxQueriesPerMinute, timeout, approval }`
 pub fn read_role(raw: &Value, at: &str, issues: &mut Vec<String>) -> Option<RoleConfig> {
     let before = issues.len();
     let Some(raw) = raw.as_object() else {
-        issues.push(format!("{at} must be {{ stages, actions, maxRows, approval }}"));
+        issues.push(format!(
+            "{at} must be {{ stages, actions, maxRows, maxBytes, maxQueriesPerMinute, timeout, approval }}"
+        ));
         return None;
     };
     for (key, where_) in OLD_ROLE_KEYS {
@@ -196,7 +203,8 @@ pub fn read_role(raw: &Value, at: &str, issues: &mut Vec<String>) -> Option<Role
             issues.push(format!("{at}.{key}: {where_}"));
         }
     }
-    let mut known = vec!["stages", "actions", "maxRows", "approval"];
+    let mut known = vec!["stages", "actions", "approval"];
+    known.extend(RoleLimits::KEYS);
     known.extend(OLD_ROLE_KEYS.iter().map(|(k, _)| *k));
     unknown_keys(raw, &known, at, issues);
     let stages = names(raw.get("stages"), &format!("{at}.stages"), issues, false).unwrap_or_default();
@@ -212,16 +220,22 @@ pub fn read_role(raw: &Value, at: &str, issues: &mut Vec<String>) -> Option<Role
         actions,
         ..RoleConfig::default()
     };
-    if let Some(max) = raw.get("maxRows").filter(|m| !m.is_null()) {
-        match max
-            .as_u64()
-            .or_else(|| max.as_str().and_then(|s| s.parse().ok()))
-            .filter(|m| *m >= 1)
-        {
-            Some(max) => role.max_rows = Some(max),
-            None => issues.push(format!("{at}.maxRows must be an integer, 1 or more")),
-        }
-    }
+    let rows = |v: &Value| {
+        v.as_u64()
+            .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+            .filter(|n| *n >= 1)
+            .ok_or_else(|| "an integer, 1 or more".to_owned())
+    };
+    let mut limit = |key: &str, read: ReadLimit| {
+        let value = raw.get(key).filter(|v| !v.is_null())?;
+        read(value)
+            .map_err(|what| issues.push(format!("{at}.{key} must be {what}")))
+            .ok()
+    };
+    role.max_rows = limit("maxRows", rows);
+    role.max_bytes = limit("maxBytes", read_size_limit);
+    role.max_queries_per_minute = limit("maxQueriesPerMinute", read_queries_limit);
+    role.timeout = limit("timeout", read_time_limit);
     match raw.get("approval").and_then(Value::as_str) {
         None | Some("none") => {}
         Some("writes") => role.approval = Some("writes".into()),
@@ -411,6 +425,28 @@ mod tests {
         );
         assert!(issues.is_empty(), "{issues:?}");
         assert_eq!(role.unwrap().max_rows, Some(100));
+        let limits = json!({ "maxRows": "1000", "maxBytes": "1MB", "maxQueriesPerMinute": 100, "timeout": "10s" });
+        let role = read_role(&limits, "role", &mut issues).unwrap();
+        assert_eq!((role.max_rows, role.max_bytes), (Some(1000), Some(1024 * 1024)));
+        assert_eq!((role.max_queries_per_minute, role.timeout), (Some(100), Some(10_000)));
+        // as the state keeps it
+        let kept = serde_json::to_value(&role).unwrap();
+        assert_eq!(read_role(&kept, "role", &mut issues), Some(role));
+        for (key, wrong) in [
+            ("maxRows", json!(0)),
+            ("maxBytes", json!("a lot")),
+            ("maxBytes", json!(0)),
+            ("maxQueriesPerMinute", json!(1_000_000)),
+            ("maxQueriesPerMinute", json!(-1)),
+            ("timeout", json!("10 hours")),
+        ] {
+            let mut issues = Vec::new();
+            assert!(
+                read_role(&json!({ key: wrong }), "role", &mut issues).is_none(),
+                "{key}"
+            );
+            assert!(issues[0].starts_with(&format!("role.{key} must be")), "{issues:?}");
+        }
         let mut issues = Vec::new();
         assert!(read_role(&json!({ "actions": ["roles"] }), "role", &mut issues).is_none());
         let mut issues = Vec::new();

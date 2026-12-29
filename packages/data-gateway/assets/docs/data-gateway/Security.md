@@ -189,8 +189,19 @@ orm:
 | `stages` | the stages it may use; the first, the one of who doesn't choose; `'*'` every one of the schema | the stage of the schema (`orm.schemas[].stage`, or its first) |
 | `actions` | the [actions](#permissions) of the schema it may do (`script`, `stage.import`, `domain.write`…) | none |
 | `maxRows` | the most rows a read may bring (`options.maxRows`: fewer, never more); since 8.2.0 on every read, one more is `422 TooManyRowsError` | no limit |
+| `maxBytes` | the largest answer, measured as JSON whatever its format: bytes, or `512KB`, `1MB`; more is `413 ResponseTooLargeError` | no limit |
+| `maxQueriesPerMinute` | the queries each user may run in a minute (1 to 100 000), by every transport together; one more is `429 TooManyQueriesError`, with `Retry-After` | no limit |
+| `timeout` | the most time of a query: ms, or `500ms`, `10s`, `1m`; more is `504 TimeoutError`. Never more than `server.timeout` | `server.timeout` |
 | `approval: writes` | its writes [wait for a person](#approvals) | they don't wait |
 
+- **The limits are of the user.** With several roles in the schema, each limit is the least restrictive of them, whichever role it works
+  with; if one of its roles doesn't have it, there is no limit. `default.owner` has none. `whoami` tells them.
+- **What counts as a query:** `execute` (also in streaming and in a transaction), a named query, a procedure, a script (one, whatever it runs
+  inside) and an export, whose rows have the other limits too. Not a plan, the schema, nor the notices of changes. The count is in the memory of each gateway: with several
+  instances, each one has its own.
+- **`maxBytes`** doesn't apply to writes. In streaming, and in the binary format of a large read, the error comes after some rows. A script or a
+  procedure over it has run: what it wrote is written.
+- **`timeout`** also counts in streaming, from its start to its last row. The database may go on with the query a while, with its connection.
 - **`maxRows` holds for every read** (8.2.0; before, only across sources): the database brings at most `maxRows + 1`
   rows and one more is `422 TooManyRowsError` (`details: { entity, maxRows }`), never a cut in silence. A read of such a
   role that answered every row before 8.2.0 now answers `422`: ask for a page (`.page(1, n)`).
@@ -210,7 +221,7 @@ orm:
 | --- | --- | --- |
 | Given as | `ilusor.crm.company` | `admin` |
 | What it does with the data | the role of λORM (`lambdaORM.yaml`) | nothing |
-| `stages`, `maxRows`, `approval` | `orm.schemas[].authorization.roles` | — |
+| `stages`, `maxRows`, `maxBytes`, `maxQueriesPerMinute`, `timeout`, `approval` | `orm.schemas[].authorization.roles` | — |
 | `actions` | those of the schema | those of the gateway: `roles`, `observability`, `persist`, `schema.admin`, `session.admin`, `settings` |
 
 ## What λORM decides {#views}
@@ -450,6 +461,9 @@ sessions of `management` (login, logout) and the queue (`executeQueued`) are not
 | Size of a body | `server.requestBodySize` | `413` |
 | Size of an answer | `server.maxResponseBytes` | `413`: use `.page(1, n)` or aggregate in the query (since 8.2.0 checked while it is serialized) |
 | Rows of a read (8.2.0) | the `maxRows` of the [role](#roles), `options.maxRows` | `422 TooManyRowsError` (`details: { entity, maxRows }`) |
+| Size of an answer, by role | the `maxBytes` of the [role](#roles) | `413 ResponseTooLargeError` (`details: { maxBytes }`) |
+| Queries of a user in a minute | the `maxQueriesPerMinute` of the [role](#roles) | `429 TooManyQueriesError` with `Retry-After` (`details: { maxQueriesPerMinute, retryAfter }`) |
+| Time of a query, by role | the `timeout` of the [role](#roles) | `504 TimeoutError` (`details: { timeout }`) |
 | Scripts | `scripts.maxLength`, `timeoutMs`, `maxIterations` | `413 ScriptTooLongError` (length) or an error of the script |
 | Rows of a result for MCP | `mcp.maxRows` | cut, with a hint ([MCP](Mcp.md#results-and-errors)); since 8.2.0 `orm_execute` doesn't read the rest |
 | Rows and time of a [named query](Rest.md#named-queries) (4.1.0) | `orm.schemas[].queries.<name>.maxRows` / `timeout` | `422 TooManyRowsError` (`details: { query, maxRows }`) / `504` |

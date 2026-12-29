@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **Limits by role**, besides `maxRows`: `maxBytes`, the largest answer (`413 ResponseTooLargeError`); `maxQueriesPerMinute`, of each user and by every
+  transport together (`429 TooManyQueriesError`, with `Retry-After`); and `timeout`, the most time of a query (`504 TimeoutError`). `whoami` tells them.
+- **Of several roles in a schema, the least restrictive limit applies**, also `maxRows`: before, that of the role it was working with. If one of its
+  roles doesn't have a limit, the user has none.
+- `Retry-After` says the seconds to wait when they are known.
+
 ### 9.50.0 (2026-12-29)
 
 - **A view can exclude the primary key, and any other key** (λORM 0.3.9): `{ name: id, exclude: true }`. λORM still uses it to join the

@@ -174,6 +174,53 @@ impl Principal {
     }
 }
 
+/// The limits of a role in a schema; none: no limit of its own
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleLimits {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_rows: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_queries_per_minute: Option<u64>,
+    /// ms
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<u64>,
+}
+
+impl RoleLimits {
+    /// The names of the limits, as the configuration and `whoami` write them
+    pub const KEYS: [&'static str; 4] = ["maxRows", "maxBytes", "maxQueriesPerMinute", "timeout"];
+
+    pub fn of(config: &super::config::RoleConfig) -> Self {
+        RoleLimits {
+            max_rows: config.max_rows,
+            max_bytes: config.max_bytes,
+            max_queries_per_minute: config.max_queries_per_minute,
+            timeout: config.timeout,
+        }
+    }
+
+    /// Of two roles of the same user, the least restrictive of each limit: without it in one of them, there is none
+    pub fn least_restrictive(self, other: Self) -> Self {
+        let most = |a: Option<u64>, b: Option<u64>| Some(a?.max(b?));
+        RoleLimits {
+            max_rows: most(self.max_rows, other.max_rows),
+            max_bytes: most(self.max_bytes, other.max_bytes),
+            max_queries_per_minute: most(self.max_queries_per_minute, other.max_queries_per_minute),
+            timeout: most(self.timeout, other.timeout),
+        }
+    }
+
+    /// Writes the ones there are in an object
+    pub fn write(&self, out: &mut Value) {
+        if let (Some(out), Ok(Value::Object(limits))) = (out.as_object_mut(), serde_json::to_value(self)) {
+            out.extend(limits);
+        }
+    }
+}
+
 /// The role of a principal in one schema: a role of λORM and what the gateway adds to it.
 #[derive(Clone, Debug)]
 pub struct RoleGrant {
@@ -183,7 +230,7 @@ pub struct RoleGrant {
     pub view: String,
     pub stages: Vec<String>,
     pub actions: Vec<String>,
-    pub max_rows: Option<u64>,
+    pub limits: RoleLimits,
     /// a principal of its own (anonymous): read and write said by its permissions
     pub own: Option<(bool, bool)>,
 }

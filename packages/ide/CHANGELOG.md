@@ -1,5 +1,10 @@
 # Changelog
 
+### Unreleased
+
+- **Limits of a role**: its largest answer, the queries per minute of each user and the most time of a query, besides its rows. They need a gateway later
+  than 9.50.0.
+
 ### 1.48.0 (2026-12-28)
 
 - **Encrypt** in the backups of a source and of a stage: marked when their storage has keys, fixed when it requires it. A padlock marks the encrypted
