@@ -1162,7 +1162,7 @@ An entity that the view doesn't list doesn't exist in it: any sentence on it is 
 | description | Description of the property in this view (of the domain, instead of its own, or a new one). |       |
 
 With `properties`, the entity has only the properties it lists; the primary key and the properties of the relations
-the view keeps are always there and cannot be excluded.
+the view keeps are there too, unless the view excludes them by their name (see [Views](Views.md)).
 
 ##### Exclude in Property View
 

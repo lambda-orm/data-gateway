@@ -145,7 +145,7 @@ context (`context.x`). They are validated when the schema loads, and they use on
   role: naming them in `map`, `filter`, `sort`, `insert` or `update` is the error of a property that doesn't exist.
 - Each property has its `read` and `write`; without them, it takes the entity's. A property with `read` and without
   `write`, in an entity the role writes, is **read only**: naming it in an `insert`/`update` is an `AuthorizationError`.
-- The primary key is always there (to read), even if it isn't listed.
+- The primary key is there (to read) even if it isn't listed, unless the view excludes it.
 - The properties the role doesn't see still get their `default` and `writeValue` of the domain on an insert (for
   example `createdBy: context.username`).
 

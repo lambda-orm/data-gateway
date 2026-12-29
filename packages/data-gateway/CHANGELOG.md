@@ -4,8 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.50.0 (2026-12-29)
 
+- **A view can exclude the primary key, and any other key** (λORM 0.3.9): `{ name: id, exclude: true }`. λORM still uses it to join the
+  includes, but it isn't returned and it can't be named in a query. A write by that key, or with includes joined by it, is an error. Who
+  subscribes to that entity gets no notice of the writes that carry keys. Before, the whole schema was rejected.
 - **The rows in binary** (`Accept: application/vnd.lambdaorm.rows`, `docs/ROWS_FORMAT.md`) of `execute`, `queries/{name}`, the reads in
   streaming and those of an interactive transaction: 100 000 rows of 16 columns are 11 MB instead of 37 of JSON, and they are sent while they are
   encoded. Only for who asks for it: the clients of Java, Go, C# and Rust do. Without that `Accept` nothing changes.

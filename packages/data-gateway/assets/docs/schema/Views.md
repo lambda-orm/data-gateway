@@ -131,8 +131,14 @@ it lists** (by name or pattern), each in one of these cases:
 | A property of the domain with `readExp` | **Masked**: read through the expression, also in filters and sorts ("what is seen is what is filtered"); written with its real value |
 | A new property with `readExp` (and `type`) | Computed in the source; read only |
 
-The primary key and the keys of the relations the view keeps are always there, even if they aren't listed, and can't
-be excluded (to hide a relation, don't include the entity it goes to). A hidden property that is `required` and has
+The primary key and the keys of the relations the view keeps are there even if they aren't listed, unless the view
+excludes them by their name (`{ name: id, exclude: true }`). λORM still uses an excluded key inside, to join the
+includes, but doesn't return it, not even the one an insert generates, and a query can't name it. In that view, the
+writes that find a row by its key (`update()` or `delete()` without a filter, `upsert`, `bulkMerge`, `bulkDelete`) and
+those that include a relation joined by it are an error. If a key is personal data, exclude also the keys that point to
+it. To hide a relation, don't include the entity it goes to.
+
+A hidden property that is `required` and has
 no `default` makes every insert in the view fail in the database: give it a `default`. A view that names what doesn't
 exist, a `readExp` that doesn't compile or an invalid `type` is a `SchemaError` when the schema loads.
 
