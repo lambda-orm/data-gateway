@@ -37,6 +37,23 @@ public record ValueType(Class<?> type, boolean ordinal, Converter converter) {
 	}
 
 	/**
+	 * @param node a value of the property, as JSON, not null
+	 * @return the JSON of the value of the field it gives: the same node when it is already that one
+	 */
+	JsonNode canonical(JsonNode node) {
+		if (converter == null && (type == Integer.class || type == int.class ? node.isInt() : type == Long.class || type == long.class ? node.isLong()
+			: type == String.class && node.isTextual())) {
+			return node;
+		}
+		return toJson(fromJson(node));
+	}
+
+	/** @return who keeps a value of the field has it as it was: it can't change inside */
+	public boolean immutable() {
+		return Values.immutable(type);
+	}
+
+	/**
 	 * @param value a value given by the application (a key, a parameter): of the type of the field or one Jackson
 	 *     converts to it (an Integer for a Long)
 	 * @return the value of the property, as JSON, the same for the same value whatever its class

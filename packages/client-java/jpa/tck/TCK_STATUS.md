@@ -3,7 +3,7 @@
 The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider of the λORM Data Gateway, by
 `jpa/tck/tck.sh`: a measure, not the criterion (§11 of the analysis). Excluded: the exclude list of the TCK.
 
-**1984 of 2130 pass (93%)**; 146 fail, 1 skipped, 3 excluded.
+**1986 of 2130 pass (93%)**; 144 fail, 1 skipped, 3 excluded.
 
 | Area | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -13,7 +13,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | `core.basic` | 2 | 0 | 0 |
 | `core.cache` | 2 | 2 | 0 |
 | `core.callback` | 66 | 0 | 0 |
-| `core.criteriaapi` | 600 | 50 | 0 |
+| `core.criteriaapi` | 602 | 48 | 0 |
 | `core.derivedid` | 12 | 0 | 0 |
 | `core.entityManager` | 28 | 7 | 0 |
 | `core.entityManager2` | 39 | 2 | 0 |
@@ -51,7 +51,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 
 | Tests | Reason | One of them |
 | ---: | --- | --- |
-| 15 | the schema generation: jakarta.persistence.schema-generation.create-script-source is SQL of the client, which the gateway doesn't run | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
+| 14 | the schema generation: jakarta.persistence.schema-generation.create-script-source is SQL of the client, which the gateway doesn't run | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.index.Client#indexTest` |
 | 6 | Setup failed: | `ee.jakarta.tck.persistence.se.cache.xml.all.Client#containsTest` |
 | 4 | the transaction was marked for rollback | `ee.jakarta.tck.persistence.jpa22.repeatable.namedstoredprocedurequery.Client#createStoredProcedureQueryStringStringArrayTest` |
 | 3 | queryTest32 failed | `ee.jakarta.tck.persistence.core.query.language.Client1#queryTest32` |
@@ -66,7 +66,6 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 2 | containsTest failed | `ee.jakarta.tck.persistence.se.cache.xml.enableselective.Client#containsTest` |
 | 2 | subClassInheritsCacheableTrue failed | `ee.jakarta.tck.persistence.jpa22.se.repeatable.secondarytable.Client#subClassInheritsCacheableTrue` |
 | 2 | subqueries are not there yet: λORM has none (L1 of the analysis) | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaDelete.Client#subquery` |
-| 2 | ERROR: could not determine data type of parameter $N SOURCE: default ENTITY: spouse_table QUERY: "SELECT s.id AS \"id\", s.firstname AS \"firstname\", s.maidenname AS \"maidenname\ | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client2#parameterExpressionIsNullTest` |
 | 2 | queryTest52 failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client1#queryTest52` |
 | 2 | queryTest10 failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client2#queryTest10` |
 | 2 | test_subquery_join failed | `ee.jakarta.tck.persistence.core.criteriaapi.metamodelquery.Client2#test_subquery_join` |
@@ -79,7 +78,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 1 | prodExpNumTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#prodExpNumTest` |
 | 1 | toBigDecimal test failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#toBigDecimal` |
 | 1 | ERROR: integer out of range SOURCE: default ENTITY: product_table QUERY: "SELECT (p.quantity * $N) AS \"c0\" FROM product_table p  WHERE p.quantity = $N ORDER BY \"c0\" asc  OFFSET | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client5#toBigInteger` |
-| 1 | dateTimeTest: Schema verification failed | `ee.jakarta.tck.persistence.core.types.datetime.Client#dateTimeTest` |
+| 1 | Cannot invoke "Long.toString()" because the return value of "DateTimeEntity.getId()" is null | `ee.jakarta.tck.persistence.core.types.datetime.Client#dateTimeTest` |
 | 1 | orderColumn test failed | `ee.jakarta.tck.persistence.core.annotations.ordercolumn.Client1#orderColumn` |
 | 1 | queryTest64 failed | `ee.jakarta.tck.persistence.core.query.language.Client2#queryTest64` |
 | 1 | embeddableNotManagedTest failed | `ee.jakarta.tck.persistence.core.query.language.Client2#embeddableNotManagedTest` |
@@ -88,6 +87,7 @@ The TCK of Jakarta Persistence 3.2.1 (Java SE, `RESOURCE_LOCAL`) on the provider
 | 1 | tupleGetStringClassIllegalArgumentExceptionTest failed | `ee.jakarta.tck.persistence.core.criteriaapi.CriteriaBuilder.Client3#tupleGetStringClassIllegalArgumentExceptionTest` |
 | 1 | evictTest1 failed | `ee.jakarta.tck.persistence.core.cache.basicTests.Client#evictTest1` |
 | 1 | evictTest2 failed | `ee.jakarta.tck.persistence.core.cache.basicTests.Client#evictTest2` |
+| 1 | the schema generation, the gateway: property fkMgr not found in employee | `ee.jakarta.tck.persistence.se.schemaGeneration.annotations.orderColumn.Client#orderColumnTest` |
 | 1 | executeTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#executeTest` |
 | 1 | getSingleResultOrNullWithNullTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#getSingleResultOrNullWithNullTest` |
 | 1 | xmlOverridesSqlResultSetMappingAnnotationTest failed | `ee.jakarta.tck.persistence.core.StoredProcedureQuery.Client1#xmlOverridesSqlResultSetMappingAnnotationTest` |

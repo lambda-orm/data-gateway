@@ -104,7 +104,9 @@ async fn ndjson(body: &'static str) -> u16 {
         let (mut socket, _) = listener.accept().await.unwrap();
         let mut buffer = [0; 4096];
         let n = socket.read(&mut buffer).await.unwrap();
-        assert!(String::from_utf8_lossy(&buffer[..n]).to_lowercase().contains("accept: application/x-ndjson"));
+        assert!(String::from_utf8_lossy(&buffer[..n])
+            .to_lowercase()
+            .contains("accept: application/vnd.lambdaorm.rows, application/x-ndjson"));
         let head = "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson; charset=utf-8\r\nConnection: close\r\n\r\n";
         socket.write_all(head.as_bytes()).await.unwrap();
         // in two pieces, the first one cut inside a line

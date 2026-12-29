@@ -82,6 +82,21 @@ class ForEachRowTest {
 	}
 
 	@Test
+	void theSameRowsWhileTheyArrive() {
+		answer = " [ {\"id\":1,\"tags\":[1,[2]]}, null, 3 ] ";
+		try (GatewayClient client = connect()) {
+			assertNull(client.readRows("Products", Map.of(), null, row -> rows.add(row.toString())));
+			assertEquals(List.of("{\"id\":1,\"tags\":[1,[2]]}", "null", "3"), rows);
+			answer = "7";
+			assertEquals(7, client.readRows("Products.update()", Map.of(), null, row -> rows.add("no")).asInt());
+			status = 422;
+			answer = "{\"error\":\"SyntaxError\",\"message\":\"no\"}";
+			assertThrows(GatewayException.class, () -> client.readRows("Products", Map.of(), null, row -> rows.add("no")));
+			assertEquals(3, rows.size());
+		}
+	}
+
+	@Test
 	void aResultThatIsNotAListIsGiven() {
 		answer = "3";
 		assertEquals(3, read().asInt());

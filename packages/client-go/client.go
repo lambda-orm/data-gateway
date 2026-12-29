@@ -200,7 +200,7 @@ func Connect(ctx context.Context, connection string, options ...Option) (*Client
 	if err != nil {
 		return nil, err
 	}
-	return connectTo(ctx, t, http.DefaultClient)
+	return connectTo(ctx, t, t.httpClient())
 }
 
 func connectTo(ctx context.Context, t *target, client *http.Client) (*Client, error) {
@@ -236,23 +236,41 @@ func (c *Client) Close() error { return c.transport.close() }
 func (c *Client) call(ctx context.Context, operation string, a args) (json.RawMessage, error) {
 	result, err := c.transport.call(ctx, operation, a)
 	if err != nil {
-		var e *Error
-		if errors.As(err, &e) && e.Operation == "" {
-			e.Operation = operation
-		}
-		return nil, err
+		return nil, labelled(err, operation)
 	}
 	return result, nil
 }
 
+// labelled puts the operation in an error that doesn't have it
+func labelled(err error, operation string) error {
+	var e *Error
+	if errors.As(err, &e) && e.Operation == "" {
+		e.Operation = operation
+	}
+	return err
+}
+
 // callInto is an operation with its result decoded into T
 func callInto[T any](ctx context.Context, c *Client, operation string, a args) (T, error) {
-	var value T
-	raw, err := c.call(ctx, operation, a)
-	if err != nil {
-		return value, err
+	var value, none T
+	var err error
+	if direct, ok := c.transport.(decoder); ok {
+		err = direct.callInto(ctx, operation, a, &value)
+		var wrong *decodeError
+		if err != nil && !errors.As(err, &wrong) {
+			return none, labelled(err, operation)
+		}
+		if wrong != nil {
+			err = wrong.err
+		}
+	} else {
+		var raw json.RawMessage
+		if raw, err = c.call(ctx, operation, a); err != nil {
+			return none, err
+		}
+		err = json.Unmarshal(raw, &value)
 	}
-	if err := json.Unmarshal(raw, &value); err != nil {
+	if err != nil {
 		return value, &Error{Code: CodeInternal, Message: "the result of " + operation + " doesn't decode: " + err.Error(), Transport: c.Transport(), Operation: operation, cause: err}
 	}
 	return value, nil

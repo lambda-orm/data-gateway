@@ -21,7 +21,8 @@ public class Attribute {
 	 */
 	public Attribute(String name, List<Accessor> path, List<Embeddable> holders, ValueType value) {
 		if (path.isEmpty() || holders.size() != path.size() - 1) throw new IllegalArgumentException("a path of " + path.size() + " fields and " + holders.size() + " holders");
-		this.name = name;
+		// as the names of the rows: finding one is comparing references
+		this.name = name.intern();
 		this.path = List.copyOf(path);
 		this.holders = List.copyOf(holders);
 		this.value = value;

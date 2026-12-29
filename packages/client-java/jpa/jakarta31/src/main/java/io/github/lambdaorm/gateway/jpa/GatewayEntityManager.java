@@ -117,7 +117,7 @@ public final class GatewayEntityManager implements EntityManager {
 
 	@Override
 	public <T> T getReference(Class<T> entityClass, Object primaryKey) {
-		T entity = find(entityClass, primaryKey);
+		T entity = call(() -> session.reference(entityClass, primaryKey));
 		if (entity == null) throw new EntityNotFoundException(entityClass.getSimpleName() + " " + primaryKey + " is not there");
 		return entity;
 	}

@@ -29,6 +29,10 @@ final class Target {
 	final Duration timeout;
 	final boolean truncatedRows;
 	final String stage;
+	/** what reads the results and writes the data */
+	com.fasterxml.jackson.databind.ObjectMapper mapper = Json.MAPPER;
+	/** an object in several rows is the same one in all of them */
+	boolean sharing;
 
 	private Target(Transport transport, String url, Supplier<String> tokenSupplier, Duration timeout, boolean truncatedRows, String stage) {
 		this.transport = transport;
@@ -130,6 +134,8 @@ final class Target {
 		}
 		if (!empty(token) && options.tokenSupplier == null) target.headers.put("Authorization", "Bearer " + token);
 		target.headers.putAll(options.headers);
+		target.sharing = options.sharedObjects;
+		target.mapper = options.objectMapper != null ? options.objectMapper : options.sharedObjects ? Json.SHARING : Json.MAPPER;
 		target.traceparent = options.traceparent != null ? options.traceparent : OpenTelemetryTrace::current;
 		return target;
 	}

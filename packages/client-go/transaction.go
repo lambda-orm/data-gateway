@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
 	"sync/atomic"
 )
 
@@ -80,12 +79,13 @@ func (tx *Transaction) open() error {
 	return nil
 }
 
-func (tx *Transaction) call(ctx context.Context, operation string, a args) (json.RawMessage, error) {
+func txInto[T any](ctx context.Context, tx *Transaction, operation string, a args) (T, error) {
 	if err := tx.open(); err != nil {
-		return nil, err
+		var none T
+		return none, err
 	}
 	a["transaction"] = tx.ID
-	return tx.client.call(ctx, operation, a)
+	return callInto[T](ctx, tx.client, operation, a)
 }
 
 // Execute runs a query in the transaction. ExecuteInTx decodes it into a type.
@@ -95,24 +95,12 @@ func (tx *Transaction) Execute(ctx context.Context, query string, data any, opti
 
 // ExecuteInTx runs a query in the transaction and decodes its result into T.
 func ExecuteInTx[T any](ctx context.Context, tx *Transaction, query string, data any, options *QueryOptions) (T, error) {
-	var value T
-	raw, err := tx.call(ctx, "execute", args{"query": query, "data": data, "options": options})
-	if err != nil {
-		return value, err
-	}
-	err = decode(raw, &value, tx.client, "execute")
-	return value, err
+	return txInto[T](ctx, tx, "execute", args{"query": query, "data": data, "options": options})
 }
 
 // ExecuteScript runs a script in the transaction (the gateway needs scripts.enabled).
 func (tx *Transaction) ExecuteScript(ctx context.Context, script string, data any, options *ScriptOptions) (any, error) {
-	var value any
-	raw, err := tx.call(ctx, "executeScript", args{"script": script, "data": data, "options": options})
-	if err != nil {
-		return nil, err
-	}
-	err = decode(raw, &value, tx.client, "executeScript")
-	return value, err
+	return txInto[any](ctx, tx, "executeScript", args{"script": script, "data": data, "options": options})
 }
 
 // Commit makes what it wrote durable, and ends it.
@@ -132,11 +120,4 @@ func (tx *Transaction) Rollback(ctx context.Context) error {
 	}
 	_, err := tx.client.call(ctx, "transactionRollback", args{"id": tx.ID})
 	return err
-}
-
-func decode(raw json.RawMessage, value any, c *Client, operation string) error {
-	if err := json.Unmarshal(raw, value); err != nil {
-		return &Error{Code: CodeInternal, Message: "the result of " + operation + " doesn't decode: " + err.Error(), Transport: c.Transport(), Operation: operation, cause: err}
-	}
-	return nil
 }

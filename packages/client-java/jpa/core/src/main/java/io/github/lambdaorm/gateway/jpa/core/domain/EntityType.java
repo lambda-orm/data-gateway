@@ -196,6 +196,39 @@ public final class EntityType {
 		}
 	}
 
+	private volatile java.util.Optional<MethodHandle> referenceCreator;
+
+	/**
+	 * An entity known only by its id, read the first time one of its methods is called.
+	 *
+	 * @param id its id, as the application gave it
+	 * @param reader what reads it
+	 * @return it, or null when the entities of the class can't wait (see {@link Reference}): it has to be read
+	 */
+	public Object reference(Object id, Runnable reader) {
+		java.util.Optional<MethodHandle> made = referenceCreator;
+		if (made == null) referenceCreator = made = java.util.Optional.ofNullable(Reference.creator(this));
+		if (made.isEmpty()) return null;
+		Object entity;
+		try {
+			entity = (Object) made.get().invokeExact();
+		} catch (RuntimeException | Error e) {
+			throw e;
+		} catch (Throwable e) {
+			throw new PersistenceError(PersistenceError.Kind.STATE, "the entity " + type.getName() + " can't be created: " + e.getMessage());
+		}
+		if (shape == IdShape.EMBEDDED) {
+			ids.get(0).root().set(entity, id);
+		} else if (shape == IdShape.SIMPLE && ids.get(0).value().converter() == null) {
+			ids.get(0).setValue(entity, id);
+		} else {
+			ArrayNode key = keyOfId(id);
+			for (int i = 0; i < ids.size(); i++) ids.get(i).set(entity, key.get(i));
+		}
+		Reference.reader(entity, reader);
+		return entity;
+	}
+
 	/**
 	 * @param entity an entity
 	 * @return its id: the value of its field, its embedded id, or a new instance of the class of the id; null when it has
@@ -294,9 +327,29 @@ public final class EntityType {
 		for (Attribute a : ids) {
 			JsonNode v = row.get(a.name());
 			if (v == null || v.isNull()) return null;
-			key.add(a.value().toJson(a.value().fromJson(v)));
+			key.add(a.value().canonical(v));
 		}
 		return key;
+	}
+
+	/**
+	 * @param key a value of the key as another row has it, not null
+	 * @param i its place in the key
+	 * @return the value of the key it is
+	 */
+	public JsonNode keyPart(JsonNode key, int i) {
+		return ids.get(i).value().canonical(key);
+	}
+
+	/**
+	 * @param row a row of the entity
+	 * @return what the context knows it by: the value of its id when it is one, or its key; null when the row doesn't have it
+	 */
+	public JsonNode knownBy(JsonNode row) {
+		if (ids.size() != 1) return keyOfRow(row);
+		Attribute a = ids.get(0);
+		JsonNode v = row.get(a.name());
+		return v == null || v.isNull() ? null : a.value().canonical(v);
 	}
 
 	/** The parts of the id a relation gives ({@code @MapsId}): the attribute, and the key of the relation it takes */

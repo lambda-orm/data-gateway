@@ -16,6 +16,7 @@ pub mod generate;
 pub mod mcp;
 pub mod operations;
 pub mod prompts;
+pub mod rows;
 pub mod rpc;
 pub mod schemas;
 pub mod sessions;

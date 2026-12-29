@@ -11,6 +11,7 @@ pub mod loader;
 pub mod log;
 pub mod mcp_http;
 pub mod mcp_websocket;
+pub mod rows;
 pub mod secret_files;
 pub mod state;
 pub mod telemetry;

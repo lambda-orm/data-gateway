@@ -27,7 +27,7 @@ final class Operations {
 		ObjectNode o = Json.object();
 		for (int i = 0; i + 1 < pairs.length; i += 2) {
 			JsonNode value = (JsonNode) pairs[i + 1];
-			if (!Json.isNull(value)) o.set((String) pairs[i], value.deepCopy());
+			if (!Json.isNull(value)) o.set((String) pairs[i], value);
 		}
 		return o;
 	}
@@ -128,7 +128,7 @@ final class Operations {
 		ObjectNode params = Json.object();
 		for (String key : keys) {
 			JsonNode value = a.get(key);
-			if (!Json.isNull(value)) params.set(key, value.deepCopy());
+			if (!Json.isNull(value)) params.set(key, value);
 		}
 		return new RpcRoute(method, params);
 	}

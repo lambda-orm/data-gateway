@@ -16,6 +16,12 @@ type transport interface {
 	call(ctx context.Context, operation string, a args) (json.RawMessage, error)
 }
 
+// decoder is a transport that decodes a result into a pointer while it arrives: REST. A result that is not of the type
+// is a *decodeError
+type decoder interface {
+	callInto(ctx context.Context, operation string, a args, into any) error
+}
+
 // streamer is a transport with reads in streaming (the gateway ≥ 8.2): REST (NDJSON) and WebSocket (query.stream)
 type streamer interface {
 	stream(ctx context.Context, a args) (batches, error)

@@ -93,7 +93,7 @@ public final class Relation {
 		this.mappedBy = mappedBy;
 		this.linkEntity = linkEntity;
 		this.access = access;
-		this.name = name;
+		this.name = name.intern();
 		this.many = many;
 		this.targetType = targetType;
 		this.from = List.copyOf(from);

@@ -15,10 +15,11 @@ use serde_json::{Map, Value, json};
 
 use super::auth::Authenticator;
 use super::events;
+use super::rows;
 use super::telemetry;
 use super::web::{
-    Gateway, Req, answer, answer_rows, empty, error_response, json_response, percent_decode, refusal_response,
-    text_response,
+    Gateway, Req, answer, answer_rows, empty, error_response, execute_rows, json_response, percent_decode,
+    refusal_response, text_response,
 };
 use crate::application::admin::AdminService;
 use crate::application::operations::Ctx;
@@ -428,15 +429,25 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
             };
             // in an interactive transaction (G1): by its header
             if let Some(id) = req.header(TRANSACTION_HEADER) {
+                if rows::accepted(&req.headers) {
+                    return rows::answer(schema.execute_rows_in(&ctx, id, &b).await);
+                }
                 return answer(schema.execute_in(&ctx, id, &b).await, beautiful);
             }
             if req
                 .header("accept")
                 .is_some_and(|a| a.to_lowercase().contains("application/x-ndjson"))
             {
+                // the events of a trace go only as lines
+                if rows::accepted(&req.headers) && b.pointer("/options/trace") != Some(&Value::Bool(true)) {
+                    return rows::stream(schema.stream_as(&ctx, &b, true).await).await;
+                }
                 return ndjson(schema.stream(&ctx, &b).await).await;
             }
-            answer_rows(req, schema.execute_rows(&ctx, &b).await).await
+            if rows::accepted(&req.headers) {
+                return rows::execute(Arc::clone(schema), ctx, b).await;
+            }
+            execute_rows(req, schema, &ctx, &b).await
         }
         (Method::GET, ["queries"]) => answer(schema.queries(&ctx), beautiful),
         (Method::POST, ["queries", name]) => {
@@ -444,6 +455,9 @@ async fn schema_route(t: &Arc<HttpTransport>, req: &Req, schema: &Arc<ServedSche
                 Ok(b) => b,
                 Err(e) => return error_response(&e),
             };
+            if rows::accepted(&req.headers) {
+                return rows::answer(schema.query_rows(&ctx, name, &b).await);
+            }
             answer_rows(req, schema.query_rows(&ctx, name, &b).await).await
         }
         // a procedure or a function the schema declares (G3)

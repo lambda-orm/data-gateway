@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **The rows come in binary** over `http(s)://` with a gateway that has them (`application/vnd.lambdaorm.rows`), in `ExecuteAsync<T>`, the
+  named queries, the transactions and `StreamAsync<T>`, straight into the type of the program. The values are the ones of
+  `System.Text.Json`, that still reads the types with converters, polymorphism or `required` properties; an older gateway answers
+  JSON, as before.
+- **Over `http(s)://` the rows are decoded while they arrive**, from the bytes of the answer into the type of the program, in
+  `ExecuteAsync<T>` and in all that reads a list: the answer was whole in memory, as text and as `JsonNode`. The same for each row of
+  `StreamAsync<T>`. Less time and much less memory with many rows.
+
 ## 0.10.0 (2026-12-25)
 
 - **`BulkDeleteAsync` of a repository answers the number of rows deleted** (`long`), as `delete` does. It works from the gateway

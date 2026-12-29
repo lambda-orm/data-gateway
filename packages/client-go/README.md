@@ -53,6 +53,7 @@ credential goes in the options, or in the environment:
 | `WithHeader(name, value)` | | any other header |
 | `WithTimeout(d)` | | how long each operation can take (default 30 s); the `ctx` of each call can end it before |
 | `WithStage(stage)` | | the stage of every query, unless its options say another |
+| `WithHTTPClient(client)` | | an `http.Client` of the program: its proxy, its certificates or its pool. Without it, one shared by all the connections, that keeps up to 256 free connections for each gateway |
 | `WithTruncatedRows()` | | MCP: a list cut at the `mcp.maxRows` of the gateway gives its cut rows (`{ rows, truncated, … }`) instead of the error `truncated` |
 
 ## The API

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **The rows come in binary** over `http(s)://` with a gateway that has them (`application/vnd.lambdaorm.rows`), in `execute_as`, the
+  named queries, the transactions and `stream`, straight into the type of the program by its `Deserialize`. The values are the ones
+  of the JSON; an older gateway answers JSON, as before.
+- **Over `http(s)://` a result is decoded once**, from the bytes of the answer into the type of the program: it was decoded into a
+  `serde_json::Value` first. The same in `next_batch_as` of a stream. Less time and much less memory with many rows.
+  To have the rows while they arrive, `stream`.
+
 ## 0.10.0 (2026-12-25)
 
 - **`bulk_delete` of a repository answers the number of rows deleted** (`i64`), as `delete` does. It works from the gateway

@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use crate::connection::{self, Options, Target, Transport};
 use crate::error::{Error, ErrorCode, Result, Suggestion};
 use crate::operations::Args;
-use crate::transport::{Channel, Listener};
+use crate::transport::{Channel, Listener, Undecoded};
 
 /// An object of JSON as the gateway answers it: an entity, a mapping, a plan, …
 pub type Object = Map<String, Value>;
@@ -319,20 +319,22 @@ impl Client {
 
     /// One operation of the common API on the transport: its result as JSON
     pub(crate) async fn call(&self, operation: &str, a: Args) -> Result<Value> {
-        self.shared.channel.call(operation, &a).await.map_err(|mut e| {
-            e.operation.get_or_insert_with(|| operation.to_string());
-            e.transport.get_or_insert(self.transport());
-            e
-        })
+        self.call_as(operation, a).await
     }
 
     /// An operation with its result decoded into T
     pub(crate) async fn call_as<T: DeserializeOwned>(&self, operation: &str, a: Args) -> Result<T> {
-        let value = self.call(operation, a).await?;
-        serde_json::from_value(value).map_err(|e| {
-            let mut error = Error::new(ErrorCode::Internal, format!("the result of {operation} doesn't decode: {e}")).on(self.transport());
-            error.operation = Some(operation.to_string());
-            error
+        let labelled = |mut e: Error| {
+            e.operation.get_or_insert_with(|| operation.to_string());
+            e.transport.get_or_insert(self.transport());
+            e
+        };
+        let answer = self.shared.channel.call(operation, &a).await.map_err(labelled)?;
+        answer.decode().map_err(|e| {
+            labelled(match e {
+                Undecoded::Transport(e) => *e,
+                Undecoded::Type(e) => Error::new(ErrorCode::Internal, format!("the result of {operation} doesn't decode: {e}")),
+            })
         })
     }
 

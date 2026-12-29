@@ -66,7 +66,7 @@ public final class Transaction implements AutoCloseable {
 	 */
 	public JsonNode execute(String query, Object data) {
 		open();
-		return client.call("execute", GatewayClient.args("query", query, "data", data, "transaction", id));
+		return client.call("execute", GatewayClient.args("query", query, "data", client.data(data), "transaction", id));
 	}
 
 	/**
@@ -79,7 +79,7 @@ public final class Transaction implements AutoCloseable {
 	 */
 	public JsonNode forEachRow(String query, Object data, Consumer<JsonNode> each) {
 		open();
-		return client.rows(GatewayClient.args("query", query, "data", data, "transaction", id), each);
+		return client.rows(GatewayClient.args("query", query, "data", client.data(data), "transaction", id), each);
 	}
 
 	/**
@@ -91,7 +91,20 @@ public final class Transaction implements AutoCloseable {
 	 */
 	public JsonNode executeScript(String script, Object data) {
 		open();
-		return client.call("executeScript", GatewayClient.args("script", script, "data", data, "transaction", id));
+		return client.call("executeScript", GatewayClient.args("script", script, "data", client.data(data), "transaction", id));
+	}
+
+	/**
+	 * Runs a query in the transaction and gives its rows one at a time while the others arrive ({@link GatewayClient#readRows}).
+	 *
+	 * @param query the expression of λORM
+	 * @param data its variables, or null
+	 * @param each what to do with each row
+	 * @return null when the result was a list; else the result
+	 */
+	public JsonNode readRows(String query, Object data, Consumer<JsonNode> each) {
+		open();
+		return client.arriving(GatewayClient.args("query", query, "data", client.data(data), "transaction", id), each);
 	}
 
 	/** Confirms what was done; it ends (also when the commit fails: then it is rolled back) */

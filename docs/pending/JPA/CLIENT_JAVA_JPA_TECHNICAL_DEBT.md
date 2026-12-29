@@ -21,7 +21,7 @@
 | --- | --- | --- | --- | --- |
 | P16 | `SchemaManager` (3.2): `create`, `drop`, `validate`, `truncate` | La generación de esquema (`database.action`, `scripts.action`) ya está (P1c, G10, 2026-12-12); `SchemaManager` es su API en código, poco usada | Proyectos que la usen en sus pruebas | P1c, G10 |
 | P3b | `dgw build --jpa` genera el metamodelo estático (`Order_`) | P3 completa las `@StaticMetamodel` que existan; generarlas es comodidad | Uso de Criteria tipado con clases generadas | P3, lambdaorm-rust |
-| P5b | Proxies de entidad (ByteBuddy *shaded*): to-one LAZY real, `getReference` sin leer | LAZY es una sugerencia; la carga por lote (P5) cubre el rendimiento; bytecode es complejo | Mediciones (T4) que muestren lecturas de más por to-one | P5 |
+| P5b (parte) | To-one LAZY real, con los proxies de entidad | `getReference` ya no lee (2026-12-29, subclases de ByteBuddy, sin *shade*; las clases que no se pueden extender siguen leyendo). Para to-one, LAZY es una sugerencia y la carga por lote (P5) cubre el rendimiento | Mediciones (T4) que muestren lecturas de más por to-one | P5 |
 | P5c | Módulo de Jackson para colecciones no cargadas | Serializar entidades directamente en una API es un antipatrón; con *open-in-view* la carga funciona | Pedido de proyectos que serialicen entidades | P5 |
 | P7 (parte) | Listeners creados por CDI (`jakarta.persistence.bean.manager`) | Spring (S1) los crea por su cuenta; CDI es de servidores EE | Uso en un servidor EE | — |
 | P14 (parte) | `@SqlResultSetMapping`, `@EntityResult`, `@ConstructorResult`, `@ColumnResult` | Sin SQL del cliente pierde casi todo su uso; `resultClass`, `Tuple` y las proyecciones de λORM lo cubren | Procedimientos con resultados que haya que mapear a varias entidades | P14 |

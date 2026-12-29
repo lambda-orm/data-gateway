@@ -3,6 +3,7 @@ package io.github.lambdaorm.gateway.jpa;
 import static io.github.lambdaorm.gateway.jpa.adapter.JakartaErrors.call;
 
 import io.github.lambdaorm.gateway.jpa.adapter.Bootstrap;
+import io.github.lambdaorm.gateway.jpa.core.domain.Reference;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceConfiguration;
 import jakarta.persistence.spi.LoadState;
@@ -98,17 +99,17 @@ public final class GatewayPersistenceProvider implements PersistenceProvider {
 		return new ProviderUtil() {
 			@Override
 			public LoadState isLoadedWithoutReference(Object entity, String attributeName) {
-				return LoadState.UNKNOWN;
+				return Reference.unread(entity) ? LoadState.NOT_LOADED : LoadState.UNKNOWN;
 			}
 
 			@Override
 			public LoadState isLoadedWithReference(Object entity, String attributeName) {
-				return LoadState.UNKNOWN;
+				return Reference.unread(entity) ? LoadState.NOT_LOADED : LoadState.UNKNOWN;
 			}
 
 			@Override
 			public LoadState isLoaded(Object entity) {
-				return LoadState.UNKNOWN;
+				return Reference.unread(entity) ? LoadState.NOT_LOADED : LoadState.UNKNOWN;
 			}
 		};
 	}

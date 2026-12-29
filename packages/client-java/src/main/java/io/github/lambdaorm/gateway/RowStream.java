@@ -2,9 +2,11 @@ package io.github.lambdaorm.gateway;
 
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * A read in streaming (the gateway ≥ 8.2): its rows a batch at a time as the gateway reads them, without the whole
@@ -27,17 +29,28 @@ public final class RowStream implements AutoCloseable {
 		/** The next batch, or null at the end */
 		ArrayNode next();
 
+		/** The next batch, its rows read into a type; or null at the end */
+		default <T> List<T> next(JavaType row, ObjectMapper mapper) {
+			ArrayNode batch = next();
+			if (batch == null) return null;
+			List<T> rows = new ArrayList<>(batch.size());
+			for (JsonNode node : batch) rows.add(mapper.convertValue(node, row));
+			return rows;
+		}
+
 		@Override
 		void close();
 	}
 
 	private final Source source;
 	private final Transport transport;
+	private final ObjectMapper mapper;
 	private boolean done;
 
-	RowStream(Source source, Transport transport) {
+	RowStream(Source source, Transport transport, ObjectMapper mapper) {
 		this.source = source;
 		this.transport = transport;
+		this.mapper = mapper;
 	}
 
 	/**
@@ -47,9 +60,13 @@ public final class RowStream implements AutoCloseable {
 	 * @throws GatewayException an error of the gateway after the first rows, or a stream cut before its end
 	 */
 	public ArrayNode nextBatch() {
+		return next(source::next);
+	}
+
+	private <B> B next(Supplier<B> read) {
 		if (done) return null;
 		try {
-			ArrayNode batch = source.next();
+			B batch = read.get();
 			if (batch == null) done = true;
 			return batch;
 		} catch (GatewayException e) {
@@ -67,12 +84,8 @@ public final class RowStream implements AutoCloseable {
 	 * @return its rows, or null at the end
 	 */
 	public <T> List<T> nextBatch(Class<T> type) {
-		ArrayNode batch = nextBatch();
-		if (batch == null) return null;
-		JavaType row = Json.MAPPER.getTypeFactory().constructType(type);
-		List<T> rows = new ArrayList<>(batch.size());
-		for (JsonNode node : batch) rows.add(Json.MAPPER.convertValue(node, row));
-		return rows;
+		JavaType row = mapper.constructType(type);
+		return next(() -> source.next(row, mapper));
 	}
 
 	/** Stops the stream: before its end, the read in the gateway stops too. */

@@ -117,7 +117,8 @@ public final class Bootstrap {
 		} else {
 			Object url = properties.get(URL);
 			if (url == null || url.toString().isBlank()) throw new PersistenceError(PersistenceError.Kind.MODEL, "the persistence unit has no " + URL);
-			GatewayOptions.Builder options = GatewayOptions.builder();
+			// the context has one object for each entity: the rows can share theirs
+			GatewayOptions.Builder options = GatewayOptions.builder().sharedObjects();
 			if (properties.get(API_KEY) != null) options.apiKey(properties.get(API_KEY).toString());
 			if (properties.get(TOKEN) != null) options.token(properties.get(TOKEN).toString());
 			try {

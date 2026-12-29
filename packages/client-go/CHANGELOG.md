@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **The rows come in binary** over `http(s)://` with a gateway that has them (`application/vnd.lambdaorm.rows`), in `ExecuteInto`, the
+  named queries, the transactions and `Stream`, straight into the type of the program: five times less time decoding them. The
+  results are the ones of `encoding/json`, with its tags and its `UnmarshalJSON`; an older gateway answers JSON, as before.
+- **Fixed: with many calls at the same time some failed** with `connect: cannot assign requested address`. The client kept only the 2
+  free connections for each server of `net/http`, and opened one for almost each call until the machine had no ports left. Now it
+  keeps up to 256.
+- **The rows are decoded while they arrive** over `http(s)://`, in `ExecuteInto` and in all that reads a list: the answer is not whole
+  in memory. 100 000 rows in 20 % less time, with half of the memory. The same results and the same errors.
+- **`WithHTTPClient`**: the `http.Client` that sends the requests. A program that changed `http.DefaultClient` or
+  `http.DefaultTransport` before `Connect` has its changes, as before.
+
 ## 0.13.0 (2026-12-25)
 
 - **`BulkDelete` of a repository answers the number of rows deleted** (`int64`), as `delete` does. It works from the gateway

@@ -112,7 +112,7 @@ public final class Accessor {
 		}
 	}
 
-	private static MethodHandles.Lookup lookup(Class<?> type) throws IllegalAccessException {
+	static MethodHandles.Lookup lookup(Class<?> type) throws IllegalAccessException {
 		Accessor.class.getModule().addReads(type.getModule());
 		return MethodHandles.privateLookupIn(type, MethodHandles.lookup());
 	}

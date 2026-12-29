@@ -68,12 +68,7 @@ public final class GatewayClient implements AutoCloseable {
 	public static GatewayClient connect(String connection, GatewayOptions options) {
 		GatewayOptions o = options == null ? GatewayOptions.defaults() : options;
 		Target target = Target.parse(connection, o);
-		HttpClient http = o.httpClient != null ? o.httpClient : HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
-		Channel channel = switch (target.transport) {
-			case HTTP -> new RestChannel(target, http);
-			case WEBSOCKET -> new WebSocketChannel(target, http);
-			default -> McpChannel.of(target, http);
-		};
+		Channel channel = target.transport == Transport.HTTP ? new RestChannel(target, new Http(target, o.httpClient)) : overHttpClient(target, o);
 		try {
 			channel.open();
 		} catch (RuntimeException e) {
@@ -81,6 +76,11 @@ public final class GatewayClient implements AutoCloseable {
 			throw e;
 		}
 		return new GatewayClient(channel, target);
+	}
+
+	private static Channel overHttpClient(Target target, GatewayOptions options) {
+		HttpClient http = options.httpClient != null ? options.httpClient : HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+		return target.transport == Transport.WEBSOCKET ? new WebSocketChannel(target, http) : McpChannel.of(target, http);
 	}
 
 	/**
@@ -143,26 +143,38 @@ public final class GatewayClient implements AutoCloseable {
 	}
 
 	<T> T call(String operation, ObjectNode args, JavaType type) {
-		JsonNode result = call(operation, args);
 		if (type.getRawClass() == JsonNode.class) {
 			@SuppressWarnings("unchecked")
-			T node = (T) result;
+			T node = (T) call(operation, args);
 			return node;
 		}
 		try {
-			return Json.MAPPER.convertValue(result, type);
+			return channel.call(operation, args, type, target.mapper);
+		} catch (GatewayException e) {
+			throw e.at(target.transport, operation);
 		} catch (IllegalArgumentException e) {
 			throw new GatewayException(ErrorCode.INTERNAL, "the result of " + operation + " doesn't decode: " + e.getMessage(), null, 0, null, null,
 				target.transport, e).at(target.transport, operation);
 		}
 	}
 
+	/** The rows of a query, each one read into a class */
+	<T> List<T> list(String query, Object data, QueryOptions options, Class<T> row) {
+		return call("execute", args("query", query, "data", data(data), "options", withStage(options)),
+			target.mapper.getTypeFactory().constructCollectionType(List.class, row));
+	}
+
+	/** The variables of a query, by the mapper of the connection */
+	JsonNode data(Object data) {
+		return Json.of(target.mapper, data, "the data");
+	}
+
 	<T> T call(String operation, ObjectNode args, Class<T> type) {
-		return call(operation, args, Json.MAPPER.constructType(type));
+		return call(operation, args, target.mapper.constructType(type));
 	}
 
 	<T> T call(String operation, ObjectNode args, TypeReference<T> type) {
-		return call(operation, args, Json.MAPPER.constructType(type));
+		return call(operation, args, target.mapper.constructType(type));
 	}
 
 	private QueryOptions withStage(QueryOptions options) {
@@ -206,12 +218,35 @@ public final class GatewayClient implements AutoCloseable {
 	 * @return null when the result was a list; else the result (what an update answers)
 	 */
 	public JsonNode forEachRow(String query, Object data, QueryOptions options, Consumer<JsonNode> each) {
-		return rows(args("query", query, "data", data, "options", withStage(options)), each);
+		return rows(args("query", query, "data", data(data), "options", withStage(options)), each);
 	}
 
 	JsonNode rows(ObjectNode args, Consumer<JsonNode> each) {
 		try {
 			return channel.rows("execute", args, each);
+		} catch (GatewayException e) {
+			throw e.at(target.transport, "execute");
+		}
+	}
+
+	/**
+	 * Runs a query and gives its rows one at a time while the others arrive: what {@link #forEachRow} gives, before (over
+	 * http(s)://; on the other transports it is the same). An error of the query comes before any row, but one of the
+	 * connection may come after some of them. The timeout is of what is waited for, without what is done with the rows.
+	 *
+	 * @param query the expression of λORM
+	 * @param data its variables, or null
+	 * @param options the options of the query, or null
+	 * @param each what to do with each row
+	 * @return null when the result was a list; else the result (what an update answers)
+	 */
+	public JsonNode readRows(String query, Object data, QueryOptions options, Consumer<JsonNode> each) {
+		return arriving(args("query", query, "data", data(data), "options", withStage(options)), each);
+	}
+
+	JsonNode arriving(ObjectNode args, Consumer<JsonNode> each) {
+		try {
+			return channel.arriving("execute", args, each);
 		} catch (GatewayException e) {
 			throw e.at(target.transport, "execute");
 		}
@@ -231,8 +266,8 @@ public final class GatewayClient implements AutoCloseable {
 	public RowStream stream(String query, Object data, QueryOptions options) {
 		if (!(channel instanceof Channel.Streamer streamer)) throw GatewayException.unsupported(target.transport, "stream");
 		try {
-			return new RowStream(streamer.stream(args("query", query, "data", data == null ? Json.object() : data, "options", withStage(options))),
-				target.transport);
+			return new RowStream(streamer.stream(args("query", query, "data", data == null ? Json.object() : data(data), "options", withStage(options))),
+				target.transport, target.mapper);
 		} catch (GatewayException e) {
 			throw e.at(target.transport, "stream");
 		}
@@ -249,7 +284,7 @@ public final class GatewayClient implements AutoCloseable {
 	 * @return its result
 	 */
 	public <T> T execute(String query, Object data, QueryOptions options, Class<T> type) {
-		return call("execute", args("query", query, "data", data, "options", withStage(options)), type);
+		return call("execute", args("query", query, "data", data(data), "options", withStage(options)), type);
 	}
 
 	/**
@@ -263,7 +298,7 @@ public final class GatewayClient implements AutoCloseable {
 	 * @return its result
 	 */
 	public <T> T execute(String query, Object data, QueryOptions options, TypeReference<T> type) {
-		return call("execute", args("query", query, "data", data, "options", withStage(options)), type);
+		return call("execute", args("query", query, "data", data(data), "options", withStage(options)), type);
 	}
 
 	/**
@@ -304,7 +339,7 @@ public final class GatewayClient implements AutoCloseable {
 	 * @return its result
 	 */
 	public <T> T executeScript(String script, Object data, ScriptOptions options, Class<T> type) {
-		return call("executeScript", args("script", script, "data", data, "options", withStage(options)), type);
+		return call("executeScript", args("script", script, "data", data(data), "options", withStage(options)), type);
 	}
 
 	/**
@@ -331,7 +366,7 @@ public final class GatewayClient implements AutoCloseable {
 	 * @return what the gateway answers
 	 */
 	public JsonNode executeQueued(String query, String topic, Object data, Integer chunk, QueryOptions options) {
-		return call("executeQueued", args("query", query, "topic", topic, "data", data, "chunk", chunk, "options", withStage(options)));
+		return call("executeQueued", args("query", query, "topic", topic, "data", data(data), "chunk", chunk, "options", withStage(options)));
 	}
 
 	/**
@@ -406,7 +441,7 @@ public final class GatewayClient implements AutoCloseable {
 	 * @return its result
 	 */
 	public <T> T query(String name, Object data, QueryOptions options, Class<T> type) {
-		return call("query", args("name", name, "data", data, "options", withStage(options)), type);
+		return call("query", args("name", name, "data", data(data), "options", withStage(options)), type);
 	}
 
 	/**

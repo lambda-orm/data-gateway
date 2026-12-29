@@ -1,5 +1,6 @@
 package io.github.lambdaorm.gateway;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -31,6 +32,8 @@ public final class GatewayOptions {
 	final String stage;
 	final boolean truncatedRows;
 	final HttpClient httpClient;
+	final ObjectMapper objectMapper;
+	final boolean sharedObjects;
 	final Function<String, String> env;
 
 	private GatewayOptions(Builder b) {
@@ -46,6 +49,8 @@ public final class GatewayOptions {
 		stage = b.stage;
 		truncatedRows = b.truncatedRows;
 		httpClient = b.httpClient;
+		objectMapper = b.objectMapper;
+		sharedObjects = b.sharedObjects;
 		env = b.env;
 	}
 
@@ -82,6 +87,8 @@ public final class GatewayOptions {
 		private String stage;
 		private boolean truncatedRows;
 		private HttpClient httpClient;
+		private ObjectMapper objectMapper;
+		private boolean sharedObjects;
 		private Function<String, String> env = System::getenv;
 
 		private Builder() {
@@ -194,11 +201,38 @@ public final class GatewayOptions {
 		}
 
 		/**
-		 * @param client the HttpClient of REST, MCP and the WebSockets (by default one of the connection, HTTP/1.1)
+		 * @param client the HttpClient of REST, MCP and the WebSockets. By default one of the connection, HTTP/1.1; and over
+		 *     {@code http://} without a proxy, sockets of the client, that take less per call.
 		 * @return this
 		 */
 		public Builder httpClient(HttpClient client) {
 			httpClient = client;
+			return this;
+		}
+
+		/**
+		 * The mapper of Jackson that reads the results into your classes and writes the data of the queries: with your
+		 * modules, your names of properties or your formats. By default one of the client, that leaves out the nulls,
+		 * ignores the properties a class doesn't have and knows the dates of {@code java.time}.
+		 *
+		 * @param mapper the mapper, already configured
+		 * @return this
+		 */
+		public Builder objectMapper(ObjectMapper mapper) {
+			objectMapper = mapper;
+			return this;
+		}
+
+		/**
+		 * An object that is in several rows of a result (the customer of its orders) is read once, and all of them have
+		 * the same object: less time and memory with includes, but what changes in one changes in all. Without it, that is
+		 * only so for the records. Over {@code http(s)://} with a gateway that answers its binary format; not with
+		 * {@link #objectMapper}, except for the results as {@code JsonNode}.
+		 *
+		 * @return this
+		 */
+		public Builder sharedObjects() {
+			sharedObjects = true;
 			return this;
 		}
 

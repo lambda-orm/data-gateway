@@ -29,7 +29,8 @@ public final class SessionFactory {
 	private final Set<Session> sessions = Collections.newSetFromMap(new WeakHashMap<>());
 	private final ReentrantLock lock = new ReentrantLock();
 	private volatile boolean open = true;
-	private volatile int batchSize = 50;
+	/** 0: not said */
+	private volatile int batchSize;
 	private volatile boolean logValues;
 	private volatile java.util.function.Function<PersistenceError, RuntimeException> translator = e -> e;
 	/** the plans of the statements of JPQL, the last used ones (an LRU) */
@@ -297,7 +298,16 @@ public final class SessionFactory {
 
 	/** @return how many collections not read a read reads at once (lambdaorm.gateway.batchSize) */
 	public int batchSize() {
-		return batchSize;
+		return batchSize == 0 ? 50 : batchSize;
+	}
+
+	/**
+	 * @param again the relation was already read so: the application goes over a list
+	 * @return how many to read at once: those said; if not, 50 the first time and then 1 000 (the most values Oracle takes in a
+	 *     list), since a request more takes longer than its rows
+	 */
+	int batchSize(boolean again) {
+		return batchSize == 0 && again ? 1000 : batchSize();
 	}
 
 	/** @param batchSize how many collections not read a read reads at once (1: one at a time) */
@@ -391,7 +401,7 @@ public final class SessionFactory {
 		} finally {
 			lock.unlock();
 		}
-		if (owner == null) throw new PersistenceError(PersistenceError.Kind.LAZY, "no open EntityManager manages the entity: " + entity);
+		if (owner == null) throw new PersistenceError(PersistenceError.Kind.LAZY, "no open EntityManager manages the entity: " + io.github.lambdaorm.gateway.jpa.core.domain.Reference.text(entity));
 		owner.load(entity, relation);
 	}
 
