@@ -14,6 +14,7 @@ import io.github.lambdaorm.gateway.jpa.core.domain.EntityType;
 import io.github.lambdaorm.gateway.jpa.core.domain.Lazy;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError;
 import io.github.lambdaorm.gateway.jpa.core.domain.PersistenceError.Kind;
+import io.github.lambdaorm.gateway.jpa.core.domain.Reference;
 import io.github.lambdaorm.gateway.jpa.core.domain.Relation;
 import io.github.lambdaorm.gateway.jpa.core.domain.Scope;
 import io.github.lambdaorm.gateway.jpa.core.domain.Values;
@@ -281,11 +282,18 @@ public final class Session {
 		JsonNode key = type.knownBy(row);
 		if (key == null) throw new PersistenceError(Kind.GATEWAY, "a row of " + type.name() + " without its key: " + row);
 		Managed m = context.find(type.root(), key);
-		if (m != null && (m.state == State.REMOVED || !overwrite)) {
+		boolean waited = m != null && m.reference;
+		if (m != null && !waited && (m.state == State.REMOVED || !overwrite)) {
 			fetched(m, row, readOnly, with);
 			return m;
 		}
-		boolean fresh = m == null;
+		// one known by its id is read into the same object, and it is the application's: to write, also in a read of only reading
+		boolean fresh = m == null || waited;
+		if (waited) {
+			m.reference = false;
+			m.readOnly = false;
+			Reference.done(m.entity);
+		}
 		Object entity = m != null ? m.entity : type.newInstance();
 		if (m == null) m = context.add(type, entity, key);
 		for (Attribute a : type.attributes()) {
@@ -316,7 +324,7 @@ public final class Session {
 			if (target != null && target.state != State.REMOVED) r.set(entity, target.entity);
 			if (target != null && target.state != State.REMOVED || PersistenceContext.none(m, r)) m.loaded.add(r.name());
 		}
-		if (fresh && readOnly != null) {
+		if (fresh && !waited && readOnly != null) {
 			context.settleReadOnly(m);
 			readOnly.add(m);
 		} else if (fresh) {
@@ -1089,6 +1097,7 @@ public final class Session {
 	 */
 	public void load(Object entity, String relation) {
 		Managed m = managed(entity);
+		Reference.read(entity);
 		for (Relation r : m.type.relations()) {
 			if (r.fieldName().equals(relation) || r.name().equals(relation)) {
 				if (context.unread(m, r)) initialize(m, r);
@@ -1139,7 +1148,7 @@ public final class Session {
 		EntityType entity = model.require(type);
 		JsonNode id = entity.keyOfId(key, true);
 		Managed m = context.find(entity, id);
-		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
+		if (m != null && !m.reference) return m.state == State.REMOVED ? null : type.cast(m.entity);
 		Included with = new Included();
 		String include = include(entity, factory.view(scope.view()), r -> r.readWith() || fetch.contains(r), with);
 		String query = entity.name() + ".filter(p => " + keyFilter(entity) + ")" + (include.isEmpty() ? "" : ".include(p => " + include + ")");
@@ -1154,6 +1163,44 @@ public final class Session {
 		}
 		// a row of the hierarchy that is not of the class (another subclass)
 		return type.isInstance(found) ? type.cast(found) : null;
+	}
+
+	/**
+	 * An entity by its id, without reading it: it is read the first time one of its methods is called (but the getters
+	 * of its id). The class may not let it wait (see {@link Reference}): then it is read now.
+	 *
+	 * @param <T> the class of the entity
+	 * @param type the entity class
+	 * @param key its id
+	 * @return the entity, managed; null when it had to be read and is not there, or it was removed
+	 */
+	public <T> T reference(Class<T> type, Object key) {
+		check();
+		EntityType entity = model.require(type);
+		JsonNode id = entity.keyOfId(key, true);
+		Managed m = context.find(entity, id);
+		if (m != null) return m.state == State.REMOVED ? null : type.cast(m.entity);
+		Managed[] made = new Managed[1];
+		Object waits = entity.type() == type && model.referencedById(entity) ? entity.reference(key, () -> read(made[0], key)) : null;
+		if (waits == null) return find(type, key);
+		made[0] = context.add(entity, waits, id);
+		made[0].reference = true;
+		made[0].readOnly = true;
+		return type.cast(waits);
+	}
+
+	/** Reads an entity known by its id, when it is used */
+	private void read(Managed m, Object key) {
+		try {
+			if (!open && !closing) throw new PersistenceError(Kind.LAZY, m.type.name() + " " + key + " was not read and the EntityManager is closed");
+			if (context.of(m.entity) != m) {
+				throw new PersistenceError(Kind.LAZY, m.type.name() + " " + key + " was not read and is not managed any more (detached)");
+			}
+			find(m.type.type(), key);
+			if (m.reference) throw new PersistenceError(Kind.NOT_FOUND, m.type.name() + " " + key + " is not there");
+		} catch (PersistenceError e) {
+			throw factory.translate(e);
+		}
 	}
 
 	/**
@@ -1189,7 +1236,7 @@ public final class Session {
 		if (entity == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is null");
 		model.require(entity.getClass());
 		Managed m = context.of(entity);
-		if (m == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is not managed by this session: " + entity);
+		if (m == null) throw new PersistenceError(Kind.ARGUMENT, "the entity is not managed by this session: " + Reference.text(entity));
 		return m;
 	}
 
@@ -1202,6 +1249,8 @@ public final class Session {
 	}
 
 	private void cascade(Managed m, Cascade operation, Consumer<Object> action) {
+		// not read: nothing of its relations is known, nor changed
+		if (m.reference) return;
 		for (Relation r : m.type.relations()) {
 			if (!r.cascades(operation)) continue;
 			// a remove reaches every entity of the relation: a collection not read is read first
@@ -1227,6 +1276,8 @@ public final class Session {
 		if (m != null) {
 			if (m.state == State.REMOVED) m.state = !m.stored() ? State.NEW : State.MANAGED;
 		} else {
+			// only an id: it is of an entity that is there, not of a new one
+			if (Reference.unread(entity)) throw new PersistenceError(Kind.EXISTS, type.name() + " " + type.idOf(entity) + " is a detached reference: it can't be persisted");
 			fire(type, Event.PRE_PERSIST, entity);
 			type.generate(entity);
 			JsonNode key = type.keyOf(entity);
@@ -1276,6 +1327,8 @@ public final class Session {
 		Managed m = context.of(entity);
 		if (m != null) {
 			if (m.state == State.REMOVED) throw new PersistenceError(Kind.ARGUMENT, "the entity was removed");
+			// not read, so not changed: nothing to merge
+			if (m.reference) return entity;
 			if (merged.isEmpty()) writable(m, "merged");
 			merged.put(entity, entity);
 			for (Relation r : m.type.relations()) {
@@ -1283,6 +1336,12 @@ public final class Session {
 				for (Object target : r.targets(entity)) merge(target, merged);
 			}
 			return entity;
+		}
+		// a detached one that was never read has nothing to merge: the managed one of its id
+		if (Reference.unread(entity)) {
+			Object known = known(entity);
+			merged.put(entity, known);
+			return (T) known;
 		}
 		JsonNode key = type.keyOf(entity);
 		Object target = null;
@@ -1378,6 +1437,8 @@ public final class Session {
 		}
 		Managed m = managed(entity);
 		if (m.state == State.REMOVED) return;
+		// its version and its cascades are needed
+		Reference.read(entity);
 		context.writable(m);
 		// the collections of the cascade read before anything is marked removed: a read flushes (AUTO), and an entity
 		// marked would be deleted before those of its cascade
@@ -2144,6 +2205,7 @@ public final class Session {
 	public void lockPessimistic(Object entity, boolean write, boolean increment, Integer timeout) {
 		Managed m = managed(entity);
 		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "a lock needs a transaction");
+		Reference.read(entity);
 		String reason = lockless(entity.getClass());
 		if (reason != null) throw new PersistenceError(Kind.UNSUPPORTED, reason);
 		if (factory.transactions() == SessionFactory.TransactionMode.SCRIPT) {
@@ -2184,6 +2246,7 @@ public final class Session {
 		Managed m = managed(entity);
 		if (!active) throw new PersistenceError(Kind.TRANSACTION_REQUIRED, "a lock needs a transaction");
 		if (m.type.version() == null) throw new PersistenceError(Kind.MODEL, m.type.name() + " has no @Version: it can't be locked optimistically");
+		Reference.read(entity);
 		if (m.state == State.NEW) return;
 		writable(m, "locked");
 		m.lock = Math.max(m.lock, increment ? 2 : 1);
@@ -2372,7 +2435,7 @@ public final class Session {
 			}
 			for (Object target : now) {
 				if (before.containsKey(target)) continue;
-				if (context.of(target) == null && r.target().keyOf(target) == null) throw new PersistenceError(Kind.STATE, r + " has an entity that is not managed: " + target);
+				if (context.of(target) == null && r.target().keyOf(target) == null) throw new PersistenceError(Kind.STATE, r + " has an entity that is not managed: " + Reference.text(target));
 				ObjectNode data = Values.object();
 				Map<String, PersistenceContext.Reference> references = new LinkedHashMap<>();
 				for (int k = 0; k < link.ownerKeys().size(); k++) {
@@ -2399,6 +2462,7 @@ public final class Session {
 	public boolean isLoaded(Object entity, String relation) {
 		Managed m = context.of(entity);
 		if (m == null) return false;
+		if (m.reference) return m.type.ids().stream().anyMatch(id -> id.root().field().getName().equals(relation));
 		if (relation == null) return true;
 		for (Relation r : m.type.relations()) {
 			if (r.fieldName().equals(relation) || r.name().equals(relation)) return (m.loaded.contains(r.name()) || r.lazyOne() && r.get(entity) != null) && !r.unread(entity);

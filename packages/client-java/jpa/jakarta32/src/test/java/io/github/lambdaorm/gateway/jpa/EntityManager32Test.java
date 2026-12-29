@@ -85,4 +85,53 @@ class EntityManager32Test extends GatewayTestBase {
 		assertSame(client, em.callWithConnection((GatewayClient c) -> c));
 		assertTrue(emf.getPersistenceUnitUtil().isInstance(new Country(), Country.class));
 	}
+
+	/** A class as most applications write them: its fields private (one that getReference doesn't have to read) */
+	@Entity(name = "Countries")
+	public static class Land {
+		@Id
+		private String iso3;
+		private String name;
+
+		protected Land() {
+		}
+
+		public String getIso3() {
+			return iso3;
+		}
+
+		public String getName() {
+			return name;
+		}
+	}
+
+	@Test
+	void aReferenceIsReadWhenItIsUsed() {
+		GatewayEntityManagerFactory emf = GatewayPersistence.createEntityManagerFactory(client, Land.class);
+		var util = emf.getPersistenceUnitUtil();
+		var provider = new GatewayPersistenceProvider().getProviderUtil();
+		EntityManager em = emf.createEntityManager();
+		Land arg = em.getReference(Land.class, "ARG");
+		assertEquals("ARG", arg.getIso3());
+		assertEquals("ARG", util.getIdentifier(arg));
+		assertSame(Land.class, util.getClass(arg));
+		assertFalse(util.isLoaded(arg));
+		// what a Bean Validation asks before it looks at its fields
+		assertEquals(jakarta.persistence.spi.LoadState.NOT_LOADED, provider.isLoaded(arg));
+		assertEquals(jakarta.persistence.spi.LoadState.NOT_LOADED, provider.isLoadedWithoutReference(arg, "name"));
+		assertSame(arg, em.getReference(arg));
+		assertTrue(seen.isEmpty());
+		answers.add("[{\"iso3\":\"ARG\",\"name\":\"Argentina\"}]");
+		util.load(arg);
+		assertTrue(util.isLoaded(arg));
+		assertEquals("Argentina", arg.getName());
+		assertEquals(1, seen.size());
+
+		Land none = em.getReference(Land.class, "XXX");
+		answers.add("[]");
+		assertThrows(jakarta.persistence.EntityNotFoundException.class, none::getName);
+		Land late = em.getReference(Land.class, "URY");
+		em.close();
+		assertThrows(io.github.lambdaorm.gateway.jpa.adapter.LazyInitializationException.class, late::getName);
+	}
 }

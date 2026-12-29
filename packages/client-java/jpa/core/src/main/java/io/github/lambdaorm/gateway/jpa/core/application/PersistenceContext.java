@@ -65,6 +65,8 @@ final class PersistenceContext {
 		int lock;
 		/** read by a query of only reading: neither its row nor its snapshot are kept, and nothing of it is written */
 		boolean readOnly;
+		/** known only by its id (getReference), not read: of only reading too until it is */
+		boolean reference;
 
 		Managed(EntityType type, Object entity, State state) {
 			this.type = type;
@@ -255,6 +257,8 @@ final class PersistenceContext {
 	 *     not "none")
 	 */
 	boolean unread(Managed m, Relation r) {
+		// (one known by its id: it is read whole, not a relation of it)
+		if (m.reference) return false;
 		return r.unread(m.entity) || r.lazyOne() && m.state != State.NEW && !m.loaded.contains(r.name()) && r.get(m.entity) == null;
 	}
 
@@ -570,7 +574,7 @@ final class PersistenceContext {
 					}
 					if (!r.cascades(Cascade.PERSIST)) {
 						throw new PersistenceError(PersistenceError.Kind.STATE,
-							r + " has an entity that is not managed (persist it, or cascade PERSIST): " + target);
+							r + " has an entity that is not managed (persist it, or cascade PERSIST): " + io.github.lambdaorm.gateway.jpa.core.domain.Reference.text(target));
 					}
 					persist.accept(target);
 				}

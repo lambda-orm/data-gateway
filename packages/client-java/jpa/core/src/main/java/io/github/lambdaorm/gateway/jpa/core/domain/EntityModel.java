@@ -191,6 +191,26 @@ public final class EntityModel {
 		return entity;
 	}
 
+	private final Map<EntityType, Boolean> byId = new java.util.concurrent.ConcurrentHashMap<>();
+
+	/**
+	 * @param type an entity
+	 * @return its id is all the others need of it: no relation, nor link, takes another of its properties as its key
+	 */
+	public boolean referencedById(EntityType type) {
+		return byId.computeIfAbsent(type, t -> {
+			java.util.Set<String> ids = new java.util.HashSet<>();
+			for (Attribute a : t.ids()) ids.add(a.name());
+			for (EntityType other : byType.values()) {
+				for (Relation r : other.relations()) {
+					if (r.target() != t) continue;
+					if (!ids.containsAll(r.link() != null ? r.link().targetProperties() : r.many() || r.mappedOne() ? List.of() : r.to())) return false;
+				}
+			}
+			return true;
+		});
+	}
+
 	/** @return what the checks found that is not an error: rules of JPA, types and nullability (§3.4) */
 	public List<String> warnings() {
 		return Collections.unmodifiableList(warnings);

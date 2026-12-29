@@ -9,6 +9,7 @@ import io.github.lambdaorm.gateway.jpa.adapter.Unsupported;
 import io.github.lambdaorm.gateway.jpa.adapter.criteria.QueryNode;
 import io.github.lambdaorm.gateway.jpa.adapter.criteria.WriteNode;
 import io.github.lambdaorm.gateway.jpa.core.application.Session;
+import io.github.lambdaorm.gateway.jpa.core.domain.Reference;
 import jakarta.persistence.CacheRetrieveMode;
 import jakarta.persistence.CacheStoreMode;
 import jakarta.persistence.ConnectionConsumer;
@@ -150,13 +151,13 @@ public final class GatewayEntityManager implements EntityManager {
 	@Override
 	public <T> T getReference(T entity) {
 		@SuppressWarnings("unchecked")
-		Class<T> type = (Class<T>) entity.getClass();
+		Class<T> type = (Class<T>) (Reference.unread(entity) ? entity.getClass().getSuperclass() : entity.getClass());
 		return getReference(type, call(() -> session.idOf(entity)));
 	}
 
 	@Override
 	public <T> T getReference(Class<T> entityClass, Object primaryKey) {
-		T entity = find(entityClass, primaryKey);
+		T entity = call(() -> session.reference(entityClass, primaryKey));
 		if (entity == null) throw new EntityNotFoundException(entityClass.getSimpleName() + " " + primaryKey + " is not there");
 		return entity;
 	}

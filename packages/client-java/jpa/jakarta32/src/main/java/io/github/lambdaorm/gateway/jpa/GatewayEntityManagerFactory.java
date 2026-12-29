@@ -230,9 +230,10 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 				return isLoaded(entity, attribute.getName());
 			}
 
-			/** An entity is what it is: there are no proxies */
+			/** Only one of getReference waits */
 			@Override
 			public void load(Object entity) {
+				run(() -> io.github.lambdaorm.gateway.jpa.core.domain.Reference.read(entity));
 			}
 
 			@Override
@@ -253,13 +254,14 @@ public final class GatewayEntityManagerFactory implements EntityManagerFactory {
 			@Override
 			public <T> Class<? extends T> getClass(T entity) {
 				@SuppressWarnings("unchecked")
-				Class<? extends T> type = (Class<? extends T>) entity.getClass();
+				Class<? extends T> type = (Class<? extends T>) call(() -> unit.sessions().entityModel().require(entity.getClass()).type());
 				return type;
 			}
 
 			@Override
 			public Object getVersion(Object entity) {
 				return call(() -> {
+					io.github.lambdaorm.gateway.jpa.core.domain.Reference.read(entity);
 					io.github.lambdaorm.gateway.jpa.core.domain.Attribute v = unit.sessions().entityModel().require(entity.getClass()).version();
 					return v == null ? null : v.get(entity);
 				});

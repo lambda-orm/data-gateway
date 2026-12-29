@@ -294,14 +294,23 @@ interactive one):
   expressions, subqueries (`subquery`, `exists`, `all`, `some`/`any`, `correlate`), the `ON` of an inner join, the joins
   of a `Map` (`value()`); 3.2 too (`and(List)`, `equalTo`, `left`, `replace`…). Not yet: `key()` and `entry()` of a
   Map, set operations; what JPQL has not yet (`CAST`…) fails as in JPQL.
-- **LAZY**, without proxies of entities: a collection LAZY a query didn't read (a list, a many-to-many, a collection
+- **LAZY**: a collection LAZY a query didn't read (a list, a many-to-many, a collection
   of values) is read the first time it is used, with the same collection of the other entities of the context that
   have it to read, in one query (up to 50 the first time and 1 000 from the second one, or always
   `lambdaorm.gateway.batchSize`: no N+1); until then it is not written (no
-  orphans, no links). A relation to one is read with its entity (without proxies it can't wait), also when it is `LAZY`,
+  orphans, no links). A relation to one is read with its entity (only `getReference` gives one that waits), also when it is `LAZY`,
   unless `lambdaorm.gateway.lazyToOne=true` (below). Used when its
   EntityManager is closed, or its entity detached: `LazyInitializationException` (a `PersistenceException`).
   `PersistenceUnitUtil.isLoaded` says it, `load` (3.2) reads it.
+- **References**: `getReference` (`getReferenceById` of Spring Data) gives the entity without reading it. It is read the first time one of
+  its methods is called, into the same object; the getter of its id doesn't read it. To set it in a relation is enough: no request.
+  - One that is not there: `EntityNotFoundException` when it is used. Used when it is detached: `LazyInitializationException`.
+  - It is an instance of a subclass (made with ByteBuddy): in `equals` compare with `instanceof`, not with `getClass()`, and read the
+    other object by its getters. A field of it read directly, also by another object of its class, is `null` until it is read.
+  - `remove`, `lock` and `refresh` read it. A `merge` of one never read changes nothing.
+  - **Read at once, as with `find`**: the classes that are `final`, have a `final` method, a public or package-private field (but the id),
+    a private constructor without arguments, or a part of the id that is a relation; those of a hierarchy of entities; and those another
+    entity references by a column that is not their id.
 - **`lambdaorm.gateway.lazyToOne=true`** (`false` by default): a relation to one `LAZY` is not read with its entity, nor
   the ones that entity has. For large reads: 100 000 rows with a `LAZY` order, and its customer, no longer bring them.
   - Its field is `null` until something reads it: it is **not read when it is used**, as Hibernate does with a proxy.

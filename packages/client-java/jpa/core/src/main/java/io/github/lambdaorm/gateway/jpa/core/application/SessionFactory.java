@@ -401,7 +401,7 @@ public final class SessionFactory {
 		} finally {
 			lock.unlock();
 		}
-		if (owner == null) throw new PersistenceError(PersistenceError.Kind.LAZY, "no open EntityManager manages the entity: " + entity);
+		if (owner == null) throw new PersistenceError(PersistenceError.Kind.LAZY, "no open EntityManager manages the entity: " + io.github.lambdaorm.gateway.jpa.core.domain.Reference.text(entity));
 		owner.load(entity, relation);
 	}
 

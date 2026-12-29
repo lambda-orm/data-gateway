@@ -196,6 +196,39 @@ public final class EntityType {
 		}
 	}
 
+	private volatile java.util.Optional<MethodHandle> referenceCreator;
+
+	/**
+	 * An entity known only by its id, read the first time one of its methods is called.
+	 *
+	 * @param id its id, as the application gave it
+	 * @param reader what reads it
+	 * @return it, or null when the entities of the class can't wait (see {@link Reference}): it has to be read
+	 */
+	public Object reference(Object id, Runnable reader) {
+		java.util.Optional<MethodHandle> made = referenceCreator;
+		if (made == null) referenceCreator = made = java.util.Optional.ofNullable(Reference.creator(this));
+		if (made.isEmpty()) return null;
+		Object entity;
+		try {
+			entity = (Object) made.get().invokeExact();
+		} catch (RuntimeException | Error e) {
+			throw e;
+		} catch (Throwable e) {
+			throw new PersistenceError(PersistenceError.Kind.STATE, "the entity " + type.getName() + " can't be created: " + e.getMessage());
+		}
+		if (shape == IdShape.EMBEDDED) {
+			ids.get(0).root().set(entity, id);
+		} else if (shape == IdShape.SIMPLE && ids.get(0).value().converter() == null) {
+			ids.get(0).setValue(entity, id);
+		} else {
+			ArrayNode key = keyOfId(id);
+			for (int i = 0; i < ids.size(); i++) ids.get(i).set(entity, key.get(i));
+		}
+		Reference.reader(entity, reader);
+		return entity;
+	}
+
 	/**
 	 * @param entity an entity
 	 * @return its id: the value of its field, its embedded id, or a new instance of the class of the id; null when it has
