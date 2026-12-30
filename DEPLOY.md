@@ -11,7 +11,8 @@ short branches (`feature/`, `bugfix/`, `hotfix/`, `release/`, `chore/`).
 | `flaviorita/data-gateway-node` (`packages/data-gateway-node`, the gateway on Node; up to 8.2.1 it was `flaviorita/data-gateway`) | Docker Hub | `data-gateway-node-image.yml` | a version of `packages/data-gateway-node/package.json` not on Docker Hub reaches `main` |
 | `flaviorita/data-gateway-ide` (`packages/ide`) | Docker Hub | `ide-image.yml` | a version of `packages/ide/package.json` not on Docker Hub reaches `main` |
 | The desktop IDE (`packages/ide-desktop`): Linux, Windows, macOS | GitHub release `ide-v<version>` of this repository | `ide-desktop.yml` | a version of `packages/ide/package.json` without its release reaches `main` |
-| The clients of Rust, Python, C# and Java with its JPA providers (`packages/client-rust`, `client-python`, `client-csharp`, `client-java`) | crates.io, PyPI, NuGet, Maven Central | `clients-release.yml` | a version of theirs that isn't in its registry reaches `main` |
+| The clients of Rust, Python and C# (`packages/client-rust`, `client-python`, `client-csharp`) | crates.io, PyPI, NuGet | `clients-release.yml` | a version of theirs that isn't in its registry reaches `main` |
+| The Java client and its JPA providers (`packages/client-java`) | Maven Central | `clients-release.yml` | by hand: *Run workflow* with `java` |
 | The Go client (`packages/client-go`) | the tag `packages/client-go/v<version>` | `clients-release.yml` | a version without its tag reaches `main` |
 | `dgw` (`packages/cli`) | the release `packages/cli/v<version>` of this repository | `clients-release.yml` | a version without its release reaches `main` |
 
@@ -109,6 +110,13 @@ which):
 | JPA | `jpa/pom.xml` and its modules | Maven Central `io.github.lambda-orm:data-gateway-jpa-*`, signed with the same key |
 | Go | `client.go`'s `Version` | the tag `packages/client-go/v<version>` (Go has no registry: `go get` reads the directory of the module path) |
 | `dgw` | `packages/cli/package.json` | the tag and the release `packages/cli/v<version>`, with the binaries (Linux, macOS, Windows × amd64, arm64) and `checksums.txt`; never marked latest |
+
+Java and JPA are published only by hand (*Actions → Clients release → Run workflow*, with `java`): Maven Central has a
+[limit of releases by month](https://central.sonatype.org/publish/maven-central-publishing-limits/) for an organization, about 7, and the client and the JPA
+providers are one each.
+
+To use a version that isn't on Maven Central, install it in the local repository (`~/.m2`) with a JDK 17 or later and Maven, and depend on it as on any
+other: `cd packages/client-java && mvn -DskipTests install && mvn -f jpa/pom.xml -DskipTests install`.
 
 `dgw` is built with the Go client that its `go.mod` requires (`go install` ignores `go.work`). To move it to a new version of that
 client, merge the client first; when its tag exists, `cd packages/cli && GOWORK=off go get

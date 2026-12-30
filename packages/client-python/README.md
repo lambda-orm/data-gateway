@@ -260,5 +260,5 @@ npm run conformance   # the conformance suite (packages/conformance), with its e
 
 ## License
 
-[Elastic License 2.0](https://www.elastic.co/licensing/elastic-license): free to use, modify and redistribute, also in commercial products and in
-production; not to provide it to third parties as a hosted or managed service. The versions published before under the MIT License keep it.
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The versions published before under another license (MIT, Elastic 2.0) keep it.
+The gateway it connects to has its own license.

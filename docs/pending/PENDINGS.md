@@ -21,11 +21,12 @@ El detalle de cada tema sigue en su documento:
 | # | Qué | Notas |
 | --- | --- | --- |
 | R1 | El secret `NPM_TOKEN` | Falló en el release de 7.0.0 (E404 en `client-node`). Los releases de Changesets siguieron saliendo; confirmar que el token actual es Automation o granular con escritura sobre los dos paquetes |
-| R3 | Publicar los clientes desde un workflow | Hoy se publican a mano: crates.io (Rust), NuGet (C#), Maven Central (Java y JPA: bundle firmado subido al Central Portal), PyPI (Python). Falta un workflow por cliente al llegar su versión a `main`, con sus secrets (tokens, clave GPG) |
+| R3 | Publicar los clientes desde un workflow | Hecho el 2026-12-30 (`clients-release.yml`); Java y JPA, a mano: R9 |
 | R5 | La licencia en los paquetes publicados | Elastic License 2.0 desde 2026-12-14: aparece en npm, crates.io, Docker Hub y Maven con la próxima versión de cada paquete |
 | R6 | Mergear los PRs de la gateway en Rust | `feature/lambdaorm-crates-io` (los crates de λORM desde crates.io, sin `.cargo/config.toml` ni checkout de lambdaorm-rust) y `feature/data-gateway-ci` (el job de `cargo` en `ci.yml`, la suite como requisito de la imagen, files, suscripciones, `mcpWebSocket`, SSE heredado de MCP, `context` del cliente). La segunda sale de la primera: mergear en ese orden. Confirmar en el PR que el job "Data gateway (Rust)" de `ci.yml` pasa en GitHub (en local pasa) |
 | R7 | Release de la gateway 9.8.0 | Lo de R6 está en `packages/data-gateway/CHANGELOG.md` como "Unreleased": rama `release/data-gateway-9.8.0`, versión en `Cargo.toml`. Será la primera imagen que el workflow construye sin el checkout de lambdaorm-rust y la primera que pasa por la suite en CI (ver cuánto tarda el job: compila la imagen y corre los 7 clientes) |
 | R8 | Los secrets que ya no se usan | Después de mergear R6: borrar `LAMBDAORM_RUST_SSH_KEY` en GitHub y la deploy key en lambdaorm-rust; `LAMBDAORM_RUST_TOKEN` tampoco se usa desde el hotfix #118 |
+| R9 | Publicar Java 0.13.0 y JPA 0.6.0 | En pausa desde el 2026-12-30: en Maven Central quedan el cliente 0.12.0 y JPA 0.5.0. Al retomar: el token de la cuenta dueña de `io.github.lambda-orm`, una clave GPG nueva, el límite mensual de publicaciones (unas 7; el cliente y JPA son una cada uno) y si Sonatype los considera de carácter comercial (plan pago), aunque ya son Apache 2.0. Después, las versiones de los README y la fecha de los CHANGELOG, y *Clients release* con `java` |
 
 ## 2. La gateway en Rust
 

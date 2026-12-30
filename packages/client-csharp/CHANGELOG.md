@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0 (2026-12-30)
+
+- **License:** from this version, the Apache License 2.0, instead of the Elastic License 2.0. The versions before keep theirs.
+
 ## 0.12.0 (2026-12-30)
 
 - **License:** from this version, the Elastic License 2.0, as the gateway, instead of the MIT License: free also in commercial products and

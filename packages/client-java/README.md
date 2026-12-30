@@ -8,11 +8,11 @@ result, and the same error the same code, whichever you use. The same API as the
 <dependency>
   <groupId>io.github.lambda-orm</groupId>
   <artifactId>data-gateway-client</artifactId>
-  <version>0.13.0</version>
+  <version>0.12.0</version>
 </dependency>
 ```
 
-or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.13.0")`. Java 17 or later; HTTP and
+or with Gradle, `implementation("io.github.lambda-orm:data-gateway-client:0.12.0")`. Java 17 or later; HTTP and
 WebSocket by `java.net.http`, JSON by [Jackson](https://github.com/FasterXML/jackson-databind) (its only dependency).
 
 ```java
@@ -216,5 +216,5 @@ and pull requests go there.
 
 ## License
 
-[Elastic License 2.0](https://www.elastic.co/licensing/elastic-license): free to use, modify and redistribute, also in commercial products and in
-production; not to provide it to third parties as a hosted or managed service. The versions published before under the MIT License keep it.
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The versions published before under another license (MIT, Elastic 2.0) keep it.
+The gateway it connects to has its own license.

@@ -12,12 +12,11 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 
     <PackageId>LambdaOrm.DataGateway.Client</PackageId>
-    <Version>0.12.0</Version>
+    <Version>0.13.0</Version>
     <Authors>lambda-orm</Authors>
     <Description>C# client of the λORM Data Gateway: one API over REST, WebSocket and MCP, the transport chosen by the connection string.</Description>
     <PackageTags>lambdaorm;data-gateway;orm;mcp;client</PackageTags>
-    <!-- the file, not the expression: nuget.org only takes those of the licenses approved by the OSI or the FSF -->
-    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://lambda-orm.github.io/wiki/data-gateway/ClientCSharp/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/lambda-orm/data-gateway</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
