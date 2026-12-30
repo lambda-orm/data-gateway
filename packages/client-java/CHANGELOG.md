@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **License:** from this version, the Elastic License 2.0, as the gateway, instead of the MIT License: free also in commercial products and
+  in production, but not to provide it to third parties as a hosted or managed service. The versions before keep the MIT License.
+- The jars have their `LICENSE`, in `META-INF`.
+
 ## 0.12.0 (2026-12-30)
 
 - **Faster reads**: the results come in binary from a gateway that has the format, and are read straight into your classes while they

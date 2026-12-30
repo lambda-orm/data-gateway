@@ -14,7 +14,7 @@ for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 wi
 	CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
 		-ldflags "-s -w -X github.com/lambda-orm/data-gateway/packages/cli/internal/cli.Version=$version" \
 		-o "dist/$name/$exe" ./cmd/dgw
-	cp README.md LICENSE "dist/$name/"
+	cp README.md LICENSE THIRD_PARTY_LICENSES.txt "dist/$name/"
 	if [ "$os" = windows ]; then
 		(cd dist && zip -qr "$name.zip" "$name")
 	else

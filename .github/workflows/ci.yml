@@ -70,6 +70,9 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --locked
+      # those of the crates of the gateway and of the modules of dgw (the UI and the IDE: their builds)
+      - name: Third-party licenses
+        run: ../../scripts/licenses.py check
 
   conformance:
     name: Conformance suite

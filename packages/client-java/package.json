@@ -3,7 +3,7 @@
 	"version": "0.12.0",
 	"private": true,
 	"description": "Java client of the λORM Data Gateway (Maven io.github.lambda-orm:data-gateway-client); not on npm: these scripts only let pnpm -r build, lint and test it. scripts/mvn.sh uses Maven in Docker when mvn is not installed",
-	"license": "MIT",
+	"license": "Elastic-2.0",
 	"scripts": {
 		"build": "scripts/mvn.sh -DskipTests install && scripts/mvn.sh -f jpa/pom.xml -DskipTests install",
 		"lint": "scripts/mvn.sh -DskipTests install && scripts/mvn.sh -f jpa/pom.xml -DskipTests test-compile",

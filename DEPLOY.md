@@ -17,6 +17,15 @@ short branches (`feature/`, `bugfix/`, `hotfix/`, `release/`, `chore/`).
 the gateway and the conformance suite against the gateway from source, and checks the commit messages of a pull
 request. `scripts/ci-local.sh check` and `clients` do the same locally.
 
+## Third-party licenses
+
+Everything published carries its license and those of what it has of others ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)):
+
+- After changing the dependencies of `packages/data-gateway` or `packages/cli`: `scripts/licenses.py`, and commit the
+  `THIRD_PARTY_LICENSES.txt` it writes. The CI runs `scripts/licenses.py check`.
+- The builds of `@lambdaorm/ui` and the IDE write theirs (`scripts/viteLicenses.mjs`) and fail with a license that can't go in them.
+- A logo, an icon, a data set or a text of others: only with a license that allows it, and with its origin in the notices.
+
 ## Secrets
 
 Repository secrets (`Settings → Secrets and variables → Actions`):

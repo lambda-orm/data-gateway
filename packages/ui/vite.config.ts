@@ -2,10 +2,11 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
+import { thirdPartyLicenses } from '../../scripts/viteLicenses.mjs'
 
 // library build: ESM + CJS, styles.css; React, Monaco, js-yaml and elkjs stay dependencies of the application
 export default defineConfig({
-	plugins: [react()],
+	plugins: [react(), thirdPartyLicenses({ what: '@lambdaorm/ui' }).write],
 	build: {
 		outDir: 'build/lib',
 		emptyOutDir: true,

@@ -17,8 +17,8 @@
   <url>https://github.com/lambda-orm/data-gateway/tree/main/packages/client-java/jpa</url>
   <licenses>
     <license>
-      <name>MIT</name>
-      <url>https://opensource.org/licenses/MIT</url>
+      <name>Elastic-2.0</name>
+      <url>https://www.elastic.co/licensing/elastic-license</url>
     </license>
   </licenses>
   <developers>
@@ -61,4 +61,19 @@
       <optional>true</optional>
     </dependency>
   </dependencies>
+  <build>
+    <resources>
+      <resource>
+        <directory>${project.basedir}/src/main/resources</directory>
+      </resource>
+      <!-- the license, in the jar -->
+      <resource>
+        <directory>${project.basedir}/..</directory>
+        <includes>
+          <include>LICENSE</include>
+        </includes>
+        <targetPath>META-INF</targetPath>
+      </resource>
+    </resources>
+  </build>
 </project>

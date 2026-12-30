@@ -67,3 +67,9 @@ packages/client-java/jpa/tck/workspace
 
 # the CLI of λORM in Rust that conformance.sh installs (packages/conformance)
 packages/conformance/.cli
+
+# the result of the TCK of Jakarta Persistence: its license doesn't allow publishing a partial one (jpa/tck/README.md)
+packages/client-java/jpa/tck/TCK_STATUS.md
+
+__pycache__
+packages/ide/.vite

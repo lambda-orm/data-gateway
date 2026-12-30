@@ -7,7 +7,7 @@ name = "lambdaorm-data-gateway-client"
 version = "0.6.0"
 description = "Python client of the λORM Data Gateway: one API over REST, WebSocket and MCP"
 readme = "README.md"
-license = "MIT"
+license = "Elastic-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Flavio Lionel Rita" }]

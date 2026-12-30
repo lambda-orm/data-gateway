@@ -1,5 +1,10 @@
 # Changelog
 
+### Unreleased
+
+- The image and the desktop app have the licenses of what they carry of others: `LICENSE.txt`, `THIRD_PARTY_NOTICES.md` and
+  `THIRD_PARTY_LICENSES.txt`; on macOS, those of Electron and Chromium too.
+
 ### 1.50.0 (2026-12-30)
 
 - **Each endpoint opens in a tab of the IDE or in one of the browser**, in Interfaces, Endpoints, with the credential of the

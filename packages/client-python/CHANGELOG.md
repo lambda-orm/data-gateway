@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **License:** from this version, the Elastic License 2.0, as the gateway, instead of the MIT License: free also in commercial products and
+  in production, but not to provide it to third parties as a hosted or managed service. The versions before keep the MIT License.
+
 ## 0.6.0 (2026-12-30)
 
 - **The connections over HTTP stay open** and are used again (REST, MCP and the administration): each request opened one, and closed

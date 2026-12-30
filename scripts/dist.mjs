@@ -39,12 +39,12 @@ const buildSubdir = buildMatch ? join(pkgDir, 'build', buildMatch[1]) : join(pkg
 cpSync(buildSubdir, join(pkgDir, 'dist'), { recursive: true })
 
 // 4. Copy metadata files
-for (const file of ['README.md', 'CHANGELOG.md', 'jest-config.json']) {
+for (const file of ['README.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', 'jest-config.json']) {
   const src = join(pkgDir, file)
   if (existsSync(src)) cpSync(src, join(pkgDir, 'dist', file))
 }
 // not the repo's .npmrc: it is auth configuration, and inside dist/ it overrides the publishing token (${NPM_TOKEN})
-// the package's own LICENSE when it has one (the clients are MIT), else the repo's
+// the package's own LICENSE when it has one, else the repo's
 for (const file of ['LICENSE', '.npmignore']) {
   const own = join(pkgDir, file)
   const src = existsSync(own) ? own : join(repoRoot, file)

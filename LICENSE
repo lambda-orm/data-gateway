@@ -3,12 +3,6 @@ Licensor: Flavio Lionel Rita <flaviolrita@proton.me>
 
 Copyright Flavio Lionel Rita (https://github.com/lambda-orm)
 
-Scope:
-The clients (packages/client-node, client-go, client-rust, client-csharp,
-client-java, client-python) and the command line (packages/cli) are not
-covered by this license: each one is under the MIT License, in the LICENSE
-file of its folder.
-
 ------------------------------------------------------------------------
 
 Elastic License 2.0

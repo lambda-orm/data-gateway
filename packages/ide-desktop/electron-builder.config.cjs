@@ -27,7 +27,16 @@ module.exports = {
 	},
 	win: { target: ['nsis'], icon: 'build/icon.ico' },
 	nsis: { oneClick: true, perMachine: false },
-	mac: { target: ['dmg', 'zip'], category: 'public.app-category.developer-tools', icon: 'build/icon.png' },
+	// on Linux and Windows electron-builder leaves the licenses of Electron and Chromium next to the executable; not in the .app
+	mac: {
+		target: ['dmg', 'zip'],
+		category: 'public.app-category.developer-tools',
+		icon: 'build/icon.png',
+		extraResources: [
+			{ from: 'node_modules/electron/dist/LICENSE', to: 'licenses/LICENSE.electron.txt' },
+			{ from: 'node_modules/electron/dist/LICENSES.chromium.html', to: 'licenses/LICENSES.chromium.html' }
+		]
+	},
 	// the updater reads latest*.yml of the latest release of this repository (always the IDE's: §4.5)
 	publish: { provider: 'github', owner: 'lambda-orm', repo: 'data-gateway', releaseType: 'release' }
 }
