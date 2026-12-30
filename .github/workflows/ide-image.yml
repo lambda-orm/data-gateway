@@ -3,7 +3,7 @@ name: IDE image
 # packages/ide/package.json (bumped with its CHANGELOG entry on a release/ide-<version> branch). A version already on
 # Docker Hub is skipped; a prerelease doesn't move latest. Before pushing, the image must answer /health and serve the
 # IDE. Multi-architecture (amd64, arm64): Node without native modules.
-# Secret: DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE).
+# Environment dockerhub: the variable DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE).
 on:
   push:
     branches: [main]
@@ -26,6 +26,7 @@ jobs:
   image:
     name: Build, test and push
     runs-on: ubuntu-latest
+    environment: dockerhub
     steps:
       - uses: actions/checkout@v7
       - name: Version
@@ -74,7 +75,7 @@ jobs:
       - uses: docker/login-action@v3
         if: steps.version.outputs.exists == 'false'
         with:
-          username: flaviorita
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Push
         if: steps.version.outputs.exists == 'false'

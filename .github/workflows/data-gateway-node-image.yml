@@ -4,7 +4,7 @@ name: Data gateway (Node) image
 # package.json (bumped with its CHANGELOG entry on a release/data-gateway-node-<version> branch). A version already on
 # Docker Hub is skipped, so merges that don't bump it publish nothing; a prerelease (3.3.0-rc.1) doesn't move latest. Before pushing, the image passes the conformance suite (packages/conformance) on its five
 # transports. The image installs the latest @lambdaorm/cli from npm.
-# Secret: DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE).
+# Environment dockerhub: the variable DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE).
 #
 # The gateway on Node is archived (2026-12-10) and publishes no more versions: its last image is 8.3.0, kept for some
 # tests. The conformance suite has gone on with what only the gateway in Rust has (interactive transactions,
@@ -25,6 +25,7 @@ jobs:
   image:
     name: Build, test and push
     runs-on: ubuntu-latest
+    environment: dockerhub
     steps:
       - uses: actions/checkout@v7
       - name: Version
@@ -71,7 +72,7 @@ jobs:
       - uses: docker/login-action@v3
         if: steps.version.outputs.exists == 'false'
         with:
-          username: flaviorita
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Push
         if: steps.version.outputs.exists == 'false'

@@ -1,0 +1,217 @@
+name: Clients release
+# The clients of Rust (crates.io), Python (PyPI), C# (NuGet), Java with its JPA providers (Maven Central) and Go (a tag of
+# this repository), and dgw (packages/cli: a tag and a release with its binaries), with nothing done by hand: when a
+# version that isn't published reaches main (bumped with its CHANGELOG entry), its tests run and it is published. A
+# published version is skipped. The Node client is published by release.yml. Go and dgw need only the GITHUB_TOKEN.
+# Environments crates-io, pypi, nuget: no secret, each registry trusts this workflow and that environment (trusted
+# publishing, OIDC): renaming this file or an environment needs the same change there. nuget: the variable NUGET_USER.
+# Environment maven-central: the secrets MAVEN_USERNAME, MAVEN_PASSWORD (a token of the Central Portal),
+# GPG_PRIVATE_KEY and GPG_PASSPHRASE.
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/client-rust/**
+      - packages/client-python/**
+      - packages/client-csharp/**
+      - packages/client-java/**
+      - packages/client-go/**
+      - packages/cli/**
+      - scripts/unpublished-clients.sh
+      - .github/workflows/clients-release.yml
+  workflow_dispatch:
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+permissions:
+  contents: read
+jobs:
+  check:
+    name: Versions to publish
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.check.outputs.rust }}
+      python: ${{ steps.check.outputs.python }}
+      csharp: ${{ steps.check.outputs.csharp }}
+      java: ${{ steps.check.outputs.java }}
+      jpa: ${{ steps.check.outputs.jpa }}
+      go: ${{ steps.check.outputs.go }}
+      cli: ${{ steps.check.outputs.cli }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        run: |
+          set -o pipefail
+          scripts/unpublished-clients.sh | tee -a "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  rust:
+    name: Rust (crates.io)
+    needs: check
+    if: needs.check.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/client-rust
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test
+        run: cargo test --all-features
+      - name: Package
+        run: cargo publish --dry-run
+      # after the tests: its token lasts minutes
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - name: Publish
+        run: cargo publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+
+  python:
+    name: Python (PyPI)
+    needs: check
+    if: needs.check.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/client-python
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Test
+        run: scripts/python.sh -m unittest discover -s tests -t .
+      - name: Build
+        run: scripts/python.sh -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: packages/client-python/dist
+
+  csharp:
+    name: C# (NuGet)
+    needs: check
+    if: needs.check.outputs.csharp == 'true'
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/client-csharp
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Test
+        run: dotnet test DataGateway.Client.sln
+      - name: Pack
+        run: dotnet pack src/LambdaOrm.DataGateway.Client -c Release -o out
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish
+        run: dotnet nuget push 'out/*.nupkg' --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+
+  java:
+    name: Java and JPA (Maven Central)
+    needs: check
+    if: needs.check.outputs.java == 'true' || needs.check.outputs.jpa == 'true'
+    runs-on: ubuntu-latest
+    environment: maven-central
+    defaults:
+      run:
+        working-directory: packages/client-java
+    env:
+      MAVEN_USERNAME: ${{ secrets.MAVEN_USERNAME }}
+      MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
+      MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v7
+      # the server central of settings.xml, with the names of the variables above, and the key in gpg
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          server-id: central
+          server-username: MAVEN_USERNAME
+          server-password: MAVEN_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      # both, whichever is published: the JPA providers build on the client of this commit
+      - name: Test
+        run: mvn -B install && mvn -B -f jpa/pom.xml install
+      - name: Publish the client
+        if: needs.check.outputs.java == 'true'
+        run: mvn -B -P release -DskipTests deploy
+      - name: Publish the JPA providers
+        if: needs.check.outputs.jpa == 'true'
+        run: mvn -B -f jpa/pom.xml -P release -DskipTests deploy
+
+  go:
+    name: Go (tag)
+    needs: check
+    if: needs.check.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the tag packages/client-go/v<version>
+    defaults:
+      run:
+        working-directory: packages/client-go
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache-dependency-path: packages/client-go/go.sum
+      - name: Test
+        run: go vet ./... && go test ./...
+      - name: Tag
+        run: ../../scripts/tag.sh "packages/client-go/v$(sed -n 's/^const Version = "\(.*\)"$/\1/p' client.go)"
+
+  # after the Go client: its go.mod may ask for the version tagged above
+  cli:
+    name: dgw (release)
+    needs: [check, go]
+    if: ${{ !cancelled() && needs.check.outputs.cli == 'true' && needs.go.result != 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the tag and the release packages/cli/v<version>
+    defaults:
+      run:
+        working-directory: packages/cli
+    env:
+      # with the Go client its go.mod says, as go install does, not with the one of this commit
+      GOWORK: "off"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache-dependency-path: packages/cli/go.sum
+      - name: Test
+        run: go vet ./... && go test ./...
+      - name: Binaries
+        run: scripts/dist.sh
+      # never the latest release: that is always the desktop IDE's (its updater reads it)
+      - name: Release
+        run: |
+          V=$(node -p "require('./package.json').version")
+          T=packages/cli/v$V
+          ../../scripts/tag.sh "$T"
+          awk -v v="$V" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "$T" dist/* --verify-tag --latest=false --title "dgw $V" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

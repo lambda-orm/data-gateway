@@ -11,7 +11,9 @@ short branches (`feature/`, `bugfix/`, `hotfix/`, `release/`, `chore/`).
 | `flaviorita/data-gateway-node` (`packages/data-gateway-node`, the gateway on Node; up to 8.2.1 it was `flaviorita/data-gateway`) | Docker Hub | `data-gateway-node-image.yml` | a version of `packages/data-gateway-node/package.json` not on Docker Hub reaches `main` |
 | `flaviorita/data-gateway-ide` (`packages/ide`) | Docker Hub | `ide-image.yml` | a version of `packages/ide/package.json` not on Docker Hub reaches `main` |
 | The desktop IDE (`packages/ide-desktop`): Linux, Windows, macOS | GitHub release `ide-v<version>` of this repository | `ide-desktop.yml` | a version of `packages/ide/package.json` without its release reaches `main` |
-| The clients of Go, Rust, C# and Java (`packages/client-go`, `client-rust`, `client-csharp`, `client-java`) | a tag of this repository (Go), crates.io, NuGet, Maven Central | by hand for now ([below](#the-clients-of-other-languages)) | their version bumped with their CHANGELOG |
+| The clients of Rust, Python, C# and Java with its JPA providers (`packages/client-rust`, `client-python`, `client-csharp`, `client-java`) | crates.io, PyPI, NuGet, Maven Central | `clients-release.yml` | a version of theirs that isn't in its registry reaches `main` |
+| The Go client (`packages/client-go`) | the tag `packages/client-go/v<version>` | `clients-release.yml` | a version without its tag reaches `main` |
+| `dgw` (`packages/cli`) | the release `packages/cli/v<version>` of this repository | `clients-release.yml` | a version without its release reaches `main` |
 
 `ci.yml` builds, lints and tests every push to `main` and every pull request, runs the integration tests of
 the gateway and the conformance suite against the gateway from source, and checks the commit messages of a pull
@@ -26,16 +28,23 @@ Everything published carries its license and those of what it has of others ([TH
 - The builds of `@lambdaorm/ui` and the IDE write theirs (`scripts/viteLicenses.mjs`) and fail with a license that can't go in them.
 - A logo, an icon, a data set or a text of others: only with a license that allows it, and with its origin in the notices.
 
-## Secrets
+## Environments
 
-Repository secrets (`Settings → Secrets and variables → Actions`):
+The credentials are in environments (`Settings → Environments`), each limited to the branch `main`; there are no repository
+secrets. npm, crates.io, PyPI and NuGet have no token: each package trusts, in its registry, a workflow of this repository and
+its environment (trusted publishing, OIDC), so renaming one of them needs the same change in the registry.
 
-- `NPM_TOKEN`: an npm token that publishes `@lambdaorm/ui` and `@lambdaorm/data-gateway-client-node` (Automation, or
-  granular with Read and write on both; a granular token can't create a package, so the first publish of
-  `@lambdaorm/data-gateway-client-node` needs an Automation token).
-- `CHANGESET_TOKEN`: a GitHub token with write access to the repository (contents and pull requests). The default
-  `GITHUB_TOKEN` can't trigger the CI of the pull request Changesets opens.
-- `DOCKERHUB_TOKEN`: a Docker Hub access token (Read & Write) of `flaviorita`.
+| Environment | Workflow | Secrets | Variables |
+| --- | --- | --- | --- |
+| `dockerhub` | the three images | `DOCKERHUB_TOKEN`: a Docker Hub access token (Read & Write) | `DOCKERHUB_USERNAME` |
+| `changesets` | `release.yml` | `CHANGESET_TOKEN`: a fine-grained GitHub token of this repository (contents and pull requests, read and write). The default `GITHUB_TOKEN` can't trigger the CI of the pull request Changesets opens | |
+| `npm` | `release.yml` | | |
+| `crates-io`, `pypi` | `clients-release.yml` | | |
+| `nuget` | `clients-release.yml` | | `NUGET_USER`: the profile name on nuget.org |
+| `maven-central` | `clients-release.yml` | `MAVEN_USERNAME`, `MAVEN_PASSWORD`: a token of the Central Portal; `GPG_PRIVATE_KEY` (armored), `GPG_PASSPHRASE` | |
+
+A new package can't have a trusted publisher on npm or crates.io until it exists: its first version is published by hand, with a
+token revoked afterwards.
 
 ## npm packages (Changesets)
 
@@ -84,18 +93,23 @@ time.
 
 ## The clients of other languages
 
-The Go, Rust, C# and Java clients are not in Changesets (they have no npm package; their `package.json` only lets
-`pnpm -r` build, lint and test them). Each has its version in its own manifest (`client.go`'s `Version`, `Cargo.toml`,
-the `.csproj`, `pom.xml`, and the `package.json`) and its CHANGELOG; bump them together, merge to `main`, and publish
-from `main` until a workflow does it:
+They are not in Changesets (they have no npm package; their `package.json` only lets `pnpm -r` build, lint and test them). Each
+has its version in its own manifest and in its `package.json`, and its CHANGELOG: bump them together and merge to `main`.
+Before that, `scripts/ci-local.sh clients` runs the conformance suite with every client.
 
-| Client | Registry | Publish | What it needs |
-| --- | --- | --- | --- |
-| Go | this repository: the module `github.com/lambda-orm/data-gateway/packages/client-go` (Go has no registry; `go get` reads the directory of the module path) | on `main`, tag `packages/client-go/v<version>` and push the tag | nothing |
-| Rust | crates.io `lambdaorm-data-gateway-client` | `cd packages/client-rust && cargo publish` | a crates.io API token (`cargo login`) with the scopes publish-new and publish-update (a token limited to a crate that doesn't exist yet is refused with 403) |
-| C# | NuGet `LambdaOrm.DataGateway.Client` | `scripts/dotnet.sh pack src/LambdaOrm.DataGateway.Client -c Release -o out` and `scripts/dotnet.sh nuget push out/*.nupkg -k "$NUGET_API_KEY" -s https://api.nuget.org/v3/index.json` | a NuGet API key (`NUGET_API_KEY`; nuget.org → API Keys, scope Push, glob `LambdaOrm.DataGateway.*`; a Trusted Publishing policy is another thing, for a workflow) |
-| Java | Maven Central `io.github.lambda-orm:data-gateway-client` | with Maven and GPG on the machine: `cd packages/client-java && mvn -P release deploy` (sources, javadoc, GPG signature, the Central Portal). Without them (`scripts/mvn.sh` runs Maven in Docker, which sees neither GPG nor `~/.m2`), as 0.4.0 was: `scripts/mvn.sh -P release -Dgpg.skip=true -DskipTests package`; in `target/bundle/io/github/lambda-orm/data-gateway-client/<version>/` the three jars and `pom.xml` as `data-gateway-client-<version>.pom`, each signed (`gpg --local-user <fingerprint> --armor --detach-sign`) and with its `.md5` and `.sha1`; zipped from `target/bundle` and uploaded in the Central Portal (Deployments → Publish Component, then Publish once it is VALIDATED) | the namespace `io.github.lambda-orm` verified in the Central Portal (done), a GPG key published on `keyserver.ubuntu.com` (the user's, `21D68FD7…B468F209`), and for `deploy` a Portal token in `~/.m2/settings.xml` (server `central`) |
-| CLI (`dgw`) | this repository: the module `github.com/lambda-orm/data-gateway/packages/cli` (`go install …/cmd/dgw@v<version>`) and the binaries of the release of its tag | after the tag of the Go client it uses (its `go.mod` requires that version; `go install` ignores `go.work`): `cd packages/cli && GOWORK=off go mod tidy` puts the client in `go.sum`, commit it; on `main`, tag `packages/cli/v<version>` and push the tag; `npm run dist` builds `dist/` (Linux, macOS, Windows × amd64, arm64, and `checksums.txt`), attached to its release (`gh release create packages/cli/v<version> dist/* --title "dgw <version>"`) | nothing; its version is `package.json` (the binary takes it with `-ldflags`) |
+`clients-release.yml` tests and publishes the versions that aren't published yet (`scripts/unpublished-clients.sh` says
+which):
 
-Before publishing, `scripts/ci-local.sh clients` runs the conformance suite with every client.
+| Client | Manifest | Published as |
+| --- | --- | --- |
+| Rust | `Cargo.toml` | crates.io `lambdaorm-data-gateway-client` |
+| Python | `pyproject.toml` | PyPI `lambdaorm-data-gateway-client` |
+| C# | the `.csproj` | NuGet `LambdaOrm.DataGateway.Client` |
+| Java | `pom.xml` | Maven Central `io.github.lambda-orm:data-gateway-client`, signed with the GPG key `21D68FD7…B468F209` (published on `keyserver.ubuntu.com`) |
+| JPA | `jpa/pom.xml` and its modules | Maven Central `io.github.lambda-orm:data-gateway-jpa-*`, signed with the same key |
+| Go | `client.go`'s `Version` | the tag `packages/client-go/v<version>` (Go has no registry: `go get` reads the directory of the module path) |
+| `dgw` | `packages/cli/package.json` | the tag and the release `packages/cli/v<version>`, with the binaries (Linux, macOS, Windows × amd64, arm64) and `checksums.txt`; never marked latest |
 
+`dgw` is built with the Go client that its `go.mod` requires (`go install` ignores `go.work`). To move it to a new version of that
+client, merge the client first; when its tag exists, `cd packages/cli && GOWORK=off go get
+github.com/lambda-orm/data-gateway/packages/client-go@v<version> && GOWORK=off go mod tidy`, and merge that with the new version of `dgw`.
