@@ -111,7 +111,9 @@ sources) está hecho.
 | # | Qué | Notas |
 | --- | --- | --- |
 | B1 | TPC-H, Lab 1 | La comparación con Drizzle, Prisma, TypeORM y `pg` (F2, F3, F5) no empezó, ni se decidió dónde va. Era sobre λORM en Node (congelado): decidir si se hace con la gateway en Rust o se descarta. El Lab 2 está hecho (`lab/tpch`) |
-| B2 | La consulta con nombre `companiesByLikeName` del lab ilusor (E1) | Sigue como `queries:` suelto en `lab/ilusor/workspace/ilusor/lambdaORM.yaml`: pasarla a un elemento `type: query` del proyecto `base` y probarla por REST, WebSocket y MCP |
+| B3 | `lab/rnacentral` con la gateway actual | Sin probar con la 9.51.0 (los demás labs con imagen se probaron el 2026-12-30). Sin compilar la gateway: `DATA_GATEWAY_IMAGE=flaviorita/data-gateway:9.51.0 ./lab.sh start` (el IDE sí se construye desde el código). Lee la base pública de RNAcentral: necesita internet |
+| B4 | `lab/tpch` con la gateway actual | Sin probar. Compila la gateway desde el código y carga mucho la máquina: correrlo con la máquina libre (sin máquinas virtuales ni otros labs), y comparar con sus resultados anteriores |
+| B5 | `lab/neondatabase` en Kubernetes | Con la 9.51.0 y los puertos nuevos se probó solo en Docker; de los charts, solo `helm lint` |
 
 ## 9. Ilusor
 
@@ -144,7 +146,7 @@ se hace en el repo de Ilusor.
 ## 12. Cómo trabajar acá
 
 - `CLAUDE.md`, `DEPLOY.md` y `docs/HANDOFF.md`: comandos, ramas, releases, el entorno con Ilusor.
-- Antes de cada push: `scripts/ci-local.sh check` (y `clients`, `lab` cuando toque la gateway o λORM). El proveedor
+- Antes de cada push: `scripts/ci-local.sh check` (y `clients` cuando toque la gateway o λORM). El proveedor
   JPA: `npm run test:jdks` y `npm run test:e2e` en `packages/client-java` (lo mismo que `client-java-jpa.yml`).
 - Ramas cortas desde `main` (`feature/…`, `bugfix/…`, `release/…`, `chore/…`) y PRs a `main`; no hay `develop`; nunca
   push directo a `main`. Commits Conventional, con el número de ticket.
