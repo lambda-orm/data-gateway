@@ -1,5 +1,18 @@
 # @lambdaorm/ui
 
+## 0.21.0
+
+### Minor Changes
+
+- 4936014: A source has a tab **Backups**: it starts, follows, stops, resumes, cancels, restores and deletes its backups, to a folder of the gateway, an FTP or an S3. A stage has one too, for all its sources at once. It needs the gateway 9.45.0.
+- affdc89: Where the backups of a source go is said in its tab Backups, or in the one of a stage, with the button Destination. It is written in the source, beside its connection. It needs the gateway 9.46.0. The tab Actions of a source and of a stage has backup and restore; the restore lists the backups there are, to choose one.
+- 0b5ac8c: Encrypted and signed backups: the check **Encrypt** when starting one, a padlock in the encrypted ones, their private key when restoring or resuming them, and what their signature says. **Destination…** chooses whether the backups of a source are encrypted. The compression can be chosen (none, gzip, zstd), and each backup says its compression, its encryption and the reference of the keys that open it. **Save to file** can leave the files of a query in a storage of the gateway. It needs the gateway 9.48.0.
+- de924db: The destination of the backups of a source is one of the storages of the gateway, with one of its paths and a folder inside: it is no longer written in the source. `StorageFields` is the form of a storage. A variable whose value is given by a file of the deployment says so, and isn't changed in the form. It needs the gateway 9.47.0.
+
+### Patch Changes
+
+- 4f1ef59: The declarations of `@lambdaorm/ui/elements` no longer bring those of the React components: a TypeScript portal without `skipLibCheck` needs no `@types/react`.
+
 ## 0.20.0
 
 ### Minor Changes
