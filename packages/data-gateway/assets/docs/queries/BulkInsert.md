@@ -4,7 +4,7 @@ This page shows how to insert many records at once with `bulkInsert`. Use it ins
 
 `bulkInsert` receives an array of records and inserts them in chunks, with one statement per chunk instead of one statement per record. The size of the chunks depends on the connection, and you can lower it with the `chunkSize` option of the query (`options.chunkSize`). This reduces the round trips between the application and the database, which makes inserting large volumes of data much faster and lightens the load on the database server.
 
-The values always travel as parameters, never inside the text of the sentence, so a value with SQL in it is written as text. On PostgreSQL and SQL Server each chunk stays within the parameters the engine accepts (65535 and 2000).
+The values always travel as parameters, never inside the text of the sentence, so a value with SQL in it is written as text. Each chunk stays within the parameters the engine accepts (65535 on PostgreSQL, MySQL and MariaDB, and 2000 on SQL Server, for example).
 
 The defaults, constraints and checks of the rows are compiled once for the whole list, PostgreSQL inserts the rows with `unnest` (one parameter per column, the array of its values) and SQL Server with `OPENJSON` (the rows as one JSON parameter). See [Performance](../Performance.md#bulk-writes).
 

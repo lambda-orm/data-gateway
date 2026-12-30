@@ -65,6 +65,40 @@ States.map(p => ({ name: p.name, country: country.name }))
 
 A name without a dot (`name`) is still a variable of the query.
 
+### The variables and the data {#variables}
+
+Every variable of a query has to be in its data. If one is missing, the query doesn't run: it is a `ValidationError`
+(`400`) with its name and, if one that came is similar, that one (`did you mean …?`). So a mistyped name doesn't empty a
+property nor leave a filter without rows. A null is given as null: `{ "price": null }`.
+
+A filter that applies only when its value is given is written with `isNull`, and its variable goes in the data also when
+it isn't used:
+
+```typescript
+const query = 'Customers.filter(p => isNull(country) || p.country == country).map(p => p.name)'
+await gateway.execute(query, { country: 'Germany' }) // the ones of Germany
+await gateway.execute(query, { country: null })      // all of them
+await gateway.execute(query, {})                     // ValidationError: the parameter country is missing
+```
+
+An insert or an update of a whole entity (`insert()`, `update()`) can leave out the optional properties.
+
+### What is the same and what changes {#what-changes}
+
+If you know how to use `filter` and `map` on an array, you know how to read and write most queries. λORM adds what a
+database needs, and a few things aren't as in an array, because the function is never run: its text is what goes.
+
+| | In an array | In a λORM query |
+| --- | --- | --- |
+| **`filter`, `map`, `p.category.name`, `==`, `&&`** | JavaScript | the same |
+| **A variable of the program** | the function sees it | it goes by its name, and its value in the data: `{ country: 'Germany' }` |
+| **`sort`** | compares two elements: `(a, b) => b.price - a.price` | says by what: `p => desc(p.price)` |
+| **`sum`, `count`, `max`… inside `map`** | don't exist | group by the other properties ([Grouping](Grouping.md)) |
+| **`include`, `page`, `insert`, `update`…** | don't exist | clauses of λORM: relations, pages and writes |
+
+These functions and clauses don't run on a real array, but in TypeScript they are typed as the rest: the editor
+completes them and the compiler checks them.
+
 ### Transparent in TypeScript and JavaScript
 
 In an application, a query can be code. `dgw build` generates the model of the domain (`Orders`, `Customers`…, see
@@ -117,7 +151,7 @@ DML (Data Manipulation Language) queries change data. They include the following
 
 - **insert**: adds new records to an entity (also `bulkInsert` and `upsert`).
 - **update**: modifies existing records.
-- **delete**: removes records (also `bulkDelete`, a list of them).
+- **delete**: removes records.
 
 **See:** [Insert](Insert.md), [Bulk Insert](BulkInsert.md), [Update](Update.md), [Delete](Delete.md)
 

@@ -169,7 +169,7 @@ pub const PAGES: &[Page] = &[
     Page {
         name: "schema/KnownSchemas",
         title: "Known products",
-        description: "λORM comes with the schemas of 389 known products, in 73 categories:",
+        description: "λORM comes with the schemas of 411 known products, in 73 categories:",
         text: include_str!("../../assets/docs/schema/KnownSchemas.md"),
     },
     Page {
@@ -187,7 +187,7 @@ pub const PAGES: &[Page] = &[
     Page {
         name: "schema/Roles",
         title: "Roles",
-        description: "A view defines what exists for whoever uses it.",
+        description: "The idea, with an example and graphics:",
         text: include_str!("../../assets/docs/schema/Roles.md"),
     },
     Page {
@@ -215,6 +215,12 @@ pub const PAGES: &[Page] = &[
         text: include_str!("../../assets/docs/schema/SchemaDefinition-Composite.md"),
     },
     Page {
+        name: "schema/SchemaDefinition-Domain",
+        title: "Domain",
+        description: "This page is the reference of the domain section of the schema:",
+        text: include_str!("../../assets/docs/schema/SchemaDefinition-Domain.md"),
+    },
+    Page {
         name: "schema/SchemaDefinition-EnvironmentVariables",
         title: "Environment Variables on Schema",
         description: "This page shows how to use environment variables in the schema, to keep connections and secrets out of the schema file.",
@@ -225,6 +231,12 @@ pub const PAGES: &[Page] = &[
         title: "Expressions on Schema",
         description: "This page lists the functions that λORM adds to the expressions used in the schema (defaults, read and write values, constraints, conditions, tasks and listeners).",
         text: include_str!("../../assets/docs/schema/SchemaDefinition-Expressions.md"),
+    },
+    Page {
+        name: "schema/SchemaDefinition-Infrastructure",
+        title: "Infrastructure",
+        description: "This page is the reference of the infrastructure section of the schema:",
+        text: include_str!("../../assets/docs/schema/SchemaDefinition-Infrastructure.md"),
     },
     Page {
         name: "schema/SchemaDefinition",
@@ -319,7 +331,7 @@ pub const PAGES: &[Page] = &[
     Page {
         name: "schema/Views",
         title: "Views",
-        description: "A view is a way of seeing the domain:",
+        description: "The idea, with an example and graphics:",
         text: include_str!("../../assets/docs/schema/Views.md"),
     },
     Page {
@@ -455,16 +467,34 @@ pub const PAGES: &[Page] = &[
         text: include_str!("../../assets/docs/data-gateway/Security.md"),
     },
     Page {
+        name: "data-gateway/Support",
+        title: "Tests, versions and support",
+        description: "This page says what is tested in the Data Gateway, how its versions work, where to ask for help and what you keep if the project stops.",
+        text: include_str!("../../assets/docs/data-gateway/Support.md"),
+    },
+    Page {
         name: "data-gateway/Transports",
         title: "Transports",
         description: "A transport is a way into the gateway:",
         text: include_str!("../../assets/docs/data-gateway/Transports.md"),
     },
     Page {
+        name: "data-gateway/ViewsAndRoles",
+        title: "Views and roles",
+        description: "Not everyone should see the same data.",
+        text: include_str!("../../assets/docs/data-gateway/ViewsAndRoles.md"),
+    },
+    Page {
         name: "data-gateway/WebSocket",
         title: "WebSocket API",
         description: "The webSocket transport offers the operations of the REST API over one persistent JSON-RPC 2.0 connection, plus",
         text: include_str!("../../assets/docs/data-gateway/WebSocket.md"),
+    },
+    Page {
+        name: "data-gateway/Why",
+        title: "Why a data gateway",
+        description: "This page explains what an organization gains by putting the Data Gateway between those who use the data and the databases:",
+        text: include_str!("../../assets/docs/data-gateway/Why.md"),
     },
     Page {
         name: "ide/Administration",
@@ -499,7 +529,7 @@ pub const PAGES: &[Page] = &[
     Page {
         name: "ide/Embedding",
         title: "In your own application",
-        description: "The IDE is built with @lambdaorm/ui, a library of React components that any web application can use against a Data Gateway:",
+        description: "There are two ways:",
         text: include_str!("../../assets/docs/ide/Embedding.md"),
     },
     Page {
@@ -581,10 +611,34 @@ pub const PAGES: &[Page] = &[
         text: include_str!("../../assets/docs/ai/Documentation.md"),
     },
     Page {
+        name: "ai/Keycloak",
+        title: "Example: an agent on Keycloak",
+        description: "This guide connects an AI agent to the data of a product you already have installed, Keycloak, without giving it the password of the database:",
+        text: include_str!("../../assets/docs/ai/Keycloak.md"),
+    },
+    Page {
+        name: "ai/OwnAgent",
+        title: "Your own agent",
+        description: "Claude Code or Cursor are for a person at their desk.",
+        text: include_str!("../../assets/docs/ai/OwnAgent.md"),
+    },
+    Page {
+        name: "ai/Rag",
+        title: "Search in documents (RAG)",
+        description: "RAG means giving the model the texts that answer the question before it answers:",
+        text: include_str!("../../assets/docs/ai/Rag.md"),
+    },
+    Page {
         name: "ai/Roles",
         title: "Roles and users of the agents",
         description: "What an agent may do is decided by the roles of its user, as for a person.",
         text: include_str!("../../assets/docs/ai/Roles.md"),
+    },
+    Page {
+        name: "ai/Security",
+        title: "Security with AI",
+        description: "An agent with your data brings three questions that an application doesn't:",
+        text: include_str!("../../assets/docs/ai/Security.md"),
     },
     Page {
         name: "ai/Sessions",
@@ -595,7 +649,7 @@ pub const PAGES: &[Page] = &[
     Page {
         name: "ai/Tools",
         title: "Tools",
-        description: "The MCP of a schema has 57 tools (one more for each named query), in families.",
+        description: "The MCP of a schema has 73 tools (one more for each named query), in families.",
         text: include_str!("../../assets/docs/ai/Tools.md"),
     },
     Page {
@@ -606,8 +660,8 @@ pub const PAGES: &[Page] = &[
     },
     Page {
         name: "ai/index",
-        title: "AI agents",
-        description: "The Data Gateway is a Model Context Protocol (MCP) server:",
+        title: "AI",
+        description: "Ask your data in your own words, and let an AI agent find the answer without giving it the database.",
         text: include_str!("../../assets/docs/ai/index.md"),
     },
 ];

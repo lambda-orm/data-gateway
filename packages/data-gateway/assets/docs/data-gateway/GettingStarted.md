@@ -135,7 +135,7 @@ services:
       retries: 30
 
   data-gateway:
-    image: flaviorita/data-gateway:9.38.2
+    image: flaviorita/data-gateway:9.51.0
     depends_on:
       postgres: { condition: service_healthy }
     environment:
@@ -152,7 +152,7 @@ services:
       - "127.0.0.1:${ADMIN_PORT:-9090}:9090"
 
   ide:
-    image: flaviorita/data-gateway-ide:1.38.1
+    image: flaviorita/data-gateway-ide:1.49.0
     environment:
       DATA_GATEWAY_IDE_TARGETS: "http://data-gateway:9090,http://data-gateway:8080,http://data-gateway:8081,http://data-gateway:8083"
     ports:

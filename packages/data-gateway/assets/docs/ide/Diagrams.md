@@ -116,7 +116,7 @@ entity says what the view or the role says of it (a role: `write`, `readExp`, `w
 **Find an entity** goes to its box, keeping the zoom, and shows what the view or the role has of it.
 
 The diagram has the whole tab. A click on an entity or on a property opens, over its right side, the property grid of
-what is chosen; its × closes it, and its edge is dragged to resize it. **Query this diagram**, in the bar over the
+what is chosen; its × closes it, and its edge is dragged to resize it. **query of the diagram**, in the bar over the
 tabs, opens a new query with the entities it shows.
 
 ## The diagram of a stage

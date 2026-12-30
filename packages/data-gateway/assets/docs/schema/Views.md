@@ -1,5 +1,7 @@
 # Views
 
+The idea, with an example and graphics: [Views and roles](../data-gateway/ViewsAndRoles.md). This page is the reference.
+
 A **view** is a way of seeing the domain: the same schema, sources and stages, with only the entities it lists, only
 some of their properties, new properties computed by an expression and properties read through a mask. A view can
 have [roles](Roles.md): what each one reads and writes, and which rows. An expression with `options.view` is compiled
@@ -7,7 +9,12 @@ against **the domain of its view** (or of its role), as if it were the only one.
 
 Use a view to give each kind of user (support, analytics, a partner, a public API) only the data it should see,
 without a second model and without views of the database. The keys of `infrastructure.views` are in the
-[Definition](SchemaDefinition.md#view).
+[Definition](SchemaDefinition-Infrastructure.md#view).
+
+**A large domain, a small view for each one.** The domain of an organization can have hundreds of entities; whoever
+consumes it doesn't need to see them all. Each view shows only the entities and properties that matter to its business:
+sales sees orders and customers, the warehouse sees products and stock, and an AI agent reads only what it needs for
+its task. There is still one model to maintain.
 
 ```yaml
 infrastructure:
@@ -138,6 +145,9 @@ writes that find a row by its key (`update()` or `delete()` without a filter, `u
 those that include a relation joined by it are an error. If a key is personal data, exclude also the keys that point to
 it. To hide a relation, don't include the entity it goes to.
 
+Excluding a key needs the gateway 9.50.0 (λORM 0.3.9) or later: an earlier one doesn't load the schema. Who [subscribes](../data-gateway/Changes.md) to
+an entity whose primary key is excluded gets no notice of the writes that carry keys.
+
 A hidden property that is `required` and has
 no `default` makes every insert in the view fail in the database: give it a `default`. A view that names what doesn't
 exist, a `readExp` that doesn't compile or an invalid `type` is a `SchemaError` when the schema loads.
@@ -145,7 +155,7 @@ exist, a `readExp` that doesn't compile or an invalid `type` is a `SchemaError` 
 ## Descriptions
 
 Enums and their values, entities, properties and relations have `description` in the domain (see
-[Definition](SchemaDefinition.md#domain)). A view can give its own to an entity, a property (by its name) or a
+[Definition](SchemaDefinition-Domain.md#domain)). A view can give its own to an entity, a property (by its name) or a
 relation (`relations: [{ name, description }]` of the entity); what it doesn't say keeps the one of the domain.
 
 ```yaml

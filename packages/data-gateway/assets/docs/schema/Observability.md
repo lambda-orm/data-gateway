@@ -53,7 +53,7 @@ is no key for them in the schema.
   conditions on the sentence (`entity`, `action`, `write`…) and on its result (`durationMs`, `rows`, `error`); without
   rules every sentence is traced, and with rules the first one met decides (`record: false` drops it). An entity can
   decide for itself, instead of the rules: `entities[].observability.trace: 'write || durationMs > 500'` in the
-  [domain](SchemaDefinition.md#entity). A [stream](../queries/Select.md#in-batches-executestream) (`dgw stream`) is one
+  [domain](SchemaDefinition-Domain.md#entity). A [stream](../queries/Select.md#in-batches-executestream) (`dgw stream`) is one
   span, `lambdaorm.executeStream` (with `lambdaorm.rows`), from its start to its end, with the sentences of its batches
   inside it.
 - **Metrics:** the duration of operations and queries, rows returned, connections, constraint violations,

@@ -105,4 +105,4 @@ An API has no rollback. Inside a transaction its writes wait for the commit, whi
 the databases: if something fails earlier, they are not sent; if the API fails, the databases roll back. An `insert`
 whose key the API generates is sent at once, because its answer is needed. The only gap left is an API that answers
 well followed by a database whose commit fails; for a full guarantee, use the
-[outbox](SchemaDefinition.md#outbox).
+[outbox](SchemaDefinition-Infrastructure.md#outbox).

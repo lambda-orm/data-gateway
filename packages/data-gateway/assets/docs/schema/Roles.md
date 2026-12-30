@@ -1,5 +1,7 @@
 # Roles
 
+The idea, with an example and graphics: [Views and roles](../data-gateway/ViewsAndRoles.md). This page is the reference.
+
 A [view](Views.md) defines **what exists** for whoever uses it. A **role** of the view defines **what they can do**
 with it:
 
@@ -9,7 +11,59 @@ with it:
 3. **which properties** of each entity, and whether each one is read, written or both.
 
 What the role doesn't name **doesn't exist for the role**, like an entity that isn't in the view. The keys are in the
-[Definition](SchemaDefinition.md#role).
+[Definition](SchemaDefinition-Infrastructure.md#role).
+
+The same domain, seen by three roles of three views:
+
+![The same domain for three roles: sales.clerk writes Orders and only sees the rows of its country; support.agent sees the emails masked and no Products; reports.reader has no Customers](images/views-roles.svg)
+
+- **`sales.clerk`**: its view has the whole domain; the role writes `Orders`, reads the rest and only reaches the
+  `Customers` and `Orders` of its country (`readExp: 'country == context.country'`).
+- **`support.agent`**: its view doesn't have `Products` and masks the email; the role only reads.
+- **`reports.reader`**: its view doesn't have `Customers`; the role only reads.
+
+The views and roles of the image:
+
+```yaml
+infrastructure:
+  views:
+    - name: sales
+      entities:
+        - { name: "*" }                                        # the whole domain
+      roles:
+        - name: clerk
+          entities:
+            - { name: Customers, readExp: 'country == context.country' }
+            - { name: Orders, write: true, readExp: 'country == context.country' }
+            - { name: Products, read: true }
+    - name: support
+      entities:                                                # no Products
+        - name: Customers
+          properties:
+            - { name: "*" }
+            - { name: email, readExp: 'maskEmail(email)' }
+        - { name: Orders }
+      roles:
+        - name: agent
+          entities:
+            - { name: "*", read: true }
+    - name: reports
+      entities:                                                # no Customers
+        - { name: Orders }
+        - { name: Products }
+      roles:
+        - name: reader
+          entities:
+            - { name: "*", read: true }
+```
+
+The country is in the [context](Context.md) of the user. As `clerk` has no `writeExp`, the `readExp` also filters what it
+writes: an order of another country is an `AuthorizationError`.
+
+It is the most common split, not the only one: a view can also [filter rows](Views.md#entities), and a role can also
+leave out or [mask properties](#the-properties-of-a-role).
+
+A schema with more roles, one that extends another and one that only sees some properties:
 
 ```yaml
 infrastructure:
@@ -199,9 +253,9 @@ context (`context.x`). They are validated when the schema loads, and they use on
 | `include`, join or filter by a relation to another entity | `read` of the other one | `readExp` of the other one |
 | `insert`, `bulkInsert` | `write` | `writeExp` in memory, on the rows |
 | `update` by key or with a filter | `write`; also `read` if the filter names other properties than the key, or the new values use the current ones (`p.count + 1`) | `writeExp` in the filter and on the new values |
-| `delete` by key or with a filter, `bulkDelete` | `write`; also `read` if the filter names other properties than the key | `writeExp` in the filter |
+| `delete` by key or with a filter | `write`; also `read` if the filter names other properties than the key | `writeExp` in the filter |
 | `upsert`, `merge`, `bulkMerge` | `read` and `write` | With a filter of the writes (`writeExp`, the `readExp` that replaces it, or the `filter` of the view) they **aren't allowed** (`AuthorizationError`): their update by key would overwrite another's row. Use `insert` and `update` |
-| `insertConditional` | `write` | With a filter of the writes, it isn't allowed: its sentence can't apply it |
+| `bulkDelete`, `insertConditional` | `write` | The `writeExp` in the filter: `bulkDelete` deletes only the rows the role may write, and answers how many. `insertConditional` isn't allowed with a filter of the writes: its sentence can't apply it |
 | `include` in a write (the children of a composite) | `write` of each included entity | the `writeExp` of each one |
 | Stage commands (`push`, `pull`, `import`, `export`, `drop`, `truncate`) | not with a role: they are administration | — |
 

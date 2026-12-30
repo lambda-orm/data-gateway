@@ -29,7 +29,7 @@ needs a public client with PKCE whose redirect URIs take the IDE (`…/oidc-call
 `DATA_GATEWAY_IDE_TARGETS` ([Deploying](Deploying.md)).
 
 **Show** shows the key that was typed. **Test** opens a session and closes it at once: `Connected as admin ·
-data-gateway 9.38.2`, or why it couldn't. **Connect** adds the connection and opens its page.
+data-gateway 9.51.0`, or why it couldn't. **Connect** adds the connection and opens its page.
 
 ![New connection](images/ide-new-connection.png)
 

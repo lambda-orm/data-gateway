@@ -58,6 +58,6 @@ domain:
       ...
 ```
 
-A relation can also be declared composite with `composite: true` (see [Relation](SchemaDefinition.md#relation)).
+A relation can also be declared composite with `composite: true` (see [Relation](SchemaDefinition-Domain.md#relation)).
 
 See a complete example, with the same entity stored in MongoDB and in PostgreSQL, in [Composite example](SchemaExample-Composite.md).

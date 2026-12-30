@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### Unreleased
+
+- **The documentation an agent reads** (`docs_search`, `docs_read`, `lambdaorm://docs/…`) is the one of the wiki of today: the options the gateway
+  doesn't read yet are marked, the defaults are those of the code, and it has the procedures and functions, `POST /call`, the interactive transactions
+  by REST and the methods of WebSocket that it lacked. Nine pages more: the domain and the infrastructure of the `lambdaORM.yaml`, views and roles, and
+  the security, the RAG and the examples of the AI agents.
+- **Fixed in the guides of the agents**: `upsert` goes by the primary key, the relation of an order to its customer is `oneToMany`, and a named query
+  is the tool `query_[<namespace>__]<name>`.
+
 ### 9.51.0 (2026-12-30)
 
 - **Limits by role**, besides `maxRows`: `maxTotalRows`, the rows of a read with those of its includes (`422 TooManyRowsError`); `maxBytes`, the largest answer (`413 ResponseTooLargeError`); `maxQueriesPerMinute`, of each user and by every

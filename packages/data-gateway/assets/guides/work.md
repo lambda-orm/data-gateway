@@ -32,7 +32,7 @@ gateway has `mcp.workWrites: true` and the credential the permissions for them.
 
 ## Projects
 
-`project_list` / `project_get`; `project_element_save` adds a named query (it becomes the tool `query_<project>__<name>`),
+`project_list` / `project_get`; `project_element_save` adds a named query (it becomes the tool `query_[<namespace>__]<name>`),
 a script or a function with its tests; `project_function_test` runs the tests. Reference:
 `lambdaorm://docs/schema/SchemaDefinition-Application`.
 

@@ -94,7 +94,7 @@ dgw build -l java --out src/main/java   # or go, csharp, kotlin, python, rust
 ```
 
 `-m` generates only the model and `-r` only the repositories; by default both are generated. `--write` also leaves
-them in the `src` folder of the workspace (see [Paths](SchemaDefinition.md#paths)).
+them in the `src` folder of the workspace (see [Paths](SchemaDefinition-Infrastructure.md#paths)).
 
 For Node, the model file, `model.ts`, has a class, a query interface and a queryable for each entity:
 

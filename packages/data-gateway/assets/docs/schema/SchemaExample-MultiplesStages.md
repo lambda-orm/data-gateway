@@ -9,6 +9,64 @@ A stage is a usage scenario. Several stages can be defined for different reasons
 - To use one stage for reads and another for writes.
 - To use one stage for the development environment and another for the QA environment.
 
+## From the entity to its table
+
+The same query in two stages. The stage chooses the source of each entity; the source has its dialect, its connection and
+its mapping, which gives the table and the columns:
+
+![The same query in two stages: in production each entity goes to its own database, with its mapping; in development all of them go to one SQLite, with the names of the domain](images/stages-sources-mappings.svg)
+
+- In `production`, `Customers` goes to PostgreSQL, `Orders` to SQL Server and the rest to Oracle, each one with the names
+  of its database.
+- In `development`, one source without a condition takes every entity: a SQLite with the names of the domain.
+
+The infrastructure of the image:
+
+```yaml
+infrastructure:
+  mappings:
+    - name: domain                                             # empty: the names of the domain
+    - name: crm
+      entities:
+        - name: Customers
+          mapping: tbl_customers
+          properties:
+            - { name: id, mapping: customer_id }
+            - { name: name, mapping: full_name }
+    - name: erp
+      entities:
+        - name: Orders
+          mapping: ORDER_HEAD
+          properties:
+            - { name: id, mapping: ORDER_ID }
+            - { name: customerId, mapping: CUSTOMER_ID }
+            - { name: total, mapping: AMOUNT }
+    - name: catalog
+      entities:
+        - name: Products
+          mapping: PRODUCT
+          properties:
+            - { name: id, mapping: PRODUCT_ID }
+            - { name: name, mapping: TITLE }
+  sources:
+    - { name: local, dialect: SQLite, mapping: domain, connection: $CNN_LOCAL }
+    - { name: crm, dialect: PostgreSQL, mapping: crm, connection: $CNN_CRM }
+    - { name: erp, dialect: SqlServer, mapping: erp, connection: $CNN_ERP }
+    - { name: catalog, dialect: Oracle, mapping: catalog, connection: $CNN_CATALOG }
+  stages:
+    - name: production
+      sources:
+        - { name: crm, condition: 'entity == "Customers"' }
+        - { name: erp, condition: 'entity == "Orders"' }
+        - { name: catalog }                                    # the rest
+    - name: development
+      sources:
+        - { name: local }                                      # every entity
+```
+
+Changing the stage changes neither the query nor the domain. How the conditions choose the source:
+[Stage with multiple sources](SchemaExample-StageMultiplesSources.md).
+
 ## Schema Example
 
 In this schema, `stage1` uses a MySQL database with the default names (`mapping1` is empty), and `stage2` uses a PostgreSQL database whose tables and columns have other names (`mapping2`).

@@ -22,7 +22,7 @@ and notifications, `management` only where the [IDE](../ide/index.md) is used.
 - Each transport authenticates every request (or the WebSocket upgrade) with the effective authentication of the
   schema ([Security](Security.md)).
 - Not available yet: `server.keepAliveTimeout`, `trustedProxies`, the rate limit (`rateLimit`) and compression.
-- **No transport answers CORS** (since 4.0.0): a web application calls the gateway from its own backend, as the
+- **No transport answers CORS**: a web application calls the gateway from its own backend, as the
   [IDE](../ide/index.md) does.
 
 ## http
@@ -35,7 +35,6 @@ transports:
   http:
     port: 8080
     basePath: /data-gateway   # optional
-    swagger: { enabled: true }   # /doc and /api-docs (Swagger UI, OpenAPI 3)
     trustedProxies: [ 10.0.0.0/8 ]   # not available yet: the balancer: its X-Forwarded-For gives the client's address
 ```
 
@@ -49,7 +48,7 @@ transports:
   lists the addresses or networks (CIDR) whose `X-Forwarded-For` is believed.
 - Not available yet: an answer from `server.compression.threshold` (8 KB) goes compressed when the request sends
   `Accept-Encoding` (`br`, else `gzip`); `server.compression.enabled: false` turns it off. The same on `management`.
-- `POST /execute` with `Accept: application/x-ndjson` reads [in streaming](Rest.md#streaming) (8.2.0).
+- `POST /execute` with `Accept: application/x-ndjson` reads [in streaming](Rest.md#streaming).
 - `GET /transports` says the transports of the gateway, so that a client (or the IDE) can find them:
 
 ```json
@@ -110,7 +109,6 @@ transports:
   webSocket:
     port: 8083
     maxConnections: 100
-    asyncapi: { enabled: true }   # GET /asyncapi, /asyncapi.json
 ```
 
 - The upgrade is authenticated with the same headers as REST. **A browser** can't send headers in a WebSocket: it
@@ -121,7 +119,7 @@ transports:
 
 ## management
 
-The API of the [IDE](../ide/index.md) (since 4.0.0), on its own port so that a deployment can leave it out: a production gateway
+The API of the [IDE](../ide/index.md), on its own port so that a deployment can leave it out: a production gateway
 whose schemas come in its volumes is deployed without it, with no administration and no IDE.
 
 ```yaml
@@ -150,13 +148,14 @@ transports:
 
 ### Sessions {#sessions}
 
-Since 4.0.0, `management` works with sessions, so that who uses it is known and can be cut off:
+`management` works with sessions, so that who uses it is known and can be cut off:
 
 | Method | Route | Does | Permission |
 | --- | --- | --- | --- |
 | `POST` | `/sessions` | the **login**: the credential in its usual headers → `201 { id, token, credential, permissions, createdAt, idleTimeoutMs, expiresAt }` | any valid credential |
 | `GET` / `DELETE` | `/sessions/current` | the session of the token / the **logout** | the session |
-| `PUT` | `/sessions/current/schemas/{schema}` | (6.0.0) the role and the stage it works with in a schema, `{ view, stage }` (`{}` forgets them), for everything the session asks of it ([Security](Security.md#choice)) | one of its roles (another, `403`) |
+| `POST` | `/sessions/current/renew` | goes on with the session with a new credential of the same user, in its usual headers (a JWT refreshed at its provider) | the session |
+| `PUT` | `/sessions/current/schemas/{schema}` | the role and the stage it works with in a schema, `{ view, stage }` (`{}` forgets them), for everything the session asks of it ([Security](Security.md#choice)) | one of its roles (another, `403`) |
 | `GET` | `/sessions` | the sessions of the same user; with `?all=true`, every one | `all` needs `session.admin` |
 | `DELETE` | `/sessions/{id}` | revokes a session | one's own, or `session.admin` |
 | `DELETE` | `/sessions?credential={name}` | revokes every session of a user (`&except=current`: close the others) | one's own, or `session.admin` |

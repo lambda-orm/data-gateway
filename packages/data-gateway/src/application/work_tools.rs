@@ -421,7 +421,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "project_element_save",
             title: "Save a project element",
-            description: "Adds (replace false) or replaces (replace true) an element of a project: a named query { name, type: query, description, body: the λORM query } (it becomes the tool query_<project>__<name>), a function { name, type: expressionFunction (body: 3xpr) | dialectFunction (dialects: { base: … }), signature, description, tests: [{ name, execute, expected, tolerance }] } or a folder { name, type: folder, content }. A replaced one keeps its type; expected: what it was (412 if not).",
+            description: "Adds (replace false) or replaces (replace true) an element of a project: a named query { name, type: query, description, body: the λORM query } (it becomes the tool query_[<namespace>__]<name>), a function { name, type: expressionFunction (body: 3xpr) | dialectFunction (dialects: { base: … }), signature, description, tests: [{ name, execute, expected, tolerance }] } or a folder { name, type: folder, content }. A replaced one keeps its type; expected: what it was (412 if not).",
             properties: json!({
                 "project": project(),
                 "folders": folders(),
