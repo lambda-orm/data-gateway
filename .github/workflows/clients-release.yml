@@ -5,6 +5,7 @@ name: Clients release
 # published version is skipped. The Node client is published by release.yml. Go and dgw need only the GITHUB_TOKEN.
 # Environments crates-io, pypi, nuget: no secret, each registry trusts this workflow and that environment (trusted
 # publishing, OIDC): renaming this file or an environment needs the same change there. nuget: the variable NUGET_USER.
+# Java and JPA are published only when this workflow is run by hand with `java`.
 # Environment maven-central: the secrets MAVEN_USERNAME, MAVEN_PASSWORD (a token of the Central Portal),
 # GPG_PRIVATE_KEY and GPG_PASSPHRASE.
 on:
@@ -20,6 +21,11 @@ on:
       - scripts/unpublished-clients.sh
       - .github/workflows/clients-release.yml
   workflow_dispatch:
+    inputs:
+      java:
+        description: Publish also Java and its JPA providers, if their versions aren't on Maven Central
+        type: boolean
+        default: false
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 permissions:
   contents: read
@@ -125,10 +131,12 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
 
+  # only by hand (Run workflow, with java): Maven Central limits the releases of a month, and the client and the JPA
+  # providers are one each
   java:
     name: Java and JPA (Maven Central)
     needs: check
-    if: needs.check.outputs.java == 'true' || needs.check.outputs.jpa == 'true'
+    if: inputs.java && (needs.check.outputs.java == 'true' || needs.check.outputs.jpa == 'true')
     runs-on: ubuntu-latest
     environment: maven-central
     defaults:
