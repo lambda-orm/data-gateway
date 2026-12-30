@@ -9,6 +9,7 @@ use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
+use axum::serve::ListenerExt;
 use serde_json::Value;
 
 use crate::application::admin::AdminService;
@@ -586,6 +587,17 @@ fn respond_validated(req: &Req, digest: &[u8], body: Body, len: Option<usize>) -
     response
 }
 
+/// Its connections send each piece of an answer at once. Without it, the last piece, when it doesn't fill a packet, waits
+/// until the client acknowledges the one before, which Linux may delay 40 ms
+fn without_delay(
+    listener: tokio::net::TcpListener,
+) -> axum::serve::TapIo<tokio::net::TcpListener, fn(&mut tokio::net::TcpStream)> {
+    listener.tap_io(|stream| {
+        // a connection without it only is slower
+        let _ = stream.set_nodelay(true);
+    })
+}
+
 /// Listens on a transport's address with an axum app
 pub async fn serve(
     name: &str,
@@ -594,7 +606,7 @@ pub async fn serve(
     shutdown: tokio::sync::watch::Receiver<bool>,
 ) -> std::io::Result<()> {
     let address = format!("{}:{}", config.host, config.port);
-    let listener = tokio::net::TcpListener::bind(&address).await?;
+    let listener = without_delay(tokio::net::TcpListener::bind(&address).await?);
     crate::infrastructure::log::info(&format!(
         "{name} listening on {address}{}",
         if config.base_path.is_empty() {
@@ -622,6 +634,15 @@ mod tests {
         let q = parse_query("credential=a%20b&except=current&x");
         assert_eq!(q.get("credential").map(String::as_str), Some("a b"));
         assert_eq!(q.get("x").map(String::as_str), Some(""));
+    }
+
+    #[tokio::test]
+    async fn a_connection_sends_each_piece_at_once() {
+        use axum::serve::Listener;
+        let mut listener = without_delay(tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap());
+        let address = listener.local_addr().unwrap();
+        let (_client, (stream, _)) = tokio::join!(tokio::net::TcpStream::connect(address), listener.accept());
+        assert!(stream.nodelay().unwrap());
     }
 
     #[tokio::test]
