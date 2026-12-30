@@ -53,6 +53,22 @@ The results: `results/<run>.json` and the report `results/RESULT_<time>.md`.
 | Web | the API over HTTP: searches, 404, 400, 201, 409, a cancel; then the time per request of reads and of orders |
 | Gap | what the provider is known not to do: a native query of SQL (its native queries are of λORM), `PESSIMISTIC_WRITE`; `GAP` when they fail |
 
+## Results (2026-12-30: gateway 9.51.0, provider 0.5.0, Hibernate 6.6.53, 2000 products, 500 customers)
+
+| | gateway (auto, the default) | gateway (script) | gateway (interactive) | Hibernate |
+| --- | --- | --- | --- | --- |
+| checks | 45 ok, 1 GAP | 36 ok, 8 FAIL, 2 GAP | 45 ok, 1 GAP | 46 ok |
+| seed: 2000 products with tags | 3.4 s | 0.32 s | 3.5 s | 0.69 s |
+| 8 threads × 25 orders on 5 products | 514 orders/s | — | 449 orders/s | 612 orders/s |
+| GET a page of a search | 7.0 ms | 7.2 ms | 8.1 ms | 6.6 ms |
+| GET an order with its lines | 3.8 ms | 4.7 ms | 4.9 ms | 3.3 ms |
+| POST an order | 9.1 ms | 8.9 ms | 8.3 ms | 6.4 ms |
+
+The checks are those of 2026-12-13 (below). Against Hibernate in the same run, `auto` reads at 1.1× (1.05× to 1.3× before)
+and writes an order at 1.4× (1.7× before); a page of a search in `interactive`, from 18.3 to 8.1 ms. The seed of
+`IDENTITY` entities stays the slow part: 4.9× (5.6× before), a round trip for each one. One run of each, on a machine
+with other work: small differences are noise. The whole report: `results/RESULT_2026-12-30T11-56-53.md`.
+
 ## Findings (2026-12-13: gateway 9.6 `g16`, provider 0.1.0, Hibernate 6.6.53, 2000 products, 500 customers)
 
 | | gateway (auto, the default) | gateway (script) | gateway (interactive) | Hibernate |

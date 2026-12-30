@@ -25,7 +25,7 @@ conformidad, `packages/conformance/.cli`, instalado una vez).
 
 ```bash
 cd lab/concurrency
-./lab.sh up                    # la última imagen, escala 1 (2 000 productos, 1 000 clientes, 5 000 pedidos)
+./lab.sh up                    # la gateway 9.51.0, escala 1 (2 000 productos, 1 000 clientes, 5 000 pedidos)
 ./lab.sh run                   # todas las consultas mezcladas, 1 → 800 a la vez, 15 s por paso
 ./lab.sh down
 ```
@@ -50,7 +50,7 @@ Y por variables de entorno, al levantarlo (`./lab.sh up`):
 
 | Variable | Por defecto | Qué es |
 | --- | --- | --- |
-| `LAB_IMAGE` | `flaviorita/data-gateway:latest` | La imagen de la gateway (una publicada o una construida aquí) |
+| `LAB_IMAGE` | `flaviorita/data-gateway:9.51.0` | La imagen de la gateway (una publicada o una construida aquí) |
 | `LAB_POOL` | `10` | Las conexiones del pool de λORM hacia Postgres |
 | `LAB_CPUS` | `2` | Los núcleos que puede usar la gateway |
 | `LAB_PG_MAX_CONNECTIONS` | `100` | `max_connections` de Postgres |
@@ -96,6 +96,26 @@ LAB_IMAGE=flaviorita/data-gateway:9.34.0 ./lab.sh up # otra versión (o LAB_POOL
 ```
 
 ## Resultados
+
+### 9.51.0 contra 9.35.0 (2026-12-30)
+
+Las dos seguidas en la misma máquina (Intel(R) Core(TM) i7-14700HX, con una máquina virtual y otros contenedores corriendo), la gateway
+con 2 núcleos y un pool de 10, escala 1, todas las consultas mezcladas (`--steps 1,10,25,100,400,800 --seconds 8`), sin
+errores en ningún paso. Una corrida de cada una: la comparación vale entre estas dos columnas, no con la tabla de abajo.
+
+| A la vez | Llamadas/s 9.35.0 | Llamadas/s 9.51.0 | p95 9.35.0 | p95 9.51.0 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 628 | 806 | 3,2 ms | 2,6 ms |
+| 10 | 3 811 | 4 186 | 6,0 ms | 5,3 ms |
+| 25 | 3 951 | 4 535 | 20,5 ms | 9,1 ms |
+| 100 | 3 912 | 4 352 | 43 ms | 29 ms |
+| 400 | 3 661 | 4 313 | 131 ms | 104 ms |
+| 800 | 3 431 | 4 202 | 255 ms | 207 ms |
+
+El techo sube un 15 % (4 535 llamadas por segundo, los dos núcleos al 200 %) y con 800 a la vez, un 22 %. Memoria al
+final: 151 MB, contra 168 MB.
+
+### 9.35.0 (2026-12-19)
 
 Una máquina de desarrollo (Ryzen 7 8845HS), la gateway con 2 núcleos y un pool de 10, escala 1, 10 s por paso
 (2026-12-19):
