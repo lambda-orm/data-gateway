@@ -28,7 +28,7 @@
 	},
 	"dependencies": {
 		"3xpr": "^5.5.0",
-		"@lambdaorm/base": "^6.1.0"
+		"@lambdaorm/base": "^6.2.1"
 	},
 	"peerDependencies": {
 		"@opentelemetry/api": "^1.0.0"
