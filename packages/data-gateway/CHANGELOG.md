@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.52.1 (2026-12-30)
 
 - The image has the licenses of what it carries of others in `/licenses`: its crates, Oracle Instant Client, Debian.
 - λORM 0.3.11: the logos of some known products whose license doesn't allow them here are now an icon of their own.

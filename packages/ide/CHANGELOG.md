@@ -1,6 +1,6 @@
 # Changelog
 
-### Unreleased
+### 1.50.1 (2026-12-30)
 
 - The image and the desktop app have the licenses of what they carry of others: `LICENSE.txt`, `THIRD_PARTY_NOTICES.md` and
   `THIRD_PARTY_LICENSES.txt`; on macOS, those of Electron and Chromium too.

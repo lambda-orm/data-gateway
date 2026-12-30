@@ -2410,7 +2410,7 @@ dependencies = [
 
 [[package]]
 name = "lambdaorm-data-gateway"
-version = "9.52.0"
+version = "9.52.1"
 dependencies = [
  "axum",
  "base64 0.22.1",
