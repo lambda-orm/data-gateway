@@ -27,7 +27,7 @@ the Node gateway does and this one doesn't yet, by priority.
     (`OTEL_*` and a restart); changing it at run time needs λORM first.
   - `/{schema}/metrics` with only that schema's metrics: today it shows every schema's (λORM's carry
     `lambdaorm.schema`; the gateway's HTTP metrics don't).
-  - checked against a real Alloy + Tempo + Loki stack (the lab `lab/ilusor/observability` uses a collector and Tempo).
+  - checked against a real Alloy + Tempo + Loki stack (the lab `lab/tpch/observability` uses a collector and Tempo).
 - ~~`traceparent` in the clients~~: done (Node 0.12.0, Go 0.12.0, Rust/C#/Java 0.9.0, Python 0.4.0, dgw 0.7.0): an
   option of each client, and without it the span of OpenTelemetry's context (`TRACEPARENT` in dgw); the `admin`
   package of Go has its own client, without it.

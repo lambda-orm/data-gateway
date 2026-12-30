@@ -190,7 +190,7 @@ claude mcp add --transport http tpch http://127.0.0.1:19891/tpch/mcp --header "X
 | **Trazas** | **Explore → Tempo → Search**, `service.name = tpch-lab-data-gateway` |
 | **Logs** | **Explore → Loki**, `{service_name="tpch-lab-data-gateway"}` |
 
-El dashboard es el de `lab/ilusor`:
+El dashboard:
 - **The gateway:** pedidos/s, p50/p95/p99 por método, 4xx/5xx, rechazos (`429` de `maxStreams`), conexiones.
 - **λORM:** cada query por entidad y acción, el compilado, las filas por tabla.
 - **The databases:** el SQL por tabla y el pool (conexiones en uso, espera por una).

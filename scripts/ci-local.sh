@@ -4,8 +4,6 @@
 #   scripts/ci-local.sh check             build, lint and test every package in a clean checkout of HEAD, the
 #                                         integration tests of the gateway, the READMEs' links to the wiki, and the
 #                                         gateway in Rust with cargo (ci.yml)
-#   scripts/ci-local.sh lab               the ilusor-cloud lab (lab/ilusor) on its Postgres and FerretDB in
-#                                         Docker (lab-ilusor.yml)
 #   scripts/ci-local.sh clients [<image>] the conformance suite (packages/conformance) on its five transports, with the
 #                                         reference runner and the clients (Node, Go, Rust, C#, Java, Python), against the
 #                                         gateway in Rust from source (packages/data-gateway), or against <image> (e.g.
@@ -56,16 +54,6 @@ check () {
 	(cd packages/data-gateway && export CARGO_TARGET_DIR="$ROOT/packages/data-gateway/target" \
 		&& cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 	ok 'check passed'
-}
-
-lab () {
-	local dir="$ROOT/lab/ilusor"
-	step 'ilusor-cloud lab: the databases'
-	on_exit "(cd '$dir' && npm run down)"
-	(cd "$dir" && npm run up && npm run setup > /dev/null)
-	step 'ilusor-cloud lab'
-	(cd "$dir" && npm run lab -- --verbose)
-	ok 'ilusor-cloud lab passed'
 }
 
 # The gateway in Rust (packages/data-gateway) built from source and started on the ports of the suite with a configuration
@@ -141,8 +129,7 @@ command=${1:-}
 shift || true
 case "$command" in
 check) check ;;
-lab) lab ;;
 clients) clients "${1:-}" ;;
 oidc) oidc ;;
-*) sed -n '2,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
+*) sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
