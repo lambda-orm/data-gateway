@@ -2,15 +2,16 @@
 """The third-party licenses of the gateway (crates) and of dgw (modules of Go).
 
   scripts/licenses.py          writes THIRD_PARTY_LICENSES.txt in packages/data-gateway and packages/cli
-  scripts/licenses.py check    fails if they are out of date, if a license can't go in them, or if the LICENSE of a client is not that of the root
+  scripts/licenses.py check    fails if they are out of date, if a license can't go in them, or if the LICENSE of a client is not the one it must have
 
 Those of @lambdaorm/ui and the IDE are written by their builds (scripts/viteLicenses.mjs).
 """
-import json, os, re, subprocess, sys
+import hashlib, json, os, re, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RUST, CLI = ROOT / 'packages/data-gateway', ROOT / 'packages/cli'
+APACHE = 'c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4'  # sha256 of its text
 CLIENTS = ['client-node', 'client-go', 'client-rust', 'client-csharp', 'client-java', 'client-java/jpa', 'client-python', 'cli']
 TEXT = re.compile(r'^(licen[sc]e|copying|copyright|notice|unlicense|patents)([-_.].*)?$', re.I)
 CODE = {'.rs', '.c', '.h', '.py', '.go', '.pl', '.sh', '.toml', '.json', '.yml', '.yaml', '.html'}
@@ -130,9 +131,12 @@ built = {RUST / 'THIRD_PARTY_LICENSES.txt': build('The gateway', 'Elastic Licens
          CLI / 'THIRD_PARTY_LICENSES.txt': build('dgw', 'Elastic License 2.0', modules(errors))}
 if sys.argv[1:] == ['check']:
     errors += [f'{f.relative_to(ROOT)} is out of date: scripts/licenses.py' for f, (content, *_) in built.items() if not f.exists() or f.read_text('utf8') != content]
-    own = (ROOT / 'LICENSE').read_bytes()
-    copies = [ROOT / 'packages' / c / 'LICENSE' for c in CLIENTS]
-    errors += [f'{f.relative_to(ROOT)}: missing, or not the LICENSE of the root' for f in copies if not f.exists() or f.read_bytes() != own]
+    # dgw has the license of the root; the clients, the Apache License 2.0
+    for c in CLIENTS:
+        f = ROOT / 'packages' / c / 'LICENSE'
+        text = f.read_bytes() if f.exists() else b''
+        if c == 'cli' and text != (ROOT / 'LICENSE').read_bytes(): errors.append(f'{f.relative_to(ROOT)}: missing, or not the LICENSE of the root')
+        if c != 'cli' and hashlib.sha256(text).hexdigest() != APACHE: errors.append(f'{f.relative_to(ROOT)}: missing, or not the Apache License 2.0')
 else:
     for f, (content, count, without) in built.items():
         f.write_text(content, 'utf8')
