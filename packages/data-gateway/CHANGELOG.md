@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.51.0 (2026-12-30)
 
 - **Limits by role**, besides `maxRows`: `maxTotalRows`, the rows of a read with those of its includes (`422 TooManyRowsError`); `maxBytes`, the largest answer (`413 ResponseTooLargeError`); `maxQueriesPerMinute`, of each user and by every
   transport together (`429 TooManyQueriesError`, with `Retry-After`); and `timeout`, the most time of a query (`504 TimeoutError`). `whoami` tells them.
@@ -13,6 +13,9 @@ All notable changes to this project will be documented in this file.
 - **A query that passes its time ends in the database too** (PostgreSQL, MySQL, MariaDB, SQL Server, Oracle): before, it went on to its end and
   kept its connection, and a few of them left the others without any.
 - `Retry-After` says the seconds to wait when they are known.
+- **Answers up to 40 ms sooner**: the last piece of an answer waited until the client acknowledged the one before, which Linux delays. The connections
+  of the gateway now send each piece at once (`TCP_NODELAY`).
+- λORM 0.3.10.
 
 ### 9.50.0 (2026-12-29)
 

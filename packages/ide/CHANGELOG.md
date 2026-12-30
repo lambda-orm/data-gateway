@@ -1,9 +1,9 @@
 # Changelog
 
-### Unreleased
+### 1.49.0 (2026-12-30)
 
-- **Limits of a role**: the rows of a read with those of its includes, its largest answer, the queries per minute of each user and the most time of a query, besides its rows. They need a gateway later
-  than 9.50.0.
+- **Limits of a role**: the rows of a read with those of its includes, its largest answer, the queries per minute of each user and the most time of a query, besides its rows. They need the gateway
+  9.51.0.
 
 ### 1.48.0 (2026-12-28)
 
