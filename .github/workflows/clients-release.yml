@@ -3,9 +3,8 @@ name: Clients release
 # this repository), and dgw (packages/cli: a tag and a release with its binaries), with nothing done by hand: when a
 # version that isn't published reaches main (bumped with its CHANGELOG entry), its tests run and it is published. A
 # published version is skipped. The Node client is published by release.yml. Go and dgw need only the GITHUB_TOKEN.
-# Environments crates-io, nuget: no secret, each registry trusts this workflow and that environment (trusted
+# Environments crates-io, pypi, nuget: no secret, each registry trusts this workflow and that environment (trusted
 # publishing, OIDC): renaming this file or an environment needs the same change there. nuget: the variable NUGET_USER.
-# Environment pypi: the secret LAMBDA_ORM_PYPI_TOKEN (an API token of PyPI), until it is a trusted publisher too.
 # Environment maven-central: the secrets MAVEN_USERNAME, MAVEN_PASSWORD (a token of the Central Portal),
 # GPG_PRIVATE_KEY and GPG_PASSPHRASE.
 on:
@@ -77,6 +76,9 @@ jobs:
     if: needs.check.outputs.python == 'true'
     runs-on: ubuntu-latest
     environment: pypi
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         working-directory: packages/client-python
@@ -92,9 +94,6 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: packages/client-python/dist
-          password: ${{ secrets.LAMBDA_ORM_PYPI_TOKEN }}
-          # they need trusted publishing
-          attestations: false
 
   csharp:
     name: C# (NuGet)
