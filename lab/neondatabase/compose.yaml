@@ -1,9 +1,9 @@
 # F1 of the neondatabase lab (PLAN.md §4): the schema employees and the configuration of the gateway, in Docker before
 # Kubernetes. Postgres, the load of employees (scripts/seed.sh), the gateway and the IDE, from their published images.
 #   make local-up       (docker compose up -d)
-#   make local-test     (scripts/smoke.mjs against http://127.0.0.1:19291)
+#   make local-test     (scripts/smoke.mjs against http://127.0.0.1:19691)
 #   make local-down     (docker compose down -v: the database too)
-# Published on 127.0.0.1 only: the REST API (19291), MCP (19293), WebSocket (19294) and the IDE (18080). The
+# Published on 127.0.0.1 only: the REST API (19691), MCP (19693), WebSocket (19694) and the IDE (19698). The
 # management port (9292) stays inside the network: the IDE reaches it as http://data-gateway:9292.
 # The credentials are the lab's, fixed and public (DEPLOY.md): the same as in Kubernetes (terraform/modules/lab-secrets).
 name: neondatabase-lab
@@ -62,9 +62,9 @@ services:
       - ./data-gateway.config.yaml:/config/data-gateway.config.yaml:ro
       - ./workspace:/workspace
     ports:
-      - 127.0.0.1:19291:9291
-      - 127.0.0.1:19293:9293
-      - 127.0.0.1:19294:9294
+      - 127.0.0.1:${LAB_HTTP_PORT:-19691}:9291
+      - 127.0.0.1:${LAB_MCP_PORT:-19693}:9293
+      - 127.0.0.1:${LAB_WS_PORT:-19694}:9294
     depends_on:
       seed: { condition: service_completed_successfully }
   data-gateway-ide:
@@ -72,7 +72,7 @@ services:
     environment:
       DATA_GATEWAY_IDE_TARGETS: http://data-gateway:9292
     ports:
-      - 127.0.0.1:18080:8080
+      - 127.0.0.1:${LAB_IDE_PORT:-19698}:8080
     depends_on:
       - data-gateway
 volumes:

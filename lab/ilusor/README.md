@@ -30,7 +30,7 @@ La Data Gateway en Rust (su imagen, `flaviorita/data-gateway`) y su IDE **desde 
 - **Ilusor Cloud corriendo**: `cloud-postgres` en `127.0.0.1:5432` y `cloud-ferretdb` en `127.0.0.1:27017`.
 - **El `.env` de Ilusor Cloud**: de ahí salen las contraseñas de las bases (`CATALOG_DB_PASSWORD`,
   `CUSTOMERS_DB_PASSWORD`, `LOCATION_DB_PASSWORD`, `PERCEPTION_DB_PASSWORD`, `DOCUMENTS_POSTGRES_PASSWORD`) y
-  `DATA_SECRET_KEY`. Nunca se copian acá. Por defecto es `~/ilusor/dev/cloud/.env`, si el repositorio está en
+  `DATA_SECRET_KEY`. Nunca se copian acá. Por defecto es `~/ilusor/dev/profiles/cloud/.env`, si el repositorio está en
   `~/personal/lambdaorm/data-gateway`; si no, se dice con `ILUSOR_CLOUD_ENV=/ruta/al/.env`.
 - **Las dependencias instaladas** (`pnpm install` en la raíz del repositorio): los contenedores usan su `node_modules`.
 - **La base de Ilusor con las columnas de los roles**, una sola vez: `crm_customers.company_id` (antes

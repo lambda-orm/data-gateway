@@ -9,7 +9,7 @@
 #   LAMBDAORM=<the lambdaorm CLI, ≥ 0.1.9; default: lambdaorm> sql/47_domain_review.push.sh
 set -euo pipefail
 LAB=$(cd "$(dirname "$0")/.." && pwd)
-ENV_FILE=${ILUSOR_CLOUD_ENV:-$LAB/../../../../../ilusor/dev/cloud/.env}
+ENV_FILE=${ILUSOR_CLOUD_ENV:-$LAB/../../../../../ilusor/dev/profiles/cloud/.env}
 [ -f "$ENV_FILE" ] || { echo "no .env of Ilusor Cloud at $ENV_FILE (ILUSOR_CLOUD_ENV)" >&2; exit 1; }
 LAMBDAORM=${LAMBDAORM:-lambdaorm}
 eval "$(python3 - "$LAB/data-gateway.config.yaml" "$ENV_FILE" <<'PY'

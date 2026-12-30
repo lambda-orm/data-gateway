@@ -5,7 +5,7 @@ Una sección por herramienta, con todos sus datos de conexión juntos.
 **Es un lab local**: la gateway en Rust (su imagen) y el IDE desde el código de este repositorio, sobre las bases de **Ilusor Cloud**, que
 tiene que estar corriendo (`cloud-postgres` en `127.0.0.1:5432`, `cloud-ferretdb` en `127.0.0.1:27017`). Todo escucha
 solo en `127.0.0.1`. Las API keys de los usuarios son **de desarrollo y públicas**; las contraseñas de las bases salen
-del `.env` de Ilusor Cloud (`~/ilusor/dev/cloud/.env`, o `ILUSOR_CLOUD_ENV`) y nunca se copian acá.
+del `.env` de Ilusor Cloud (`~/ilusor/dev/profiles/cloud/.env`, o `ILUSOR_CLOUD_ENV`) y nunca se copian acá.
 
 Todos los comandos se corren desde `lab/ilusor`. La primera vez, o si cambió el lockfile: `pnpm install` en la raíz del
 repositorio. Para levantar el lab: `npm start`. Para bajarlo: `npm stop`. El detalle está en [README.md](README.md).

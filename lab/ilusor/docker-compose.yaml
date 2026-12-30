@@ -6,10 +6,9 @@
 #   npm stop     (docker compose -p ilusor-lab down)
 # With its observability (README.md, observability/): Prometheus (19390) scrapes the gateway's /metrics and Postgres
 # (postgres_exporter, 19387); the gateway sends its traces and logs by OTLP to a collector (19318) that gives them to
-# Tempo (19320) and Loki (19310); Grafana (19300) shows them, with the dashboard "ilusor lab". The gateway in Rust
-# does not export them yet (G-O of docs/pending/PENDINGS.md): only the ones of Postgres come for now.
+# Tempo (19320) and Loki (19310); Grafana (19300) shows them, with the dashboard "ilusor lab".
 # The passwords of the databases and DATA_SECRET_KEY: the .env of Ilusor's Cloud (ILUSOR_CLOUD_ENV, by default
-# ~/ilusor/dev/cloud/.env when this repository is ~/personal/lambdaorm/data-gateway), never copied here.
+# ~/ilusor/dev/profiles/cloud/.env when this repository is ~/personal/lambdaorm/data-gateway), never copied here.
 name: ilusor-lab
 x-source: &source
   image: node:24-bookworm-slim
@@ -32,7 +31,7 @@ services:
       - ../..:/repo
     container_name: ilusor-lab-data-gateway
     env_file:
-      - ${ILUSOR_CLOUD_ENV:-../../../../../ilusor/dev/cloud/.env}
+      - ${ILUSOR_CLOUD_ENV:-../../../../../ilusor/dev/profiles/cloud/.env}
     environment:
       <<: *environment
       DATA_GATEWAY_CONFIG_PATH: /repo/lab/ilusor/data-gateway.config.yaml
@@ -63,7 +62,7 @@ services:
     container_name: ilusor-lab-postgres-exporter
     network_mode: host
     env_file:
-      - ${ILUSOR_CLOUD_ENV:-../../../../../ilusor/dev/cloud/.env}
+      - ${ILUSOR_CLOUD_ENV:-../../../../../ilusor/dev/profiles/cloud/.env}
     entrypoint: ["/bin/sh", "-c"]
     command: ["DATA_SOURCE_URI='127.0.0.1:5432/ilusor?sslmode=disable' DATA_SOURCE_USER=ilusor DATA_SOURCE_PASS=\"$$POSTGRES_PASSWORD\" exec /bin/postgres_exporter --web.listen-address=127.0.0.1:19387"]
   otel-collector:

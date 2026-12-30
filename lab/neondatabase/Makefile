@@ -12,6 +12,11 @@ COMPOSE := docker compose
 # the credentials of the lab: fixed and public (DEPLOY.md, terraform/modules/lab-secrets)
 LAB_KEYS := LAB_ADMIN_KEY=neon-lab-admin-key LAB_READER_KEY=neon-lab-reader-key
 PORT_FORWARD := 29291
+# the ports of compose.yaml on 127.0.0.1: make local-up LAB_WS_PORT=… when one is taken
+export LAB_HTTP_PORT ?= 19691
+export LAB_MCP_PORT ?= 19693
+export LAB_WS_PORT ?= 19694
+export LAB_IDE_PORT ?= 19698
 
 .PHONY: local-up local-down local-logs local-test local-keys \
 	tools infra deploy deploy-lab seed status test keys urls k9s destroy
@@ -27,9 +32,9 @@ local-logs:
 	$(COMPOSE) logs -f
 
 local-test:
-	$(LAB_KEYS) node scripts/smoke.mjs http://127.0.0.1:19291
+	$(LAB_KEYS) node scripts/smoke.mjs http://127.0.0.1:$(LAB_HTTP_PORT)
 
-# the keys, to paste in the IDE (http://127.0.0.1:18080, connection data-gateway:9292)
+# the keys, to paste in the IDE (http://127.0.0.1:$(LAB_IDE_PORT), connection data-gateway:9292)
 local-keys:
 	@echo $(LAB_KEYS) | tr ' ' '\n'
 
