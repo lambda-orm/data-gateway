@@ -75,8 +75,8 @@ importers:
         specifier: 1.4.5-r.1
         version: 1.4.5-r.1
       '@lambdaorm/lib':
-        specifier: 7.2.0
-        version: 7.2.0(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-prometheus@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
+        specifier: 7.2.1
+        version: 7.2.1(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-prometheus@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
       '@types/node':
         specifier: ^22.15.26
         version: 22.20.5
@@ -104,8 +104,8 @@ importers:
         specifier: ^5.5.0
         version: 5.5.0
       '@lambdaorm/base':
-        specifier: ^6.1.0
-        version: 6.1.0
+        specifier: ^6.2.1
+        version: 6.2.1
     devDependencies:
       '@opentelemetry/api':
         specifier: ^1.10.0
@@ -142,11 +142,11 @@ importers:
         specifier: ^5.5.0
         version: 5.5.0
       '@lambdaorm/base':
-        specifier: ^6.2.0
-        version: 6.2.0
+        specifier: ^6.2.1
+        version: 6.2.1
       '@lambdaorm/lib':
-        specifier: ^7.2.0
-        version: 7.2.0(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-prometheus@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
+        specifier: ^7.2.1
+        version: 7.2.1(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-prometheus@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
@@ -400,8 +400,8 @@ importers:
         version: 2.8.2
     devDependencies:
       '@lambdaorm/base':
-        specifier: ^6.1.0
-        version: 6.1.0
+        specifier: ^6.2.1
+        version: 6.2.1
       '@testing-library/dom':
         specifier: 10.4.0
         version: 10.4.0
@@ -1633,20 +1633,13 @@ packages:
     peerDependencies:
       jsep: ^0.4.0||^1.0.0
 
-  '@lambdaorm/base@6.1.0':
-    resolution: {integrity: sha512-QLleJQ4JuqPqgy/GBgx+1L8wqJpfoIGiszwNxNlWjnqiogUrZJzeh2wM3zz5+hvEuUSG5mqnTZR+yncEvbZujA==}
+  '@lambdaorm/base@6.2.1':
+    resolution: {integrity: sha512-idnnRXQLYWXKNfZYg4jgrMX5DiKSLgRdMR82mnkiQbidU/lvhCYzhgrXGt9xE/2pHgEbtuW4epG+rYJ8Z/xR7Q==}
     engines: {node: '>=20'}
-    deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
 
-  '@lambdaorm/base@6.2.0':
-    resolution: {integrity: sha512-/GKwOg7BIXRcHxe05koVdWLIH3ABITyxj0BR0EfrSo3X/x8Hr4rbE1QixWnzXrfvhhQgmC0Qae6o0YiXOrcrAg==}
+  '@lambdaorm/lib@7.2.1':
+    resolution: {integrity: sha512-Y/GxS/k6itxzpGgnIauzI6ZPsErBXaXytHproicQAO5w8IcxxL+Y0hwM1ohhLOjQMma3eqKWlnu6cxOT8Oldeg==}
     engines: {node: '>=20'}
-    deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
-
-  '@lambdaorm/lib@7.2.0':
-    resolution: {integrity: sha512-retjvNRVe6Qt62sJKEvuxnZK9UJgcgcZMs4oWEYgIXumwnkVGswrucLVuNV0wDT+xRRltQrXeSgPNnErlo0byA==}
-    engines: {node: '>=20'}
-    deprecated: 'Deprecated: use the λORM Data Gateway (https://github.com/lambda-orm/data-gateway) and its clients'
     peerDependencies:
       '@opentelemetry/context-async-hooks': ^3.1.1
       '@opentelemetry/core': ^3.1.1
@@ -8433,7 +8426,7 @@ snapshots:
     dependencies:
       jsep: 1.6.0
 
-  '@lambdaorm/base@6.1.0':
+  '@lambdaorm/base@6.2.1':
     dependencies:
       3xpr: 5.5.0
       '@opentelemetry/api': 1.10.0
@@ -8445,22 +8438,10 @@ snapshots:
       uuid: 11.1.1
       winston: 3.19.0
 
-  '@lambdaorm/base@6.2.0':
+  '@lambdaorm/lib@7.2.1(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-prometheus@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))':
     dependencies:
       3xpr: 5.5.0
-      '@opentelemetry/api': 1.10.0
-      h3lp: 5.0.0
-      js-yaml: 4.3.2
-      luxon: 3.7.2
-      sqlstring: 2.3.3
-      typ3s: 5.0.0
-      uuid: 11.1.1
-      winston: 3.19.0
-
-  '@lambdaorm/lib@7.2.0(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-prometheus@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))':
-    dependencies:
-      3xpr: 5.5.0
-      '@lambdaorm/base': 6.2.0
+      '@lambdaorm/base': 6.2.1
       '@opentelemetry/api': 1.10.0
       crypto-js: 4.2.0
       dotenv: 16.6.1
