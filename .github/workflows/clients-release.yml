@@ -3,7 +3,8 @@ name: Clients release
 # this repository), and dgw (packages/cli: a tag and a release with its binaries), with nothing done by hand: when a
 # version that isn't published reaches main (bumped with its CHANGELOG entry), its tests run and it is published. A
 # published version is skipped. The Node client is published by release.yml. Go and dgw need only the GITHUB_TOKEN.
-# Environments crates-io, pypi, nuget: no secret, each registry trusts this workflow and that environment (trusted
+# Environment crates-io: the secret CARGO_REGISTRY_TOKEN (publish-new and publish-update, for any crate).
+# Environments pypi, nuget: no secret, each registry trusts this workflow and that environment (trusted
 # publishing, OIDC): renaming this file or an environment needs the same change there. nuget: the variable NUGET_USER.
 # Java and JPA are published only when this workflow is run by hand with `java`.
 # Environment maven-central: the secrets MAVEN_USERNAME, MAVEN_PASSWORD (a token of the Central Portal),
@@ -56,9 +57,6 @@ jobs:
     if: needs.check.outputs.rust == 'true'
     runs-on: ubuntu-latest
     environment: crates-io
-    permissions:
-      contents: read
-      id-token: write
     defaults:
       run:
         working-directory: packages/client-rust
@@ -68,13 +66,10 @@ jobs:
         run: cargo test --all-features
       - name: Package
         run: cargo publish --dry-run
-      # after the tests: its token lasts minutes
-      - uses: rust-lang/crates-io-auth-action@v1
-        id: auth
       - name: Publish
         run: cargo publish
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
   python:
     name: Python (PyPI)

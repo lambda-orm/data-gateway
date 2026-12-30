@@ -4,8 +4,8 @@ name: Release
 # merged, it publishes from each package's dist/ the versions that aren't on npm (scripts/publish.mjs). The gateways
 # and the IDE are images (data-gateway-image.yml, data-gateway-node-image.yml, ide-image.yml), not npm packages.
 # Environment changesets: the secret CHANGESET_TOKEN (a GitHub token that opens pull requests: the GITHUB_TOKEN can't
-# trigger the CI of the pull request it opens). Environment npm: no secret, npm trusts this workflow and that environment
-# (trusted publishing, OIDC): renaming this file or the environment needs the same change in both packages on npm.
+# trigger the CI of the pull request it opens). Environment npm: the secret NPM_TOKEN (a
+# granular token with read and write on the scope @lambdaorm, for all its packages).
 on:
   push:
     branches: [main]
@@ -53,9 +53,6 @@ jobs:
     if: needs.version.outputs.has_changesets == 'false'
     runs-on: ubuntu-latest
     environment: npm
-    permissions:
-      contents: read
-      id-token: write # npm trusted publishing
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -63,7 +60,11 @@ jobs:
         with:
           node-version: 24.16.0
           cache: pnpm
+          # its .npmrc reads NODE_AUTH_TOKEN
+          registry-url: https://registry.npmjs.org
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Publish the versions that aren't on npm
         run: pnpm run release
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

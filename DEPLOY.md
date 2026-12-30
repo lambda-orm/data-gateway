@@ -32,20 +32,18 @@ Everything published carries its license and those of what it has of others ([TH
 ## Environments
 
 The credentials are in environments (`Settings → Environments`), each limited to the branch `main`; there are no repository
-secrets. npm, crates.io, PyPI and NuGet have no token: each package trusts, in its registry, a workflow of this repository and
-its environment (trusted publishing, OIDC), so renaming one of them needs the same change in the registry.
+secrets. npm and crates.io have one token for all the packages. PyPI and NuGet have none: they trust, in the registry, a workflow of
+this repository and its environment (trusted publishing, OIDC), so renaming one of them needs the same change there.
 
 | Environment | Workflow | Secrets | Variables |
 | --- | --- | --- | --- |
 | `dockerhub` | the three images | `DOCKERHUB_TOKEN`: a Docker Hub access token (Read & Write) | `DOCKERHUB_USERNAME` |
 | `changesets` | `release.yml` | `CHANGESET_TOKEN`: a fine-grained GitHub token of this repository (contents and pull requests, read and write). The default `GITHUB_TOKEN` can't trigger the CI of the pull request Changesets opens | |
-| `npm` | `release.yml` | | |
-| `crates-io`, `pypi` | `clients-release.yml` | | |
+| `npm` | `release.yml` | `NPM_TOKEN`: a granular token with read and write on the scope `@lambdaorm` | |
+| `crates-io` | `clients-release.yml` | `CARGO_REGISTRY_TOKEN`: a token of crates.io with `publish-new` and `publish-update` | |
+| `pypi` | `clients-release.yml` | | |
 | `nuget` | `clients-release.yml` | | `NUGET_USER`: the profile name on nuget.org |
 | `maven-central` | `clients-release.yml` | `MAVEN_USERNAME`, `MAVEN_PASSWORD`: a token of the Central Portal; `GPG_PRIVATE_KEY` (armored), `GPG_PASSPHRASE` | |
-
-A new package can't have a trusted publisher on npm or crates.io until it exists: its first version is published by hand, with a
-token revoked afterwards.
 
 ## npm packages (Changesets)
 
