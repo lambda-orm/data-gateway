@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-30)
 
 - **The rows come in binary** over `http(s)://` with a gateway that has them (`application/vnd.lambdaorm.rows`), in `execute_as`, the
   named queries, the transactions and `stream`, straight into the type of the program by its `Deserialize`. The values are the ones

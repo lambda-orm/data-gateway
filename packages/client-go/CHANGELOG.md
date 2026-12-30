@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 (2026-12-30)
 
 - **The rows come in binary** over `http(s)://` with a gateway that has them (`application/vnd.lambdaorm.rows`), in `ExecuteInto`, the
   named queries, the transactions and `Stream`, straight into the type of the program: five times less time decoding them. The

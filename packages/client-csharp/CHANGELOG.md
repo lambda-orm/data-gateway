@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-30)
 
 - **The rows come in binary** over `http(s)://` with a gateway that has them (`application/vnd.lambdaorm.rows`), in `ExecuteAsync<T>`, the
   named queries, the transactions and `StreamAsync<T>`, straight into the type of the program. The values are the ones of

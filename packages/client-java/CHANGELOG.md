@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-30)
 
 - **Faster reads**: the results come in binary from a gateway that has the format, and are read straight into your classes while they
   arrive. Nothing to change; with another gateway it is JSON, as before.
