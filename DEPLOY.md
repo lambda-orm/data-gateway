@@ -115,6 +115,9 @@ Java and JPA are published only by hand (*Actions → Clients release → Run wo
 [limit of releases by month](https://central.sonatype.org/publish/maven-central-publishing-limits/) for an organization, about 7, and the client and the JPA
 providers are one each.
 
+To use a version that isn't on Maven Central, install it in the local repository (`~/.m2`) with a JDK 17 or later and Maven, and depend on it as on any
+other: `cd packages/client-java && mvn -DskipTests install && mvn -f jpa/pom.xml -DskipTests install`.
+
 `dgw` is built with the Go client that its `go.mod` requires (`go install` ignores `go.work`). To move it to a new version of that
 client, merge the client first; when its tag exists, `cd packages/cli && GOWORK=off go get
 github.com/lambda-orm/data-gateway/packages/client-go@v<version> && GOWORK=off go mod tidy`, and merge that with the new version of `dgw`.

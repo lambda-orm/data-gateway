@@ -2,8 +2,7 @@
 
 ## 0.13.0 (not published yet)
 
-- **License:** from this version, the Elastic License 2.0, as the gateway, instead of the MIT License: free also in commercial products and
-  in production, but not to provide it to third parties as a hosted or managed service. The versions before keep the MIT License.
+- **License:** from this version, the Apache License 2.0, instead of the MIT License. The versions before keep the MIT License.
 - The jars have their `LICENSE`, in `META-INF`.
 
 ## 0.12.0 (2026-12-30)

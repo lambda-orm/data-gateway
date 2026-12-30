@@ -41,7 +41,10 @@ Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Releases: [DEPLOY.md](DEPLOY.m
 
 [Elastic License 2.0](LICENSE) (ELv2), as λORM: source-available: you may use, modify and redistribute it for free, also in commercial products and in
 production, but you may not provide it to third parties as a hosted or managed service. To offer it as a managed
-service, contact the author (flaviolrita@proton.me). It is the license of everything
-here: the gateway, the IDE, the UI, the clients and the command line (the versions of these two published before under the MIT License keep it).
+service, contact the author (flaviolrita@proton.me). It is the license of
+the gateway, the IDE, the UI and the command line.
+
+The clients (`packages/client-*`, with the JPA providers) are under the [Apache License 2.0](packages/client-node/LICENSE). The versions of the clients
+and of the command line published before under another license keep it.
 
 What this repository and what it publishes have of others keeps its own license: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
