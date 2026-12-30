@@ -62,12 +62,12 @@ describe('the schema changed by λORM, written back', () => {
 		expect(YAML.parse(merged)).toEqual(value)
 	})
 
-	test('Ilusor\'s schema (10k lines): unchanged it is written byte for byte; one property changed, one line of diff', () => {
-		const text = fs.readFileSync(path.join(__dirname, '../fixtures/ilusor/lambdaORM.yaml'), 'utf8')
+	test('a large schema: unchanged it is written byte for byte; one property changed, one line of diff', () => {
+		const text = fs.readFileSync(path.join(__dirname, '../fixtures/campus/lambdaORM.yaml'), 'utf8')
 		const value = YAML.parse(text)
 		expect(lineDiff(text, mergeIntoYaml(text, value))).toMatchObject({ added: 0, removed: 0 })
-		const areas = value.domain.entities.find((e: any) => e.name === 'Areas')
-		areas.properties.find((p: any) => p.name === 'name').length = 120
+		const rooms = value.domain.entities.find((e: any) => e.name === 'Rooms')
+		rooms.properties.find((p: any) => p.name === 'name').length = 120
 		const diff = lineDiff(text, mergeIntoYaml(text, value))
 		expect(diff.removed).toBeLessThanOrEqual(1)
 		expect(diff.added).toBeLessThanOrEqual(2)

@@ -127,7 +127,7 @@ infrastructure:
   mappings:
   - name: default
   sources:
-  # never reached: plan, metadata and the schema don't connect; tests that execute use fakes or the ilusor-cloud lab
+  # never reached: plan, metadata and the schema don't connect; tests that execute use fakes
   - name: main
     dialect: PostgreSQL
     mapping: default

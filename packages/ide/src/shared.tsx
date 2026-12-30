@@ -104,7 +104,7 @@ const ThemeSwatch: React.FC<{ label: string, selected: boolean, colors: ThemeCol
 	)
 }
 
-/** The preferences: the language (pills), the regional format and the theme (previews), as Ilusor shows them */
+/** The preferences: the language (pills), the regional format and the theme (previews) */
 export const PreferencesPage: React.FC = () => {
 	const { t, locale, setLocale, theme, setTheme, culture, setCulture } = usePrefs()
 	const light = THEMES.find(x => x.id === 'light')!.colors

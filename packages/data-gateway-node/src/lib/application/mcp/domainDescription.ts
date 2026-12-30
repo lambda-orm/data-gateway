@@ -17,7 +17,7 @@ export const describeDomain = (domain: DomainSchema, maxLength = DOMAIN_DESCRIPT
 	if (enums.length) parts.push(`Enums:\n${enums.map(e => `- ${e.name}: ${e.values.map(v => `${v.name}=${JSON.stringify(v.value)}`).join(', ')}`).join('\n')}`)
 	const text = parts.join('\n\n')
 	if (text.length <= maxLength) return text
-	// a large domain (Ilusor's Cloud: 192 entities, 400 KB as JSON): its names, and the tools that describe a part of it
+	// a large domain (192 entities are 400 KB as JSON): its names, and the tools that describe a part of it
 	const preamble = `Domain: ${entities.length} entities, too many to describe here. Find what a question needs with ` +
 		'schema_search { text } (entities, properties and relations by name) and read them with schema_describe ' +
 		'{ entities: [...] } (properties and relations, compact) before writing the query.\nEntities: '

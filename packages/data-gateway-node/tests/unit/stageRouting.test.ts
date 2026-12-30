@@ -70,12 +70,12 @@ describe('the routing of a stage', () => {
 		expect(stageRoutingOf({}, 'default', evaluate)).toBeUndefined()
 	})
 
-	test('the stage of Ilusor: every entity in the source its list names', () => {
-		const ilusor: any = yaml.load(fs.readFileSync(path.join(__dirname, '../fixtures/ilusor/lambdaORM.yaml'), 'utf8'))
-		const routing = stageRoutingOf(ilusor, 'default', evaluate)!
+	test('the stage of a large schema: every entity in the source its list names', () => {
+		const campus: any = yaml.load(fs.readFileSync(path.join(__dirname, '../fixtures/campus/lambdaORM.yaml'), 'utf8'))
+		const routing = stageRoutingOf(campus, 'default', evaluate)!
 		expect(routing.sources.every(s => !s.error)).toBe(true)
 		const common = routing.sources.find(s => s.name === 'common')!
-		expect(common.entities.map(e => e.entity).sort()).toEqual(['Countries', 'Currencies', 'DocumentTypes', 'Languages'])
+		expect(common.entities.map(e => e.entity).sort()).toEqual(['Calendars', 'Countries', 'Currencies', 'Languages'])
 		const routed = routing.sources.flatMap(s => s.entities.map(e => e.entity))
 		expect(new Set(routed).size).toBe(routed.length)
 	})

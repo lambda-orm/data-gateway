@@ -146,7 +146,7 @@ export const readUser = (raw: unknown, at: string, issues: string[], stored = fa
 	const before = issues.length
 	if (!isObject(raw)) { issues.push(`${at} must be { roles, context, password, keys }`); return undefined }
 	for (const key of ['views', 'view']) {
-		if (raw[key] !== undefined) issues.push(`${at}.${key}: the view is part of the role of each schema: roles: [<schema>.<view>.<role>] (ilusor.crm.company, northwind.default)`)
+		if (raw[key] !== undefined) issues.push(`${at}.${key}: the view is part of the role of each schema: roles: [<schema>.<view>.<role>] (acme.crm.company, northwind.default)`)
 	}
 	unknownKeys(raw, [...USER_KEYS, 'views', 'view'], at, issues)
 	const roles = names(raw.roles, `${at}.roles`, issues, false) ?? []

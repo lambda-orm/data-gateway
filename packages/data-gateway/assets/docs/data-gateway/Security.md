@@ -66,13 +66,13 @@ authorization:
     admin: { actions: [ roles, observability, persist, schema.admin, session.admin, settings ] }
   users:
     ana:
-      roles: [ ilusor.crm.company, northwind.default, admin ]
+      roles: [ acme.crm.company, northwind.default, admin ]
       context: { companyId: 12 }           # the context of λORM of its requests (optional)
       password: ${ANA_PASSWORD_HASH}       # to come in with its name and password (optional)
       keys:                                # its API keys (optional, one or several)
         - { name: ana-ci, value: ${ANA_KEY} }
     flavio:
-      roles: [ admin, ilusor.* ]           # every view and role of ilusor
+      roles: [ admin, acme.* ]           # every view and role of acme
       password: ${FLAVIO_PASSWORD}
 ```
 
@@ -87,10 +87,10 @@ The names of its roles:
 
 | What | How | Examples |
 | --- | --- | --- |
-| A role of a schema | `<schema>.<view>.<role>`, or `<schema>.<view>` for a view without roles | `ilusor.crm.company`, `iot/v1.iot.customer`, `northwind.shop` |
+| A role of a schema | `<schema>.<view>.<role>`, or `<schema>.<view>` for a view without roles | `acme.crm.company`, `iot/v1.iot.customer`, `northwind.shop` |
 | Everything in a schema | `<schema>.default`: `default.owner` of λORM, the whole domain, every stage and action | `northwind.default` |
-| Every role of a view | `<schema>.<view>.*` | `ilusor.catalog.*` |
-| Every view and role of a schema | `<schema>.*` (`default.owner` too) | `ilusor.*` |
+| Every role of a view | `<schema>.<view>.*` | `acme.catalog.*` |
+| Every view and role of a schema | `<schema>.*` (`default.owner` too) | `acme.*` |
 | A role of the schema at the root | `/.<view>.<role>` | `/.crm.company` |
 | A role of the administration | no dot | `admin` |
 
@@ -172,7 +172,7 @@ properties and rows it reads and writes ([below](#views)). What λORM doesn't kn
 ```yaml
 orm:
   schemas:
-    - path: ilusor
+    - path: acme
       authorization:
         roles:
           crm.company:                     # a role of λORM: view.role
@@ -227,7 +227,7 @@ orm:
 
 | | Role of a schema | Role of the administration (`authorization.roles`) |
 | --- | --- | --- |
-| Given as | `ilusor.crm.company` | `admin` |
+| Given as | `acme.crm.company` | `admin` |
 | What it does with the data | the role of λORM (`lambdaORM.yaml`) | nothing |
 | `stages`, `maxRows`, `maxTotalRows`, `maxBytes`, `maxQueriesPerMinute`, `timeout`, `approval` | `orm.schemas[].authorization.roles` | — |
 | `actions` | those of the schema | those of the gateway: `roles`, `observability`, `persist`, `schema.admin`, `session.admin`, `settings` |
@@ -278,12 +278,12 @@ In each schema a user works with **one** of its roles of λORM and a stage of th
   **`GET /admin/me`** (of `management`, any credential about itself) the same for every schema
   ([Administration](Admin.md#access)).
 
-| ana (`ilusor.crm.company`, `northwind.default`) | Asks | Role | What |
+| ana (`acme.crm.company`, `northwind.default`) | Asks | Role | What |
 | --- | --- | --- | --- |
-| in `ilusor` | no stage | `crm.company` | the stage `default`; the entities of `crm.company` with its `readExp` (`companyId == 12`); the action `approve` |
+| in `acme` | no stage | `crm.company` | the stage `default`; the entities of `crm.company` with its `readExp` (`companyId == 12`); the action `approve` |
 | in `northwind` | no stage | `default` | everything |
 | in `iot` | anything | — | `403`: no role in `iot` |
-| in `ilusor` | the stage `staging` | `crm.company` | `403`: its role doesn't have it |
+| in `acme` | the stage `staging` | `crm.company` | `403`: its role doesn't have it |
 
 ## The context {#context}
 
@@ -292,14 +292,14 @@ defaults and `writeValue` read) is the one of **who calls**: the `context` of it
 [token](#jwt). A `default: context.username` of the schema (an abstract `Audited` with `createdBy`, say) is filled with
 it, and a client can't replace it: its `options.context` is dropped, but for the keys the schema lets it choose.
 
-**The keys the client chooses**: some keys are of each request, not of the identity. In `iot` of Ilusor
+**The keys the client chooses**: some keys are of each request, not of the identity. In a view `iot`, say,
 a user works on **one** location at a time, which it chooses. The gateway takes it from `options.context` **only if the
 schema declares it** and **only if it checks**:
 
 ```yaml
 orm:
   schemas:
-    - path: ilusor
+    - path: acme
       authorization:
         context:
           locationId:

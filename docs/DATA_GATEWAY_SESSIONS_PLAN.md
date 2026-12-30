@@ -66,7 +66,7 @@ Una sesión listada:
   "connected": true,
   "ip": "10.8.0.14",
   "client": { "app": "data-gateway-ide", "version": "1.1.0", "kind": "web", "userAgent": "Mozilla/5.0 …" },
-  "activity": { "schema": "ilusor", "tab": "schema:ilusor" }
+  "activity": { "schema": "acme", "tab": "schema:acme" }
 }
 ```
 
@@ -204,7 +204,7 @@ activo, para ver quién se conecta, con qué usuario y con qué roles (`SessionS
 | --- | --- | --- |
 | 1 ✅ | **Gateway:** la tabla `sessions` (puerto `SessionStorePort`, adaptador SQLite y en memoria), las rutas de §3, el middleware que exige la sesión en `management`, `sessionAdmin`, la configuración de §5, la auditoría | unitarios (vencimientos, límite, permisos) e integración (login, pedidos con token, `401` de cada tipo, revocar, clave directa rechazada) |
 | 2 ✅ | **Gateway:** `/events` (presencia, `session.*`, `schema.statusChanged`, `workspace.changed`), presencia y revocación entre réplicas | integración con dos gateways sobre el mismo volumen: revocar en una cierra el socket de la otra |
-| 3 ✅ | **IDE:** login, token por pestaña, re-login, motivos; eventos en lugar del polling; Mis sesiones / Sesiones activas | pruebas de la UI; en Ilusor, dos navegadores con la misma clave se ven y se cortan |
+| 3 ✅ | **IDE:** login, token por pestaña, re-login, motivos; eventos en lugar del polling; Mis sesiones / Sesiones activas | pruebas de la UI; dos navegadores con la misma clave se ven y se cortan |
 | 4 ✅ | **Proxy del IDE:** `X-Forwarded-For` (y el subprotocolo de la sesión, que ya pasa) | `server.test.mjs` |
 | 5 | **Documentación:** `DATA_GATEWAY.md` §12.1 completo, el CHANGELOG (cambio que rompe: `management` exige sesión), la guía del IDE y "Configuration" en la wiki (cuatro idiomas) | `mkdocs build --strict` |
 

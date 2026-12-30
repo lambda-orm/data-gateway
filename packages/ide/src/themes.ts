@@ -1,5 +1,5 @@
 /**
- * The themes of the app, as Ilusor has them (services/app/src/shared/theme/themes.ts): each one with its colors and
+ * The themes of the app: each one with its colors and
  * whether it is dark (the editors and the drawings follow that). `system` takes light or dark as the system says.
  */
 export interface ThemeColors { background: string, surface: string, border: string, text: string, muted: string, primary: string }

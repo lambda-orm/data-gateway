@@ -700,7 +700,7 @@ MCP, pero es una decisión explícita: el agente puede hacer lo mismo que una ap
   deshace cuando queda inactiva. Sin consultas libres (`freeQueries: false`) no aparecen.
 - **Un esquema grande (desde 3.1.0).** Si el dominio descrito no entra en la descripción de `orm_execute` (12.000
   caracteres), esta lleva solo los nombres de las entidades y apunta a `schema_search` y `schema_describe`, en vez de
-  cortar el dominio y mandar a leerlo entero. Con el modelo de Ilusor (192 entidades): el dominio en JSON pesa 389 KB;
+  cortar el dominio y mandar a leerlo entero. Con un modelo real de 192 entidades: el dominio en JSON pesa 389 KB;
   la parte de dominio de `orm_execute`, 4 KB; `schema_describe` de dos entidades, 2 KB; y una búsqueda, de 0,1 a 8 KB
   (40 resultados como máximo, con `more` y una pista para acotarla). `schema_search` encuentra por parte del nombre
   (`Areas.type` solo en `Areas`) y, si nada lo contiene, da los nombres más parecidos (`didYouMean`).
@@ -1315,7 +1315,7 @@ conexiones). Uno a la vez por esquema: otro responde `409 BusyError` con el que 
 - **El `lambdaORM.yaml` que escriben `pull`, `introspect` e `incorporate`** (fase 3b): λORM calcula el esquema nuevo
   sin escribir nada (un λORM sobre una copia, sin conexiones ni archivo; las tareas de sus proyectos no corren) y la gateway lo
   escribe uniendo solo lo que cambió en el `Document` de `yaml`: comentarios, orden, estilo (`[a]` o `[ a ]`, listas
-  indentadas o no) y las líneas largas plegadas a mano quedan como estaban. El modelo de Ilusor (10 mil líneas) sale
+  indentadas o no) y las líneas largas plegadas a mano quedan como estaban. Un modelo grande (6 mil líneas) sale
   idéntico byte a byte si no cambia nada. λORM sí normaliza lo que toca (saca lo que es igual al valor por defecto):
   el diff de la vista previa lo muestra.
 - `incorporate` necesita la gateway del proceso con `orm.watch` (espera a que el esquema escrito se recargue para hacer

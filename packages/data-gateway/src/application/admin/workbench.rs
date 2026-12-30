@@ -1011,7 +1011,7 @@ mod tests {
     #[test]
     fn a_query_written_as_node_does_and_read_back() {
         let query = item(json!({
-            "id": "q1", "kind": "query", "schema": "ilusor", "name": "Companies", "mode": "query",
+            "id": "q1", "kind": "query", "schema": "acme", "name": "Companies", "mode": "query",
             "query": "Companies\n\t.include(p => p.brands)\n\t.page(1, 10)", "data": "{}", "options": "{}",
             "createdAt": "2026-12-15T10:00:00.000Z", "updatedAt": "2026-12-15T10:00:00.000Z"
         }));
@@ -1021,7 +1021,7 @@ mod tests {
             "id: q1\nmode: query\nquery: |-\n  Companies\n  \t.include(p => p.brands)\n  \t.page(1, 10)\nscript: \"\"\ndata: \"{}\"\noptions: \"{}\"\ncreatedAt: 2026-12-15T10:00:00.000Z\nupdatedAt: 2026-12-15T10:00:00.000Z\n"
         );
         let read: Value = serde_yaml_ng::from_str(&text).unwrap();
-        let back = item_of("ilusor", "workbench/CRM/Companies.query.yaml", &read, Some("f1"), "m").unwrap();
+        let back = item_of("acme", "workbench/CRM/Companies.query.yaml", &read, Some("f1"), "m").unwrap();
         assert_eq!(back["query"], query["query"]);
         assert_eq!(back["parentId"], "f1");
     }
