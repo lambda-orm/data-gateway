@@ -85,10 +85,11 @@ const createWindow = (proxy) => {
 	})
 	if (kept.maximized) win.maximize()
 	keepWindow(win)
-	// it never navigates away from the app; links (the wiki) open in the browser of the system, only https
+	// it never navigates away from the app; links (the wiki, the page of an endpoint) open in
+	// the browser of the system, only http and https
 	win.webContents.on('will-navigate', (event, url) => { if (!url.startsWith(`${APP_ORIGIN}/`)) event.preventDefault() })
 	win.webContents.setWindowOpenHandler(({ url }) => {
-		if (url.startsWith('https://')) shell.openExternal(url)
+		if (/^https?:\/\//.test(url)) shell.openExternal(url)
 		return { action: 'deny' }
 	})
 	win.once('ready-to-show', () => { if (!smokeTest) win.show() })

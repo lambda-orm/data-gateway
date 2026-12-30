@@ -25,7 +25,6 @@ export interface AiTexts {
 	readIn: string
 	binary: string
 	endpoints: string
-	source: string
 	adminMcp: string
 	schemaMcp: string
 	filter: string
@@ -69,15 +68,19 @@ export interface AiTexts {
 	via: string
 	legacySseOff: string
 	adminMcpNote: string
+	/** how a client gets the session the MCP of the administration needs */
+	adminMcpSession: string
 	http: string
 	httpSse: string
 	webSocket: string
 	mcpHttp: string
+	mcpSse: string
 	mcpWebSocket: string
 	httpAbout: string
 	httpSseAbout: string
 	webSocketAbout: string
 	mcpHttpAbout: string
+	mcpSseAbout: string
 	mcpWebSocketAbout: string
 	copy: string
 	connection: string
@@ -95,6 +98,12 @@ export interface AiTexts {
 	failed: string
 	noResponse: string
 	tryIt: string
+	/** in a tab of the IDE */
+	openHere: string
+	openPage: string
+	list: string
+	/** what a tool or a method does: not a read */
+	changesData: string
 	examplesCount: string
 	oneExample: string
 	someExamples: string
@@ -126,7 +135,6 @@ const en: AiTexts = {
 	readIn: '{uri} · {size} characters · {ms} ms',
 	binary: '(binary content)',
 	endpoints: 'Endpoints',
-	source: 'MCP',
 	adminMcp: 'Administration (management)',
 	schemaMcp: 'Schema {name}',
 	filter: 'Filter by name, title or description',
@@ -170,15 +178,18 @@ const en: AiTexts = {
 	via: 'As the IDE reaches it; a client outside its network may use another host (a proxy, a public name).',
 	legacySseOff: 'The HTTP+SSE of MCP 2024-11-05 (GET {schema}/sse, POST {schema}/messages) is on only with transports.mcpHttp.legacySse.',
 	adminMcpNote: 'The MCP of the administration is always on the management port: each endpoint of /admin is a tool, run with the permissions of the credential.',
+	adminMcpSession: 'It needs a session of management: POST /sessions with the credential answers its token, which ends when idle. A client with a fixed header can’t renew it: for an agent, use the MCP of a schema.',
 	http: 'HTTP',
 	httpSse: 'HTTP SSE',
 	webSocket: 'WebSocket',
 	mcpHttp: 'MCP HTTP',
+	mcpSse: 'MCP HTTP SSE',
 	mcpWebSocket: 'MCP WebSocket',
 	httpAbout: 'REST API: one route per operation (execute, queries, script, transactions, files…), JSON in and out. Its OpenAPI describes it.',
 	httpSseAbout: 'Server-Sent Events on the http transport: GET {schema}/subscribe keeps a stream open and the gateway pushes each change of the entities it subscribes to.',
 	webSocketAbout: 'JSON-RPC 2.0 over a WebSocket per schema: the operations of REST as methods, plus subscriptions on the same socket. Its AsyncAPI describes it.',
 	mcpHttpAbout: 'Model Context Protocol over Streamable HTTP (POST {schema}/mcp), for agents: the operations of the schema as tools. With legacySse, also the HTTP+SSE of MCP 2024-11-05.',
+	mcpSseAbout: 'The older transport of MCP (2024-11-05), HTTP+SSE (GET {schema}/sse, POST {schema}/messages), for clients without Streamable HTTP: the same tools as MCP HTTP, answered in a stream of events.',
 	mcpWebSocketAbout: 'Model Context Protocol over a WebSocket per schema ({schema}/mcp): the same tools as MCP HTTP, on one connection.',
 	copy: 'Copy',
 	connection: 'Connection',
@@ -196,6 +207,10 @@ const en: AiTexts = {
 	failed: 'Error',
 	noResponse: 'Execute the tool to see its response.',
 	tryIt: 'Try it',
+	openHere: 'Open in the IDE',
+	openPage: 'Open in the browser',
+	list: 'List',
+	changesData: 'changes data',
 	examplesCount: '{n} examples…',
 	oneExample: '1 example',
 	someExamples: '{n} examples',
@@ -227,7 +242,6 @@ const es: AiTexts = {
 	readIn: '{uri} · {size} caracteres · {ms} ms',
 	binary: '(contenido binario)',
 	endpoints: 'Endpoints',
-	source: 'MCP',
 	adminMcp: 'Administración (management)',
 	schemaMcp: 'Esquema {name}',
 	filter: 'Filtrar por nombre, título o descripción',
@@ -271,15 +285,18 @@ const es: AiTexts = {
 	via: 'Como la alcanza el IDE; un cliente fuera de su red puede usar otro host (un proxy, un nombre público).',
 	legacySseOff: 'El HTTP+SSE de MCP 2024-11-05 (GET {schema}/sse, POST {schema}/messages) solo está con transports.mcpHttp.legacySse.',
 	adminMcpNote: 'El MCP de la administración está siempre en el puerto de management: cada endpoint de /admin es una tool, que corre con los permisos de la credencial.',
+	adminMcpSession: 'Necesita una sesión de management: POST /sessions con la credencial responde su token, que caduca por inactividad. Un cliente con una cabecera fija no puede renovarlo: para un agente, usa el MCP de un esquema.',
 	http: 'HTTP',
 	httpSse: 'HTTP SSE',
 	webSocket: 'WebSocket',
 	mcpHttp: 'MCP HTTP',
+	mcpSse: 'MCP HTTP SSE',
 	mcpWebSocket: 'MCP WebSocket',
 	httpAbout: 'API REST: una ruta por operación (execute, queries, script, transactions, files…), JSON de ida y vuelta. La describe su OpenAPI.',
 	httpSseAbout: 'Server-Sent Events en el transporte http: GET {schema}/subscribe deja un stream abierto y la gateway manda cada cambio de las entidades suscriptas.',
 	webSocketAbout: 'JSON-RPC 2.0 sobre un WebSocket por esquema: las operaciones de REST como métodos, y suscripciones en el mismo socket. La describe su AsyncAPI.',
 	mcpHttpAbout: 'Model Context Protocol sobre Streamable HTTP (POST {schema}/mcp), para agentes: las operaciones del esquema como tools. Con legacySse, también el HTTP+SSE de MCP 2024-11-05.',
+	mcpSseAbout: 'El transporte anterior de MCP (2024-11-05), HTTP+SSE (GET {schema}/sse, POST {schema}/messages), para clientes sin Streamable HTTP: las mismas tools que MCP HTTP, respondidas en un flujo de eventos.',
 	mcpWebSocketAbout: 'Model Context Protocol sobre un WebSocket por esquema ({schema}/mcp): las mismas tools que MCP HTTP, en una sola conexión.',
 	copy: 'Copiar',
 	connection: 'Conexión',
@@ -297,6 +314,10 @@ const es: AiTexts = {
 	failed: 'Error',
 	noResponse: 'Ejecutá la tool para ver su respuesta.',
 	tryIt: 'Probar',
+	openHere: 'Abrir en el IDE',
+	openPage: 'Abrir en el navegador',
+	list: 'Lista',
+	changesData: 'cambia datos',
 	examplesCount: '{n} ejemplos…',
 	oneExample: '1 ejemplo',
 	someExamples: '{n} ejemplos',
@@ -311,13 +332,13 @@ const NAMES = {
 	resources: 'Resources',
 	prompts: 'Prompts',
 	endpoints: 'Endpoints',
-	source: 'MCP',
 	yaml: 'YAML',
 	url: 'URL',
 	http: 'HTTP',
 	httpSse: 'HTTP SSE',
 	webSocket: 'WebSocket',
 	mcpHttp: 'MCP HTTP',
+	mcpSse: 'MCP HTTP SSE',
 	mcpWebSocket: 'MCP WebSocket',
 	request: 'Request',
 	response: 'Response',
@@ -385,10 +406,12 @@ const pt: AiTexts = {
 	via: 'Como a IDE o alcança; um cliente fora da sua rede pode usar outro host (um proxy, um nome público).',
 	legacySseOff: 'O HTTP+SSE do MCP 2024-11-05 (GET {schema}/sse, POST {schema}/messages) só está com transports.mcpHttp.legacySse.',
 	adminMcpNote: 'O MCP da administração está sempre na porta de management: cada endpoint de /admin é uma tool, que roda com as permissões da credencial.',
+	adminMcpSession: 'Precisa de uma sessão de management: POST /sessions com a credencial responde o seu token, que expira por inatividade. Um cliente com um cabeçalho fixo não pode renová-lo: para um agente, use o MCP de um esquema.',
 	httpAbout: 'API REST: uma rota por operação (execute, queries, script, transactions, files…), JSON na ida e na volta. Seu OpenAPI a descreve.',
 	httpSseAbout: 'Server-Sent Events no transporte http: GET {schema}/subscribe mantém um stream aberto e a gateway envia cada mudança das entidades assinadas.',
 	webSocketAbout: 'JSON-RPC 2.0 sobre um WebSocket por esquema: as operações do REST como métodos, e assinaturas no mesmo socket. Seu AsyncAPI o descreve.',
 	mcpHttpAbout: 'Model Context Protocol sobre Streamable HTTP (POST {schema}/mcp), para agentes: as operações do esquema como tools. Com legacySse, também o HTTP+SSE do MCP 2024-11-05.',
+	mcpSseAbout: 'O transporte anterior do MCP (2024-11-05), HTTP+SSE (GET {schema}/sse, POST {schema}/messages), para clientes sem Streamable HTTP: as mesmas tools do MCP HTTP, respondidas em um fluxo de eventos.',
 	mcpWebSocketAbout: 'Model Context Protocol sobre um WebSocket por esquema ({schema}/mcp): as mesmas tools do MCP HTTP, em uma só conexão.',
 	copy: 'Copiar',
 	connection: 'Conexão',
@@ -403,6 +426,10 @@ const pt: AiTexts = {
 	failed: 'Erro',
 	noResponse: 'Execute a tool para ver sua resposta.',
 	tryIt: 'Testar',
+	openHere: 'Abrir no IDE',
+	openPage: 'Abrir no navegador',
+	list: 'Lista',
+	changesData: 'altera dados',
 	examplesCount: '{n} exemplos…',
 	oneExample: '1 exemplo',
 	someExamples: '{n} exemplos',
@@ -471,10 +498,12 @@ const fr: AiTexts = {
 	via: 'Comme l’IDE l’atteint ; un client hors de son réseau peut utiliser un autre hôte (un proxy, un nom public).',
 	legacySseOff: 'Le HTTP+SSE de MCP 2024-11-05 (GET {schema}/sse, POST {schema}/messages) n’est actif qu’avec transports.mcpHttp.legacySse.',
 	adminMcpNote: 'Le MCP de l’administration est toujours sur le port de management : chaque endpoint de /admin est une tool, exécutée avec les permissions de l’identifiant.',
+	adminMcpSession: 'Il faut une session de management : POST /sessions avec l’identifiant renvoie son token, qui expire après inactivité. Un client à en-tête fixe ne peut pas le renouveler : pour un agent, utilisez le MCP d’un schéma.',
 	httpAbout: 'API REST : une route par opération (execute, queries, script, transactions, files…), JSON dans les deux sens. Son OpenAPI la décrit.',
 	httpSseAbout: 'Server-Sent Events sur le transport http : GET {schema}/subscribe garde un flux ouvert et la gateway envoie chaque changement des entités suivies.',
 	webSocketAbout: 'JSON-RPC 2.0 sur un WebSocket par schéma : les opérations de REST comme méthodes, plus des abonnements sur le même socket. Son AsyncAPI le décrit.',
 	mcpHttpAbout: 'Model Context Protocol sur Streamable HTTP (POST {schema}/mcp), pour les agents : les opérations du schéma comme tools. Avec legacySse, aussi le HTTP+SSE de MCP 2024-11-05.',
+	mcpSseAbout: 'L’ancien transport de MCP (2024-11-05), HTTP+SSE (GET {schema}/sse, POST {schema}/messages), pour les clients sans Streamable HTTP : les mêmes tools que MCP HTTP, avec les réponses dans un flux d’événements.',
 	mcpWebSocketAbout: 'Model Context Protocol sur un WebSocket par schéma ({schema}/mcp) : les mêmes tools que MCP HTTP, sur une seule connexion.',
 	copy: 'Copier',
 	connection: 'Connexion',
@@ -489,6 +518,10 @@ const fr: AiTexts = {
 	failed: 'Erreur',
 	noResponse: 'Exécutez la tool pour voir sa réponse.',
 	tryIt: 'Essayer',
+	openHere: 'Ouvrir dans l’IDE',
+	openPage: 'Ouvrir dans le navigateur',
+	list: 'Liste',
+	changesData: 'modifie des données',
 	examplesCount: '{n} exemples…',
 	oneExample: '1 exemple',
 	someExamples: '{n} exemples',
@@ -557,10 +590,12 @@ const it: AiTexts = {
 	via: 'Come lo raggiunge l’IDE; un client fuori dalla sua rete può usare un altro host (un proxy, un nome pubblico).',
 	legacySseOff: 'L’HTTP+SSE di MCP 2024-11-05 (GET {schema}/sse, POST {schema}/messages) c’è solo con transports.mcpHttp.legacySse.',
 	adminMcpNote: 'Il MCP dell’amministrazione è sempre sulla porta di management: ogni endpoint di /admin è una tool, eseguita con i permessi della credenziale.',
+	adminMcpSession: 'Serve una sessione di management: POST /sessions con la credenziale risponde il suo token, che scade per inattività. Un client con un’intestazione fissa non può rinnovarlo: per un agente, usa l’MCP di uno schema.',
 	httpAbout: 'API REST: una rotta per operazione (execute, queries, script, transactions, files…), JSON in andata e ritorno. La descrive il suo OpenAPI.',
 	httpSseAbout: 'Server-Sent Events sul trasporto http: GET {schema}/subscribe tiene aperto uno stream e il gateway invia ogni modifica delle entità sottoscritte.',
 	webSocketAbout: 'JSON-RPC 2.0 su un WebSocket per schema: le operazioni di REST come metodi, più le sottoscrizioni sullo stesso socket. Lo descrive il suo AsyncAPI.',
 	mcpHttpAbout: 'Model Context Protocol su Streamable HTTP (POST {schema}/mcp), per agenti: le operazioni dello schema come tools. Con legacySse, anche l’HTTP+SSE di MCP 2024-11-05.',
+	mcpSseAbout: 'Il trasporto precedente di MCP (2024-11-05), HTTP+SSE (GET {schema}/sse, POST {schema}/messages), per i client senza Streamable HTTP: le stesse tools di MCP HTTP, con le risposte in un flusso di eventi.',
 	mcpWebSocketAbout: 'Model Context Protocol su un WebSocket per schema ({schema}/mcp): le stesse tools di MCP HTTP, su una sola connessione.',
 	copy: 'Copia',
 	connection: 'Connessione',
@@ -575,6 +610,10 @@ const it: AiTexts = {
 	failed: 'Errore',
 	noResponse: 'Esegui la tool per vedere la sua risposta.',
 	tryIt: 'Prova',
+	openHere: 'Apri nell’IDE',
+	openPage: 'Apri nel browser',
+	list: 'Elenco',
+	changesData: 'modifica dati',
 	examplesCount: '{n} esempi…',
 	oneExample: '1 esempio',
 	someExamples: '{n} esempi',
@@ -643,10 +682,12 @@ const de: AiTexts = {
 	via: 'So erreicht es die IDE; ein Client außerhalb ihres Netzes kann einen anderen Host nutzen (einen Proxy, einen öffentlichen Namen).',
 	legacySseOff: 'Das HTTP+SSE von MCP 2024-11-05 (GET {schema}/sse, POST {schema}/messages) gibt es nur mit transports.mcpHttp.legacySse.',
 	adminMcpNote: 'Das MCP der Administration ist immer auf dem management-Port: Jeder Endpoint von /admin ist ein Tool, das mit den Berechtigungen der Zugangsdaten läuft.',
+	adminMcpSession: 'Es braucht eine Sitzung von management: POST /sessions mit den Zugangsdaten liefert ihr Token, das bei Inaktivität abläuft. Ein Client mit festem Header kann es nicht erneuern: Für einen Agenten das MCP eines Schemas verwenden.',
 	httpAbout: 'REST API: eine Route pro Operation (execute, queries, script, transactions, files…), JSON hin und zurück. Ihr OpenAPI beschreibt sie.',
 	httpSseAbout: 'Server-Sent Events auf dem http-Transport: GET {schema}/subscribe hält einen Stream offen, und das Gateway sendet jede Änderung der abonnierten Entitäten.',
 	webSocketAbout: 'JSON-RPC 2.0 über einen WebSocket pro Schema: die Operationen von REST als Methoden, dazu Abonnements auf demselben Socket. Sein AsyncAPI beschreibt ihn.',
 	mcpHttpAbout: 'Model Context Protocol über Streamable HTTP (POST {schema}/mcp), für Agenten: die Operationen des Schemas als Tools. Mit legacySse auch das HTTP+SSE von MCP 2024-11-05.',
+	mcpSseAbout: 'Der ältere Transport von MCP (2024-11-05), HTTP+SSE (GET {schema}/sse, POST {schema}/messages), für Clients ohne Streamable HTTP: dieselben Tools wie MCP HTTP, mit den Antworten in einem Ereignisstrom.',
 	mcpWebSocketAbout: 'Model Context Protocol über einen WebSocket pro Schema ({schema}/mcp): dieselben Tools wie MCP HTTP, auf einer Verbindung.',
 	copy: 'Kopieren',
 	connection: 'Verbindung',
@@ -661,6 +702,10 @@ const de: AiTexts = {
 	failed: 'Fehler',
 	noResponse: 'Führe das Tool aus, um seine Antwort zu sehen.',
 	tryIt: 'Ausprobieren',
+	openHere: 'In der IDE öffnen',
+	openPage: 'Im Browser öffnen',
+	list: 'Liste',
+	changesData: 'ändert Daten',
 	examplesCount: '{n} Beispiele…',
 	oneExample: '1 Beispiel',
 	someExamples: '{n} Beispiele',
@@ -729,10 +774,12 @@ const nl: AiTexts = {
 	via: 'Zoals de IDE hem bereikt; een client buiten zijn netwerk kan een andere host gebruiken (een proxy, een publieke naam).',
 	legacySseOff: 'De HTTP+SSE van MCP 2024-11-05 (GET {schema}/sse, POST {schema}/messages) is er alleen met transports.mcpHttp.legacySse.',
 	adminMcpNote: 'De MCP van het beheer zit altijd op de management-poort: elk endpoint van /admin is een tool, uitgevoerd met de rechten van de inloggegevens.',
+	adminMcpSession: 'Er is een sessie van management nodig: POST /sessions met de inloggegevens geeft het token, dat bij inactiviteit verloopt. Een client met een vaste header kan het niet vernieuwen: gebruik voor een agent de MCP van een schema.',
 	httpAbout: 'REST API: een route per bewerking (execute, queries, script, transactions, files…), JSON heen en terug. Zijn OpenAPI beschrijft hem.',
 	httpSseAbout: 'Server-Sent Events op het http-transport: GET {schema}/subscribe houdt een stream open en de gateway stuurt elke wijziging van de gevolgde entiteiten.',
 	webSocketAbout: 'JSON-RPC 2.0 over een WebSocket per schema: de bewerkingen van REST als methoden, plus abonnementen op dezelfde socket. Zijn AsyncAPI beschrijft hem.',
 	mcpHttpAbout: 'Model Context Protocol over Streamable HTTP (POST {schema}/mcp), voor agents: de bewerkingen van het schema als tools. Met legacySse ook de HTTP+SSE van MCP 2024-11-05.',
+	mcpSseAbout: 'Het oudere transport van MCP (2024-11-05), HTTP+SSE (GET {schema}/sse, POST {schema}/messages), voor clients zonder Streamable HTTP: dezelfde tools als MCP HTTP, beantwoord in een stroom van events.',
 	mcpWebSocketAbout: 'Model Context Protocol over een WebSocket per schema ({schema}/mcp): dezelfde tools als MCP HTTP, op één verbinding.',
 	copy: 'Kopiëren',
 	connection: 'Verbinding',
@@ -747,6 +794,10 @@ const nl: AiTexts = {
 	failed: 'Fout',
 	noResponse: 'Voer de tool uit om zijn antwoord te zien.',
 	tryIt: 'Proberen',
+	openHere: 'Openen in de IDE',
+	openPage: 'Openen in de browser',
+	list: 'Lijst',
+	changesData: 'wijzigt gegevens',
 	examplesCount: '{n} voorbeelden…',
 	oneExample: '1 voorbeeld',
 	someExamples: '{n} voorbeelden',
@@ -815,10 +866,12 @@ const ca: AiTexts = {
 	via: 'Com l’assoleix l’IDE; un client fora de la seva xarxa pot fer servir un altre host (un proxy, un nom públic).',
 	legacySseOff: 'L’HTTP+SSE d’MCP 2024-11-05 (GET {schema}/sse, POST {schema}/messages) només hi és amb transports.mcpHttp.legacySse.',
 	adminMcpNote: 'L’MCP de l’administració és sempre al port de management: cada endpoint de /admin és una tool, que s’executa amb els permisos de la credencial.',
+	adminMcpSession: 'Necessita una sessió de management: POST /sessions amb la credencial respon el seu token, que caduca per inactivitat. Un client amb una capçalera fixa no el pot renovar: per a un agent, fes servir l’MCP d’un esquema.',
 	httpAbout: 'API REST: una ruta per operació (execute, queries, script, transactions, files…), JSON d’anada i tornada. La descriu el seu OpenAPI.',
 	httpSseAbout: 'Server-Sent Events al transport http: GET {schema}/subscribe manté un stream obert i la gateway envia cada canvi de les entitats subscrites.',
 	webSocketAbout: 'JSON-RPC 2.0 sobre un WebSocket per esquema: les operacions de REST com a mètodes, i subscripcions al mateix socket. El descriu el seu AsyncAPI.',
 	mcpHttpAbout: 'Model Context Protocol sobre Streamable HTTP (POST {schema}/mcp), per a agents: les operacions de l’esquema com a tools. Amb legacySse, també l’HTTP+SSE d’MCP 2024-11-05.',
+	mcpSseAbout: 'El transport anterior d’MCP (2024-11-05), HTTP+SSE (GET {schema}/sse, POST {schema}/messages), per a clients sense Streamable HTTP: les mateixes tools que MCP HTTP, respostes en un flux d’esdeveniments.',
 	mcpWebSocketAbout: 'Model Context Protocol sobre un WebSocket per esquema ({schema}/mcp): les mateixes tools que MCP HTTP, en una sola connexió.',
 	copy: 'Copia',
 	connection: 'Connexió',
@@ -833,6 +886,10 @@ const ca: AiTexts = {
 	failed: 'Error',
 	noResponse: 'Executa la tool per veure’n la resposta.',
 	tryIt: 'Prova',
+	openHere: 'Obre a l’IDE',
+	openPage: 'Obre al navegador',
+	list: 'Llista',
+	changesData: 'canvia dades',
 	examplesCount: '{n} exemples…',
 	oneExample: '1 exemple',
 	someExamples: '{n} exemples',
@@ -901,10 +958,12 @@ const gl: AiTexts = {
 	via: 'Como o alcanza o IDE; un cliente fóra da súa rede pode usar outro host (un proxy, un nome público).',
 	legacySseOff: 'O HTTP+SSE de MCP 2024-11-05 (GET {schema}/sse, POST {schema}/messages) só está con transports.mcpHttp.legacySse.',
 	adminMcpNote: 'O MCP da administración está sempre no porto de management: cada endpoint de /admin é unha tool, que corre cos permisos da credencial.',
+	adminMcpSession: 'Precisa unha sesión de management: POST /sessions coa credencial responde o seu token, que caduca por inactividade. Un cliente cunha cabeceira fixa non pode renovalo: para un axente, usa o MCP dun esquema.',
 	httpAbout: 'API REST: unha ruta por operación (execute, queries, script, transactions, files…), JSON de ida e volta. Descríbea o seu OpenAPI.',
 	httpSseAbout: 'Server-Sent Events no transporte http: GET {schema}/subscribe deixa un stream aberto e a gateway manda cada cambio das entidades subscritas.',
 	webSocketAbout: 'JSON-RPC 2.0 sobre un WebSocket por esquema: as operacións de REST como métodos, e subscricións no mesmo socket. Descríbeo o seu AsyncAPI.',
 	mcpHttpAbout: 'Model Context Protocol sobre Streamable HTTP (POST {schema}/mcp), para axentes: as operacións do esquema como tools. Con legacySse, tamén o HTTP+SSE de MCP 2024-11-05.',
+	mcpSseAbout: 'O transporte anterior de MCP (2024-11-05), HTTP+SSE (GET {schema}/sse, POST {schema}/messages), para clientes sen Streamable HTTP: as mesmas tools que MCP HTTP, respondidas nun fluxo de eventos.',
 	mcpWebSocketAbout: 'Model Context Protocol sobre un WebSocket por esquema ({schema}/mcp): as mesmas tools que MCP HTTP, nunha soa conexión.',
 	copy: 'Copiar',
 	connection: 'Conexión',
@@ -919,6 +978,10 @@ const gl: AiTexts = {
 	failed: 'Erro',
 	noResponse: 'Executa a tool para ver a súa resposta.',
 	tryIt: 'Probar',
+	openHere: 'Abrir no IDE',
+	openPage: 'Abrir no navegador',
+	list: 'Lista',
+	changesData: 'cambia datos',
 	examplesCount: '{n} exemplos…',
 	oneExample: '1 exemplo',
 	someExamples: '{n} exemplos',
@@ -987,10 +1050,12 @@ const eu: AiTexts = {
 	via: 'IDEak iristen duen bezala; bere saretik kanpoko bezero batek beste host bat erabil dezake (proxy bat, izen publiko bat).',
 	legacySseOff: 'MCP 2024-11-05eko HTTP+SSE (GET {schema}/sse, POST {schema}/messages) transports.mcpHttp.legacySse-rekin soilik dago.',
 	adminMcpNote: 'Administrazioaren MCPa beti management atakan dago: /admin-eko endpoint bakoitza tool bat da, kredentzialaren baimenekin exekutatzen dena.',
+	adminMcpSession: 'Management saio bat behar du: POST /sessions eskaerak, kredentzialarekin, haren tokena itzultzen du, jarduerarik gabe iraungitzen dena. Goiburu finkoa duen bezero batek ezin du berritu: agente baterako, erabili eskema baten MCPa.',
 	httpAbout: 'REST APIa: bide bat eragiketa bakoitzeko (execute, queries, script, transactions, files…), JSON joan-etorrian. Bere OpenAPIak deskribatzen du.',
 	httpSseAbout: 'Server-Sent Events http garraioan: GET {schema}/subscribe-k stream bat irekita uzten du eta gatewayak harpidetutako entitateen aldaketa bakoitza bidaltzen du.',
 	webSocketAbout: 'JSON-RPC 2.0 WebSocket baten gainean eskema bakoitzeko: RESTeko eragiketak metodo gisa, eta harpidetzak socket berean. Bere AsyncAPIak deskribatzen du.',
 	mcpHttpAbout: 'Model Context Protocol Streamable HTTP gainean (POST {schema}/mcp), agenteentzat: eskemaren eragiketak tools gisa. legacySse-rekin, MCP 2024-11-05eko HTTP+SSE ere bai.',
+	mcpSseAbout: 'MCPren aurreko garraioa (2024-11-05), HTTP+SSE (GET {schema}/sse, POST {schema}/messages), Streamable HTTP ez duten bezeroentzat: MCP HTTPren tools berberak, gertaeren jario batean erantzunda.',
 	mcpWebSocketAbout: 'Model Context Protocol WebSocket baten gainean eskema bakoitzeko ({schema}/mcp): MCP HTTPren tools berberak, konexio bakar batean.',
 	copy: 'Kopiatu',
 	connection: 'Konexioa',
@@ -1005,6 +1070,10 @@ const eu: AiTexts = {
 	failed: 'Errorea',
 	noResponse: 'Exekutatu toola bere erantzuna ikusteko.',
 	tryIt: 'Probatu',
+	openHere: 'Ireki IDEan',
+	openPage: 'Ireki nabigatzailean',
+	list: 'Zerrenda',
+	changesData: 'datuak aldatzen ditu',
 	examplesCount: '{n} adibide…',
 	oneExample: 'Adibide 1',
 	someExamples: '{n} adibide',
