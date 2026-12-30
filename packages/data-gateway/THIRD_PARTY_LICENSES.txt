@@ -10983,7 +10983,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ====================================================================================================
-lambdaorm 0.3.11 (THIRD_PARTY_NOTICES.md)
+lambdaorm 0.3.12 (THIRD_PARTY_NOTICES.md)
 ====================================================================================================
 
 # Third-party notices of lambdaorm
@@ -11025,7 +11025,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 ```
 
 ====================================================================================================
-lambdaorm-schemas 0.3.11 (THIRD_PARTY_NOTICES.md)
+lambdaorm-schemas 0.3.12 (THIRD_PARTY_NOTICES.md)
 ====================================================================================================
 
 # Third-party notices of lambdaorm-schemas

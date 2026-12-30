@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.52.2 (2026-12-30)
+
+- λORM 0.3.12, without changes in what it does: the first version of λORM published by GitHub Actions, as the image of the gateway.
+
 ### 9.52.1 (2026-12-30)
 
 - The image has the licenses of what it carries of others in `/licenses`: its crates, Oracle Instant Client, Debian.
