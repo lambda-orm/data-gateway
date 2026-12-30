@@ -4,8 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
-### Unreleased
+### 9.52.0 (2026-12-30)
 
+- **The root of each transport, in a browser, is a page to try it**: Swagger UI in `http`; every method of `webSocket`, with its parameters, an example and
+  its answer; and the tools, resources and prompts of each schema in `mcpHttp` and `mcpWebSocket`, as a list or as cards. The credential is written in the page, or the IDE that
+  opened it gives it, and stays in its memory. Who doesn't accept `text/html` gets what it got before.
+- **The MCP of management also by WebSocket and by HTTP+SSE**: `ws://…/admin/mcp`, and `GET /admin/sse` with
+  `POST /admin/messages`, with the session of management; they close when it ends. `GET /admin` tells them (`mcp`).
+- The page of `mcpHttp` with `?transport=sse` goes by its HTTP+SSE (`legacySse`).
+- **Swagger shows the events of `subscribe` as they come**, in a panel that closes the stream: before, it waited for an end that never came. With
+  `?tag=subscriptions` it has only that operation.
+- **`transports.<t>.publicUrl`**: where who is outside reaches the transport. `GET /transports` tells it, with `page`, and the IDE opens it.
+- `asyncapi.json` has the methods of the WebSocket with their parameters and an example (`x-methods`).
 - **The documentation an agent reads** (`docs_search`, `docs_read`, `lambdaorm://docs/…`) is the one of the wiki of today: the options the gateway
   doesn't read yet are marked, the defaults are those of the code, and it has the procedures and functions, `POST /call`, the interactive transactions
   by REST and the methods of WebSocket that it lacked. Nine pages more: the domain and the infrastructure of the `lambdaORM.yaml`, views and roles, and

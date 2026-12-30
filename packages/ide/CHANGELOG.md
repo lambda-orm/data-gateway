@@ -1,5 +1,20 @@
 # Changelog
 
+### 1.50.0 (2026-12-30)
+
+- **Each endpoint opens in a tab of the IDE or in one of the browser**, in Interfaces, Endpoints, with the credential of the
+  connection: Swagger for HTTP and HTTP SSE, the methods of the WebSocket, and the tools, resources and prompts of MCP over each
+  of its transports, as a list or as cards. In the IDE, the filter, the view, Execute and Clear are those of the bar over the
+  tabs; they replace the former testers of the WebSocket and of MCP. In the browser it needs the gateway 9.52.0 and, where it
+  doesn't reach the host of the connection, `transports.<t>.publicUrl`; the desktop app opens it without the credential.
+- **Each MCP is in the tree**, in Interfaces, AI, MCP, instead of in a list to choose from: that of the administration and one
+  for each schema the credential may use, with its Connection (its URLs and the configuration of a client), Tools, Resources
+  and Prompts. That of the administration also by HTTP SSE and by WebSocket, with the gateway 9.52.0.
+- **MCP HTTP SSE is an endpoint of its own**, when the gateway has `transports.mcpHttp.legacySse`.
+- **Fixed: the Swagger of an endpoint called the operations of a schema without its route** (404): it has a server for each schema.
+- **The definition of HTTP SSE** has only its operation, and shows the events as they come; before, executing it never ended.
+- The URLs of the endpoints and their examples are the public ones, when the gateway tells them.
+
 ### 1.49.0 (2026-12-30)
 
 - **Limits of a role**: the rows of a read with those of its includes, its largest answer, the queries per minute of each user and the most time of a query, besides its rows. They need the gateway
