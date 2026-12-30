@@ -1,5 +1,11 @@
 # @lambdaorm/ui
 
+## 0.21.1
+
+### Patch Changes
+
+- 645f33c: The package has the licenses of what it carries of others: `THIRD_PARTY_NOTICES.md` and a `THIRD_PARTY_LICENSES.txt` in each build.
+
 ## 0.21.0
 
 ### Minor Changes
