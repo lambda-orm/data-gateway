@@ -16,6 +16,9 @@ pub struct RoleConfig {
     pub actions: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
+    /// the rows a read brings, with those of all its includes
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_total_rows: Option<u64>,
     /// the most bytes of an answer, as JSON
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "size_limit")]
     pub max_bytes: Option<u64>,

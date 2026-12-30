@@ -18,11 +18,11 @@ import { describePermission } from './permissions'
 interface Listed<T> { name: string, config?: T, source: 'yaml' | 'state', inYaml: boolean, agent?: boolean, removed?: boolean, updatedAt?: string, updatedBy?: string }
 interface ShownUser { roles: string[], context?: Record<string, string | number | boolean>, password: boolean, keys: string[] }
 /** what the gateway adds to a role of λORM: none of its stages, the stage of the schema */
-interface SchemaRole { stages?: string[], actions: string[], maxRows?: number, maxBytes?: number, maxQueriesPerMinute?: number, timeout?: number, approval?: 'writes' }
+interface SchemaRole { stages?: string[], actions: string[], maxRows?: number, maxTotalRows?: number, maxBytes?: number, maxQueriesPerMinute?: number, timeout?: number, approval?: 'writes' }
 
 /** the limits of a role as they are written in its form: a size as 1MB, a time as 10s; empty, no limit */
-interface LimitsDraft { maxRows: string, maxBytes: string, maxQueriesPerMinute: string, timeout: string }
-const LIMITS = ['maxRows', 'maxBytes', 'maxQueriesPerMinute', 'timeout'] as const
+interface LimitsDraft { maxRows: string, maxTotalRows: string, maxBytes: string, maxQueriesPerMinute: string, timeout: string }
+const LIMITS = ['maxRows', 'maxTotalRows', 'maxBytes', 'maxQueriesPerMinute', 'timeout'] as const
 /** the largest unit that says it exactly */
 const inUnits = (value: number, units: [string, number][]): string => {
 	const [unit, size] = units.find(([, n]) => value % n === 0) ?? ['', 1]
@@ -32,10 +32,11 @@ const sizeText = (bytes: number): string => inUnits(bytes, [['GB', 1024 ** 3], [
 const timeText = (ms: number): string => inUnits(ms, [['h', 3_600_000], ['m', 60_000], ['s', 1000], ['ms', 1]])
 const limitText = (key: typeof LIMITS[number], value?: number): string => !value ? '' : key === 'maxBytes' ? sizeText(value) : key === 'timeout' ? timeText(value) : String(value)
 const limitsOf = (config?: SchemaRole): LimitsDraft => Object.fromEntries(LIMITS.map(k => [k, limitText(k, config?.[k])])) as unknown as LimitsDraft
-const LIMIT_EXAMPLES: LimitsDraft = { maxRows: '1000', maxBytes: '1MB', maxQueriesPerMinute: '100', timeout: '10s' }
+const LIMIT_EXAMPLES: LimitsDraft = { maxRows: '1000', maxTotalRows: '10000', maxBytes: '1MB', maxQueriesPerMinute: '100', timeout: '10s' }
 /** the limits of a role in one line of the list */
 const limitsShown = (c: SchemaRole | undefined, s: SecurityTexts): string => [
 	c?.maxRows && `${s.maxRows}: ${c.maxRows}`,
+	c?.maxTotalRows && `${s.maxTotalRows}: ${c.maxTotalRows}`,
 	c?.maxBytes && sizeText(c.maxBytes),
 	c?.maxQueriesPerMinute && fill(s.perMinute, { count: String(c.maxQueriesPerMinute) }),
 	c?.timeout && timeText(c.timeout)

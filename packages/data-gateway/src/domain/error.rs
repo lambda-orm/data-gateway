@@ -342,6 +342,9 @@ impl From<lambdaorm::Error> for GatewayError {
             lambdaorm::Error::TooManyRows { entity, max_rows } => {
                 Some(json!({ "entity": entity, "maxRows": max_rows }))
             }
+            lambdaorm::Error::TooManyTotalRows { entity, max_total_rows } => {
+                Some(json!({ "entity": entity, "maxTotalRows": max_total_rows }))
+            }
             _ => None,
         };
         let mut name = name.to_owned();

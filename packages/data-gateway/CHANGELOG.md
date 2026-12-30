@@ -6,10 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Unreleased
 
-- **Limits by role**, besides `maxRows`: `maxBytes`, the largest answer (`413 ResponseTooLargeError`); `maxQueriesPerMinute`, of each user and by every
+- **Limits by role**, besides `maxRows`: `maxTotalRows`, the rows of a read with those of its includes (`422 TooManyRowsError`); `maxBytes`, the largest answer (`413 ResponseTooLargeError`); `maxQueriesPerMinute`, of each user and by every
   transport together (`429 TooManyQueriesError`, with `Retry-After`); and `timeout`, the most time of a query (`504 TimeoutError`). `whoami` tells them.
 - **Of several roles in a schema, the least restrictive limit applies**, also `maxRows`: before, that of the role it was working with. If one of its
   roles doesn't have a limit, the user has none.
+- **A query that passes its time ends in the database too** (PostgreSQL, MySQL, MariaDB, SQL Server, Oracle): before, it went on to its end and
+  kept its connection, and a few of them left the others without any.
 - `Retry-After` says the seconds to wait when they are known.
 
 ### 9.50.0 (2026-12-29)

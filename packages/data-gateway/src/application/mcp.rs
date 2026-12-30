@@ -401,12 +401,14 @@ pub(crate) fn failure(error: &GatewayError) -> Value {
         structured.insert("details".into(), details.clone());
     }
     let hint = if error.name == "TooManyRowsError" {
-        let max = error
-            .details
-            .as_ref()
-            .and_then(|d| d.get("maxRows"))
-            .map_or("n".to_owned(), Value::to_string);
-        format!(" Use .page(1, {max}) (or a smaller page), aggregate with map/count, or filter the query more.")
+        let detail = |key: &str| error.details.as_ref().and_then(|d| d.get(key));
+        if detail("maxTotalRows").is_some() {
+            " Ask for a smaller page (.page(1, n)) or for fewer includes, aggregate with map/count, or filter the query more."
+                .to_owned()
+        } else {
+            let max = detail("maxRows").map_or("n".to_owned(), Value::to_string);
+            format!(" Use .page(1, {max}) (or a smaller page), aggregate with map/count, or filter the query more.")
+        }
     } else {
         String::new()
     };

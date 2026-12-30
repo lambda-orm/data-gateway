@@ -189,6 +189,7 @@ orm:
 | `stages` | the stages it may use; the first, the one of who doesn't choose; `'*'` every one of the schema | the stage of the schema (`orm.schemas[].stage`, or its first) |
 | `actions` | the [actions](#permissions) of the schema it may do (`script`, `stage.import`, `domain.write`…) | none |
 | `maxRows` | the most rows a read may bring (`options.maxRows`: fewer, never more); since 8.2.0 on every read, one more is `422 TooManyRowsError` | no limit |
+| `maxTotalRows` | the most rows a read may bring from the databases, with those of all its includes (`options.maxTotalRows`: fewer, never more); one more is `422 TooManyRowsError`, and the rest is not read | no limit |
 | `maxBytes` | the largest answer, measured as JSON whatever its format: bytes, or `512KB`, `1MB`; more is `413 ResponseTooLargeError` | no limit |
 | `maxQueriesPerMinute` | the queries each user may run in a minute (1 to 100 000), by every transport together; one more is `429 TooManyQueriesError`, with `Retry-After` | no limit |
 | `timeout` | the most time of a query: ms, or `500ms`, `10s`, `1m`; more is `504 TimeoutError`. Never more than `server.timeout` | `server.timeout` |
@@ -199,9 +200,14 @@ orm:
 - **What counts as a query:** `execute` (also in streaming and in a transaction), a named query, a procedure, a script (one, whatever it runs
   inside) and an export, whose rows have the other limits too. Not a plan, the schema, nor the notices of changes. The count is in the memory of each gateway: with several
   instances, each one has its own.
+- **`maxRows` or `maxTotalRows`:** 1000 customers with their orders and the lines of each are 1000 rows for the first and
+  tens of thousands for the second. A row that many share (the supplier of many products) counts each time it is read, not
+  each time it is shown.
 - **`maxBytes`** doesn't apply to writes. In streaming, and in the binary format of a large read, the error comes after some rows. A script or a
   procedure over it has run: what it wrote is written.
-- **`timeout`** also counts in streaming, from its start to its last row. The database may go on with the query a while, with its connection.
+- **`timeout`** also counts in streaming, from its start to its last row. When it passes, PostgreSQL, MySQL, MariaDB,
+  SQL Server and Oracle also end it in the database (Oracle, one that waits for a lock only when the lock is released, and
+  it writes nothing); in others it may go on for a while.
 - **`maxRows` holds for every read** (8.2.0; before, only across sources): the database brings at most `maxRows + 1`
   rows and one more is `422 TooManyRowsError` (`details: { entity, maxRows }`), never a cut in silence. A read of such a
   role that answered every row before 8.2.0 now answers `422`: ask for a page (`.page(1, n)`).
@@ -221,7 +227,7 @@ orm:
 | --- | --- | --- |
 | Given as | `ilusor.crm.company` | `admin` |
 | What it does with the data | the role of λORM (`lambdaORM.yaml`) | nothing |
-| `stages`, `maxRows`, `maxBytes`, `maxQueriesPerMinute`, `timeout`, `approval` | `orm.schemas[].authorization.roles` | — |
+| `stages`, `maxRows`, `maxTotalRows`, `maxBytes`, `maxQueriesPerMinute`, `timeout`, `approval` | `orm.schemas[].authorization.roles` | — |
 | `actions` | those of the schema | those of the gateway: `roles`, `observability`, `persist`, `schema.admin`, `session.admin`, `settings` |
 
 ## What λORM decides {#views}
@@ -461,6 +467,7 @@ sessions of `management` (login, logout) and the queue (`executeQueued`) are not
 | Size of a body | `server.requestBodySize` | `413` |
 | Size of an answer | `server.maxResponseBytes` | `413`: use `.page(1, n)` or aggregate in the query (since 8.2.0 checked while it is serialized) |
 | Rows of a read (8.2.0) | the `maxRows` of the [role](#roles), `options.maxRows` | `422 TooManyRowsError` (`details: { entity, maxRows }`) |
+| Rows of a read with its includes | the `maxTotalRows` of the [role](#roles), `options.maxTotalRows` | `422 TooManyRowsError` (`details: { entity, maxTotalRows }`) |
 | Size of an answer, by role | the `maxBytes` of the [role](#roles) | `413 ResponseTooLargeError` (`details: { maxBytes }`) |
 | Queries of a user in a minute | the `maxQueriesPerMinute` of the [role](#roles) | `429 TooManyQueriesError` with `Retry-After` (`details: { maxQueriesPerMinute, retryAfter }`) |
 | Time of a query, by role | the `timeout` of the [role](#roles) | `504 TimeoutError` (`details: { timeout }`) |

@@ -180,6 +180,9 @@ impl Principal {
 pub struct RoleLimits {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_rows: Option<u64>,
+    /// with those of its includes
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_total_rows: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -191,11 +194,12 @@ pub struct RoleLimits {
 
 impl RoleLimits {
     /// The names of the limits, as the configuration and `whoami` write them
-    pub const KEYS: [&'static str; 4] = ["maxRows", "maxBytes", "maxQueriesPerMinute", "timeout"];
+    pub const KEYS: [&'static str; 5] = ["maxRows", "maxTotalRows", "maxBytes", "maxQueriesPerMinute", "timeout"];
 
     pub fn of(config: &super::config::RoleConfig) -> Self {
         RoleLimits {
             max_rows: config.max_rows,
+            max_total_rows: config.max_total_rows,
             max_bytes: config.max_bytes,
             max_queries_per_minute: config.max_queries_per_minute,
             timeout: config.timeout,
@@ -207,6 +211,7 @@ impl RoleLimits {
         let most = |a: Option<u64>, b: Option<u64>| Some(a?.max(b?));
         RoleLimits {
             max_rows: most(self.max_rows, other.max_rows),
+            max_total_rows: most(self.max_total_rows, other.max_total_rows),
             max_bytes: most(self.max_bytes, other.max_bytes),
             max_queries_per_minute: most(self.max_queries_per_minute, other.max_queries_per_minute),
             timeout: most(self.timeout, other.timeout),

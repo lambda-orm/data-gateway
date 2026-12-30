@@ -41,6 +41,7 @@ authorization:
     leo: { roles: [ docs.few.reader ], keys: [ { name: leo, value: leo-key-0123456789 } ] }
     two: { roles: [ docs.fewer.reader, docs.few.reader ], keys: [ { name: two, value: two-key-0123456789 } ] }
     small: { roles: [ docs.small.reader ], keys: [ { name: small, value: small-key-0123456789 } ] }
+    wide: { roles: [ docs.wide.reader ], keys: [ { name: wide, value: wide-key-0123456789 } ] }
     owner: { roles: [ docs.default ], keys: [ { name: owner, value: owner-key-0123456789 } ] }
 authentication:
   methods: [ { adapter: local, type: apikey, header: X-Api-Key } ]
@@ -58,14 +59,17 @@ impl Gateway {
         let schema = json!({
             "domain": { "entities": [{ "name": "Items", "primaryKey": ["id"], "properties": [
                 { "name": "id", "type": "integer", "required": true }, { "name": "text", "length": 200 }
-            ] }] },
+            ], "relations": [{ "name": "parts", "type": "manyToOne", "from": "id", "entity": "Parts", "to": "itemId" }] },
+            { "name": "Parts", "primaryKey": ["id"], "properties": [
+                { "name": "id", "type": "integer", "required": true }, { "name": "itemId", "type": "integer" }
+            ], "relations": [{ "name": "item", "from": "itemId", "entity": "Items", "to": "id" }] }] },
             "application": { "projects": [{ "name": "app", "content": [
                 { "name": "all", "type": "query", "signature": "all()", "body": "Items.sort(p => p.id)" },
                 { "name": "howMany", "type": "query", "signature": "howMany()", "body": "Items.map(p => { n: count(1) })" }
             ] }] },
             "infrastructure": {
                 "paths": { "state": dir.join("state").to_string_lossy() },
-                "views": [view("few"), view("fewer"), view("small")],
+                "views": [view("few"), view("fewer"), view("small"), view("wide")],
                 "mappings": [{ "name": "main" }],
                 "sources": [{ "name": "main", "dialect": "SQLjs", "mapping": "main",
                               "connection": { "file": dir.join("docs.sqlite").to_string_lossy() } }],
@@ -87,6 +91,12 @@ impl Gateway {
             .collect();
         let rows = h3lp::Value::from_json(&json!(rows).to_string()).unwrap();
         orm.execute("Items.bulkInsert()", rows, &options).await.unwrap();
+        // three of each item
+        let parts: Vec<Value> = (0..300)
+            .map(|i| json!({ "id": i + 1, "itemId": i % 100 + 1 }))
+            .collect();
+        let parts = h3lp::Value::from_json(&json!(parts).to_string()).unwrap();
+        orm.execute("Parts.bulkInsert()", parts, &options).await.unwrap();
         orm.end().await.unwrap();
         let (http, mcp) = (free_port(), free_port());
         let config = format!(
@@ -94,6 +104,7 @@ impl Gateway {
              \x20         few: {{ actions: [ script, transaction ], maxQueriesPerMinute: 4, maxRows: 10 }}\n\
              \x20         fewer: {{ maxQueriesPerMinute: 2, maxRows: 5, maxBytes: 1KB }}\n\
              \x20         small: {{ actions: [ script, transaction ], maxBytes: 2KB, timeout: 20s }}\n\
+             \x20         wide: {{ maxTotalRows: 30 }}\n\
              transports:\n  http: {{ port: {http} }}\n  mcpHttp: {{ port: {mcp} }}\n{CONFIG}",
             workspace.display()
         );
@@ -306,4 +317,38 @@ async fn an_answer_has_its_size_in_every_format() {
     assert_eq!(gateway.status("small", &rollback, json!({})).await, 200);
     // the owner has no limit
     assert_eq!(gateway.status("owner", "execute", query(all)).await, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rows_of_the_includes_have_a_limit_too() {
+    let gateway = Gateway::start().await;
+    assert_eq!(gateway.whoami("wide").await["maxTotalRows"], 30);
+    let items = |n: u64| format!("Items.include(p => p.parts).page(1, {n})");
+    // 7 items and their 21 parts; 8 and 24
+    for accept in [JSON, LINES, BINARY] {
+        assert_eq!(
+            gateway
+                .post("wide", "execute", accept, &query(&items(7)))
+                .await
+                .status(),
+            200,
+            "{accept}"
+        );
+    }
+    let response = gateway.post("wide", "execute", JSON, &query(&items(8))).await;
+    assert_eq!(response.status(), 422);
+    let error: Value = serde_json::from_str(&response.text().await.unwrap()).unwrap();
+    assert_eq!(error["error"], "TooManyRowsError");
+    assert_eq!(error["details"], json!({ "entity": "Items", "maxTotalRows": 30 }));
+    assert_eq!(gateway.tool_error("wide", &items(8)).await.unwrap()["status"], 422);
+    // in streaming, the error is the last line
+    let lines = gateway.post("wide", "execute", LINES, &query(&items(8))).await;
+    let text = lines.text().await.unwrap();
+    assert!(text.lines().last().unwrap().contains("TooManyRowsError"), "{text}");
+    // who asks may ask for less, never for more
+    for (n, asked, expected) in [(2, 5, 422), (1, 5, 200), (8, 1000, 422)] {
+        let body = json!({ "query": items(n), "options": { "maxTotalRows": asked } });
+        assert_eq!(gateway.status("wide", "execute", body).await, expected, "{n} {asked}");
+    }
+    assert_eq!(gateway.status("owner", "execute", query(&items(100))).await, 200);
 }

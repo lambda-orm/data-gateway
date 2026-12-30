@@ -188,13 +188,13 @@ const OLD_ROLE_KEYS: &[(&str, &str)] = &[
     ),
 ];
 
-/// What the gateway adds to a role of λORM of a schema: `{ stages, actions, maxRows, maxBytes,
+/// What the gateway adds to a role of λORM of a schema: `{ stages, actions, maxRows, maxTotalRows, maxBytes,
 /// maxQueriesPerMinute, timeout, approval }`
 pub fn read_role(raw: &Value, at: &str, issues: &mut Vec<String>) -> Option<RoleConfig> {
     let before = issues.len();
     let Some(raw) = raw.as_object() else {
         issues.push(format!(
-            "{at} must be {{ stages, actions, maxRows, maxBytes, maxQueriesPerMinute, timeout, approval }}"
+            "{at} must be {{ stages, actions, maxRows, maxTotalRows, maxBytes, maxQueriesPerMinute, timeout, approval }}"
         ));
         return None;
     };
@@ -233,6 +233,7 @@ pub fn read_role(raw: &Value, at: &str, issues: &mut Vec<String>) -> Option<Role
             .ok()
     };
     role.max_rows = limit("maxRows", rows);
+    role.max_total_rows = limit("maxTotalRows", rows);
     role.max_bytes = limit("maxBytes", read_size_limit);
     role.max_queries_per_minute = limit("maxQueriesPerMinute", read_queries_limit);
     role.timeout = limit("timeout", read_time_limit);
@@ -425,9 +426,10 @@ mod tests {
         );
         assert!(issues.is_empty(), "{issues:?}");
         assert_eq!(role.unwrap().max_rows, Some(100));
-        let limits = json!({ "maxRows": "1000", "maxBytes": "1MB", "maxQueriesPerMinute": 100, "timeout": "10s" });
+        let limits = json!({ "maxRows": "1000", "maxTotalRows": 5000, "maxBytes": "1MB", "maxQueriesPerMinute": 100, "timeout": "10s" });
         let role = read_role(&limits, "role", &mut issues).unwrap();
         assert_eq!((role.max_rows, role.max_bytes), (Some(1000), Some(1024 * 1024)));
+        assert_eq!(role.max_total_rows, Some(5000));
         assert_eq!((role.max_queries_per_minute, role.timeout), (Some(100), Some(10_000)));
         // as the state keeps it
         let kept = serde_json::to_value(&role).unwrap();

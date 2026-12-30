@@ -443,7 +443,8 @@ impl ServedSchema {
             .map(|g| g.limits)
             .reduce(RoleLimits::least_restrictive)
             .unwrap_or_default();
-        let max_rows = match (options.max_rows, limits.max_rows) {
+        // who asks may ask for less than its role, never for more
+        let least = |asked: Option<u64>, of_role: Option<u64>| match (asked, of_role) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
@@ -452,7 +453,8 @@ impl ServedSchema {
         // the context is of the identity, never of the request
         options.context = Some(Value::Object(identity_context(&ctx.principal)));
         options.actor = Some(Value::Object(ctx.principal.actor.clone()));
-        options.max_rows = max_rows;
+        options.max_rows = least(options.max_rows, limits.max_rows);
+        options.max_total_rows = least(options.max_total_rows, limits.max_total_rows);
         let scope = Scope {
             view: grant.view.clone(),
             views: grants.iter().map(|g| g.view.clone()).collect(),

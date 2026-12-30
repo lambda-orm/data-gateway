@@ -531,7 +531,7 @@ to upload and read.
 | `files.storages.<name>` | — | (9.8.0) `type: s3` (`bucket`, `region`, `endpoint`, `accessKeyId`, `secretAccessKey`) or `type: azureBlob` (`account`, `container`, `accountKey`, `endpoint`); `prefix`, `maxBytes` (10MB), `types`, `expires` (5m) — [files](#files) |
 | `files.properties.<Entity.property>` | — | (9.8.0) the storage of its files; also `orm.schemas[].files` |
 | `authorization.roles.<name>` | — | (6.0.0) a role of the administration: `actions` (`roles`, `observability`, `persist`, `schema.admin`, `session.admin`; `'*'`) — [roles](Security.md#roles) |
-| `orm.schemas[].authorization.roles.<view.role>` | — | (6.0.0) by `view.role` or by view: `stages` (`'*'` every one), `actions` (`'*'`, `<prefix>.*`), `maxRows`, `maxBytes`, `maxQueriesPerMinute`, `timeout`, `approval` — [roles of a schema](Security.md#roles) |
+| `orm.schemas[].authorization.roles.<view.role>` | — | (6.0.0) by `view.role` or by view: `stages` (`'*'` every one), `actions` (`'*'`, `<prefix>.*`), `maxRows`, `maxTotalRows`, `maxBytes`, `maxQueriesPerMinute`, `timeout`, `approval` — [roles of a schema](Security.md#roles) |
 | `orm.schemas[].authorization.context.<key>` | — | (6.0.0) `query`, `ttl` (`60`): a key of the context the client chooses, checked — [the context](Security.md#context) |
 | `orm.schemas[].stage` | — | (4.4.0) the stage of a role without `stages` |
 | `state.source` | the SQLite of the volume | (4.4.0) `dialect` (`SQLite`, `PostgreSQL`, `MySQL`, `MariaDB`, `SqlServer`, `Oracle`) and `connection` — [the state](#state) |

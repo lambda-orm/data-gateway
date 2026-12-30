@@ -139,6 +139,7 @@ Others say how it runs:
 | `options` | What it does |
 | --- | --- |
 | `maxRows` | a read gives at most these rows; one more is an error |
+| `maxTotalRows` | a read brings at most these rows, with those of its includes; one more is an error |
 | `includeCacheSize` | how many children of includes of one a read keeps, so as not to read them again (200 000; `0`, none) |
 | `maxConnections`, `maxConnectionsPerSource` | how many connections the query takes at once, in all and of each source; with more, its includes are read in parallel. Without them, those the pools have free |
 | `transactional` | `true` in a transaction, `false` without one (each sentence commits on its own). Without it, λORM decides: a write of an aggregate and a script, yes; a read, no |
