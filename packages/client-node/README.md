@@ -1,7 +1,7 @@
 # @lambdaorm/data-gateway-client-node
 
 [![npm version](https://img.shields.io/npm/v/@lambdaorm/data-gateway-client-node.svg)](https://www.npmjs.com/package/@lambdaorm/data-gateway-client-node)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![License: Elastic-2.0](https://img.shields.io/badge/License-Elastic--2.0-blue.svg)](https://www.elastic.co/licensing/elastic-license)
 
 The Node client of the [λORM Data Gateway](https://lambda-orm.github.io/wiki/data-gateway/). One API, five transports:
 the scheme of the connection string chooses REST, WebSocket or MCP, and the same query gives the same result, and the
@@ -184,4 +184,5 @@ gateway (`scripts/ci-local.sh clients` in the repository).
 
 ## License
 
-[MIT](https://opensource.org/licenses/MIT)
+[Elastic License 2.0](https://www.elastic.co/licensing/elastic-license): free to use, modify and redistribute, also in commercial products and in
+production; not to provide it to third parties as a hosted or managed service. The versions published before under the MIT License keep it.

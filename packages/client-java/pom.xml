@@ -13,8 +13,8 @@
   <url>https://lambda-orm.github.io/wiki/data-gateway/ClientJava/</url>
   <licenses>
     <license>
-      <name>MIT</name>
-      <url>https://opensource.org/licenses/MIT</url>
+      <name>Elastic-2.0</name>
+      <url>https://www.elastic.co/licensing/elastic-license</url>
     </license>
   </licenses>
   <developers>

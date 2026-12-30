@@ -1,6 +1,6 @@
 THIRD-PARTY LICENSES
 
-dgw contains the software listed here, each under its own license. dgw itself is under the MIT License,
+dgw contains the software listed here, each under its own license. dgw itself is under the Elastic License 2.0,
 which does not apply to this software. Where a license gives a choice, the permissive one is taken (never the GPL or the LGPL).
 
 ====================================================================================================

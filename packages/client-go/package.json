@@ -3,7 +3,7 @@
 	"version": "0.14.0",
 	"private": true,
 	"description": "Go client of the λORM Data Gateway (module github.com/lambda-orm/data-gateway/packages/client-go); not on npm: these scripts only let pnpm -r build, lint and test it",
-	"license": "MIT",
+	"license": "Elastic-2.0",
 	"scripts": {
 		"build": "go build ./...",
 		"lint": "test -z \"$(gofmt -l .)\" || { gofmt -l .; exit 1; } && go vet ./...",

@@ -2,7 +2,7 @@
 """The third-party licenses of the gateway (crates) and of dgw (modules of Go).
 
   scripts/licenses.py          writes THIRD_PARTY_LICENSES.txt in packages/data-gateway and packages/cli
-  scripts/licenses.py check    fails if they are out of date, if a license can't go in them, or if a client lacks its LICENSE
+  scripts/licenses.py check    fails if they are out of date, if a license can't go in them, or if the LICENSE of a client is not that of the root
 
 Those of @lambdaorm/ui and the IDE are written by their builds (scripts/viteLicenses.mjs).
 """
@@ -127,10 +127,12 @@ def build(what, license, packages):
 
 errors = []
 built = {RUST / 'THIRD_PARTY_LICENSES.txt': build('The gateway', 'Elastic License 2.0', crates(errors)),
-         CLI / 'THIRD_PARTY_LICENSES.txt': build('dgw', 'MIT License', modules(errors))}
+         CLI / 'THIRD_PARTY_LICENSES.txt': build('dgw', 'Elastic License 2.0', modules(errors))}
 if sys.argv[1:] == ['check']:
     errors += [f'{f.relative_to(ROOT)} is out of date: scripts/licenses.py' for f, (content, *_) in built.items() if not f.exists() or f.read_text('utf8') != content]
-    errors += [f'packages/{c}/LICENSE is missing' for c in CLIENTS if not (ROOT / 'packages' / c / 'LICENSE').exists()]
+    own = (ROOT / 'LICENSE').read_bytes()
+    copies = [ROOT / 'packages' / c / 'LICENSE' for c in CLIENTS]
+    errors += [f'{f.relative_to(ROOT)}: missing, or not the LICENSE of the root' for f in copies if not f.exists() or f.read_bytes() != own]
 else:
     for f, (content, count, without) in built.items():
         f.write_text(content, 'utf8')

@@ -18,8 +18,8 @@
   <url>https://github.com/lambda-orm/data-gateway/tree/main/packages/client-java/jpa</url>
   <licenses>
     <license>
-      <name>MIT</name>
-      <url>https://opensource.org/licenses/MIT</url>
+      <name>Elastic-2.0</name>
+      <url>https://www.elastic.co/licensing/elastic-license</url>
     </license>
   </licenses>
   <developers>
