@@ -3,7 +3,8 @@
 # ConfigMap): what changes between them comes from the environment, and nothing secret is written here.
 #   POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD   the database (a Secret in Kubernetes)
 #   LAB_ADMIN_KEY, LAB_READER_KEY                                                 the API keys of the users (a Secret)
-#   DATA_GATEWAY_HTTP_PORT, _MCP_HTTP_PORT, _WS_PORT, _MANAGEMENT_PORT            a transport without its port is not exposed
+#   DATA_GATEWAY_HTTP_PORT, _MCP_HTTP_PORT, _MCP_WS_PORT, _WS_PORT, _MANAGEMENT_PORT            a transport without its port is not exposed
+#   DATA_GATEWAY_HTTP_URL, _MCP_HTTP_URL, _WS_URL, _MCP_WS_URL                                where a browser reaches each transport: what the IDE opens
 orm:
   workspacePath: /workspace
   schemas:
@@ -45,10 +46,18 @@ authentication:
 transports:
   http:
     port: $DATA_GATEWAY_HTTP_PORT
+    publicUrl: $DATA_GATEWAY_HTTP_URL
   mcpHttp:
     port: $DATA_GATEWAY_MCP_HTTP_PORT
+    publicUrl: $DATA_GATEWAY_MCP_HTTP_URL
+    # also the older HTTP+SSE of MCP, on the same port
+    legacySse: true
+  mcpWebSocket:
+    port: $DATA_GATEWAY_MCP_WS_PORT
+    publicUrl: $DATA_GATEWAY_MCP_WS_URL
   webSocket:
     port: $DATA_GATEWAY_WS_PORT
+    publicUrl: $DATA_GATEWAY_WS_URL
   # the API of the IDE: only inside the network of the lab (the compose network, the cluster), never published
   management:
     port: $DATA_GATEWAY_MANAGEMENT_PORT

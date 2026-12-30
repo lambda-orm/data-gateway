@@ -16,6 +16,7 @@ PORT_FORWARD := 29291
 export LAB_HTTP_PORT ?= 19691
 export LAB_MCP_PORT ?= 19693
 export LAB_WS_PORT ?= 19694
+export LAB_MCP_WS_PORT ?= 19695
 export LAB_IDE_PORT ?= 19698
 
 .PHONY: local-up local-down local-logs local-test local-keys \
