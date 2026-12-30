@@ -18,7 +18,7 @@ services:
       timeout: 5s
       retries: 30
   data-gateway:
-    image: ${DATA_GATEWAY_IMAGE:-flaviorita/data-gateway:latest}
+    image: ${DATA_GATEWAY_IMAGE:-flaviorita/data-gateway:9.51.0}
     depends_on:
       postgres:
         condition: service_healthy

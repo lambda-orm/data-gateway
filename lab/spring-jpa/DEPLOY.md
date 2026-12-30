@@ -91,7 +91,7 @@ docker compose exec postgres psql -U shop -d shop
 | Contenedor | Qué es | Puerto |
 | --- | --- | --- |
 | `lambdaorm-spring-jpa-lab-postgres-1` | Postgres 16 (`shop`, `shop_hibernate`) | 55462 |
-| `lambdaorm-spring-jpa-lab-data-gateway-1` | La gateway (`DATA_GATEWAY_IMAGE`, por defecto `flaviorita/data-gateway:latest`) | 19591 REST, 19592 management |
+| `lambdaorm-spring-jpa-lab-data-gateway-1` | La gateway (`DATA_GATEWAY_IMAGE`, por defecto `flaviorita/data-gateway:9.51.0`) | 19591 REST, 19592 management |
 
 La aplicación de Spring no es un contenedor del lab: corre dentro de Maven (en Docker, red del host) mientras dura
 cada corrida, en un puerto al azar.
