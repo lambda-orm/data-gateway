@@ -18,7 +18,29 @@ import { describePermission } from './permissions'
 interface Listed<T> { name: string, config?: T, source: 'yaml' | 'state', inYaml: boolean, agent?: boolean, removed?: boolean, updatedAt?: string, updatedBy?: string }
 interface ShownUser { roles: string[], context?: Record<string, string | number | boolean>, password: boolean, keys: string[] }
 /** what the gateway adds to a role of λORM: none of its stages, the stage of the schema */
-interface SchemaRole { stages?: string[], actions: string[], maxRows?: number, approval?: 'writes' }
+interface SchemaRole { stages?: string[], actions: string[], maxRows?: number, maxTotalRows?: number, maxBytes?: number, maxQueriesPerMinute?: number, timeout?: number, approval?: 'writes' }
+
+/** the limits of a role as they are written in its form: a size as 1MB, a time as 10s; empty, no limit */
+interface LimitsDraft { maxRows: string, maxTotalRows: string, maxBytes: string, maxQueriesPerMinute: string, timeout: string }
+const LIMITS = ['maxRows', 'maxTotalRows', 'maxBytes', 'maxQueriesPerMinute', 'timeout'] as const
+/** the largest unit that says it exactly */
+const inUnits = (value: number, units: [string, number][]): string => {
+	const [unit, size] = units.find(([, n]) => value % n === 0) ?? ['', 1]
+	return `${value / size}${unit}`
+}
+const sizeText = (bytes: number): string => inUnits(bytes, [['GB', 1024 ** 3], ['MB', 1024 ** 2], ['KB', 1024]])
+const timeText = (ms: number): string => inUnits(ms, [['h', 3_600_000], ['m', 60_000], ['s', 1000], ['ms', 1]])
+const limitText = (key: typeof LIMITS[number], value?: number): string => !value ? '' : key === 'maxBytes' ? sizeText(value) : key === 'timeout' ? timeText(value) : String(value)
+const limitsOf = (config?: SchemaRole): LimitsDraft => Object.fromEntries(LIMITS.map(k => [k, limitText(k, config?.[k])])) as unknown as LimitsDraft
+const LIMIT_EXAMPLES: LimitsDraft = { maxRows: '1000', maxTotalRows: '10000', maxBytes: '1MB', maxQueriesPerMinute: '100', timeout: '10s' }
+/** the limits of a role in one line of the list */
+const limitsShown = (c: SchemaRole | undefined, s: SecurityTexts): string => [
+	c?.maxRows && `${s.maxRows}: ${c.maxRows}`,
+	c?.maxTotalRows && `${s.maxTotalRows}: ${c.maxTotalRows}`,
+	c?.maxBytes && sizeText(c.maxBytes),
+	c?.maxQueriesPerMinute && fill(s.perMinute, { count: String(c.maxQueriesPerMinute) }),
+	c?.timeout && timeText(c.timeout)
+].filter(Boolean).join(' · ') || '—'
 interface AdminRole { actions: string[] }
 type ListedRole = Listed<SchemaRole | AdminRole> & { schema?: string, role: string, builtIn?: boolean }
 /** a schema: its roles of λORM (view.role, a view, default), its stages and its entities */
@@ -613,7 +635,7 @@ export const SchemaRolesPage: React.FC<{ client: ManagementClient, schema: strin
 				</section>
 			)}
 			<div className="dg-table-scroll"><table className="dg-table">
-				<thead><tr><th>{s.roleName}</th><th>{s.stages}</th><th>{s.actions}</th><th>{s.maxRows}</th><th /></tr></thead>
+				<thead><tr><th>{s.roleName}</th><th>{s.stages}</th><th>{s.actions}</th><th>{s.limits}</th><th /></tr></thead>
 				<tbody>
 					{(roles.value ?? []).map(r => {
 						const c = r.config as SchemaRole | undefined
@@ -622,7 +644,7 @@ export const SchemaRolesPage: React.FC<{ client: ManagementClient, schema: strin
 								<td><button type="button" className="dg-link" onClick={() => onOpen(r.role)}><strong>{r.role}</strong></button></td>
 								<td>{c?.stages?.length ? c.stages.map(x => x === '*' ? s.everyStage : x).join(', ') : s.schemaStage}</td>
 								<td className="dg-wrap">{c?.actions.join(', ') || '—'}</td>
-								<td>{c?.maxRows ?? '—'}</td>
+								<td>{limitsShown(c, s)}</td>
 								<td>{r.builtIn ? <span className="dg-chip">default.owner</span> : r.removed ? <span className="dg-chip">{s.remove}</span> : <SourceOf item={r} />}</td>
 							</tr>
 						)
@@ -653,11 +675,11 @@ export const SchemaRolePage: React.FC<{ client: ManagementClient, schema: string
 	const access = useAdmin<AccessInfo>(client, '/admin/access', refresh)
 	const role = roles.value?.find(r => r.role === name)
 	const config = role?.config as SchemaRole | undefined
-	const [draft, setDraft] = useState<{ name: string, stages: string[], actions: string[], approval?: 'writes', maxRowsText: string, reason: string }>()
+	const [draft, setDraft] = useState<{ name: string, stages: string[], actions: string[], approval?: 'writes', limits: LimitsDraft, reason: string }>()
 	const [error, setError] = useState<string>()
 	const [busy, setBusy] = useState(false)
 	const startEditing = () => {
-		setDraft({ name: name ?? '', stages: [...(config?.stages ?? [])], actions: [...(config?.actions ?? [])], maxRowsText: config?.maxRows ? String(config.maxRows) : '', ...(config?.approval ? { approval: config.approval } : {}), reason: '' })
+		setDraft({ name: name ?? '', stages: [...(config?.stages ?? [])], actions: [...(config?.actions ?? [])], limits: limitsOf(config), ...(config?.approval ? { approval: config.approval } : {}), reason: '' })
 		setError(undefined)
 	}
 	useEffect(() => { if (!name && !draft) startEditing() }, [name])
@@ -675,7 +697,7 @@ export const SchemaRolePage: React.FC<{ client: ManagementClient, schema: string
 	const known = !!name && !!scope?.roles.includes(name)
 	const save = async (): Promise<boolean> => {
 		if (!draft?.name.trim()) return false
-		const body = { ...(draft.stages.length ? { stages: draft.stages } : {}), actions: draft.actions, ...(draft.maxRowsText.trim() ? { maxRows: Number(draft.maxRowsText) } : {}), ...(draft.approval ? { approval: 'writes' } : {}) }
+		const body = { ...(draft.stages.length ? { stages: draft.stages } : {}), actions: draft.actions, ...Object.fromEntries(LIMITS.filter(k => draft.limits[k].trim()).map(k => [k, draft.limits[k].trim()])), ...(draft.approval ? { approval: 'writes' } : {}) }
 		return act('PUT', `${base}/roles/${encodeURIComponent(draft.name.trim())}`, { config: body, ...(draft.reason.trim() ? { reason: draft.reason.trim() } : {}) }, () => { setDraft(undefined); onSaved(draft.name.trim()) })
 	}
 	const bar = useItemActions({
@@ -725,7 +747,10 @@ export const SchemaRolePage: React.FC<{ client: ManagementClient, schema: string
 						<fieldset className="dg-permission-boxes"><legend>{s.actions}</legend>
 							{actions.map(a => <label key={a} className="dg-check" title={describePermission(a, locale)}><input type="checkbox" checked={draft.actions.includes(a)} onChange={e => setDraft({ ...draft, actions: toggled(draft.actions, a, e.target.checked) })} /> <code>{a}</code></label>)}
 						</fieldset>
-						<label>{s.maxRows}<input aria-label={s.maxRows} value={draft.maxRowsText} onChange={e => setDraft({ ...draft, maxRowsText: e.target.value })} /></label>
+						<fieldset><legend>{s.limits}</legend>
+							<span className="dg-muted">{s.limitsNote}</span>
+							{LIMITS.map(k => <label key={k}>{s[k]}<input aria-label={s[k]} placeholder={LIMIT_EXAMPLES[k]} value={draft.limits[k]} onChange={e => setDraft({ ...draft, limits: { ...draft.limits, [k]: e.target.value } })} /></label>)}
+						</fieldset>
 						<label className="dg-check"><input type="checkbox" checked={draft.approval === 'writes'} onChange={e => setDraft({ ...draft, approval: e.target.checked ? 'writes' : undefined })} /> {s.approval}</label>
 						<label>{s.reason}<input aria-label={s.reason} value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} /></label>
 						<button type="submit" hidden disabled={busy || !draft.name.trim()} />
@@ -736,7 +761,7 @@ export const SchemaRolePage: React.FC<{ client: ManagementClient, schema: string
 						<dl className="dg-facts">
 							<dt>{s.stages}</dt><dd>{config?.stages?.length ? config.stages.map(x => x === '*' ? s.everyStage : x).join(', ') : s.schemaStage}</dd>
 							<dt>{s.actions}</dt><dd className="dg-wrap">{config?.actions.join(', ') || '—'}</dd>
-							<dt>{s.maxRows}</dt><dd>{config?.maxRows ?? '—'}</dd>
+							{LIMITS.map(k => <React.Fragment key={k}><dt>{s[k]}</dt><dd>{limitText(k, config?.[k]) || '—'}</dd></React.Fragment>)}
 							<dt>{s.approval}</dt><dd><Granted on={config?.approval === 'writes'} label={s.approval} /></dd>
 						</dl>
 						{role && !role.builtIn && <SourceOf item={role} />}

@@ -65,6 +65,14 @@ export interface SecurityTexts {
 	everyStage: string
 	permissions: string
 	maxRows: string
+	limits: string
+	limitsNote: string
+	maxTotalRows: string
+	maxBytes: string
+	maxQueriesPerMinute: string
+	timeout: string
+	/** a limit in the list of roles: {count} */
+	perMinute: string
 	approval: string
 	owner: string
 	changes: string
@@ -98,6 +106,8 @@ const en: SecurityTexts = {
 	roles: 'Roles', rolesNote: 'The roles of λORM of this schema (its lambdaORM.yaml says what each one reads and writes) and what the gateway adds to them: their stages, their actions and their limits. Its users have them as {schema}.<view>.<role>.', newRole: 'New role', addRole: '+ Add a role', roleName: 'Role',
 	stages: 'Stages', everyStage: 'every stage (*)',
 	permissions: 'Permissions',
+	limits: 'Limits', limitsNote: 'Empty: no limit. Passing one is an error, never a cut in silence. A user with several roles in the schema has the least restrictive value of each limit; without it in one of its roles, it has none.',
+	maxTotalRows: 'Most rows with its includes', maxBytes: 'Largest answer', maxQueriesPerMinute: 'Queries per minute, each user', timeout: 'Most time of a query', perMinute: '{count} queries/min',
 	maxRows: 'Most rows', approval: 'Its writes wait for a person to approve them',
 	owner: 'default (default.owner of λORM): every schema has it, with every entity, every stage and every action. It can’t be changed.',
 	changes: 'Its changes', jwtClaims: 'its user in {name}, its roles in {roles}',
@@ -120,6 +130,8 @@ const es: SecurityTexts = {
 	roles: 'Roles', rolesNote: 'Los roles de λORM de este schema (su lambdaORM.yaml dice qué lee y escribe cada uno) y lo que la gateway les agrega: sus stages, sus acciones y sus límites. Sus usuarios los tienen como {schema}.<vista>.<rol>.', newRole: 'Nuevo rol', addRole: '+ Agregar un rol', roleName: 'Rol',
 	stages: 'Stages', everyStage: 'todos los stages (*)',
 	permissions: 'Permisos',
+	limits: 'Límites', limitsNote: 'Vacío: sin límite. Pasarse es un error, nunca un corte en silencio. Un usuario con varios roles en el schema tiene el valor menos restrictivo de cada límite; si uno de sus roles no lo tiene, no tiene límite.',
+	maxTotalRows: 'Máximo de filas con sus includes', maxBytes: 'Tamaño máximo de la respuesta', maxQueriesPerMinute: 'Consultas por minuto, por usuario', timeout: 'Tiempo máximo de una consulta', perMinute: '{count} consultas/min',
 	maxRows: 'Máximo de filas', approval: 'Sus escrituras esperan que una persona las apruebe',
 	owner: 'default (default.owner de λORM): lo tiene todo schema, con todas las entidades, todos los stages y todas las acciones. No se puede cambiar.',
 	changes: 'Sus cambios', jwtClaims: 'su usuario en {name}, sus roles en {roles}',
@@ -142,6 +154,8 @@ const pt: SecurityTexts = {
 	roles: 'Papéis', rolesNote: 'Os papéis do λORM deste schema (seu lambdaORM.yaml diz o que cada um lê e escreve) e o que o gateway lhes acrescenta: seus stages, suas ações e seus limites. Seus usuários os têm como {schema}.<vista>.<papel>.', newRole: 'Novo papel', addRole: '+ Adicionar um papel', roleName: 'Papel',
 	stages: 'Stages', everyStage: 'todos os stages (*)',
 	permissions: 'Permissões',
+	limits: 'Limites', limitsNote: 'Vazio: sem limite. Passar é um erro, nunca um corte em silêncio. Um usuário com vários papéis no schema tem o valor menos restritivo de cada limite; se um dos seus papéis não o tem, não tem limite.',
+	maxTotalRows: 'Máximo de linhas com os includes', maxBytes: 'Tamanho máximo da resposta', maxQueriesPerMinute: 'Consultas por minuto, por usuário', timeout: 'Tempo máximo de uma consulta', perMinute: '{count} consultas/min',
 	maxRows: 'Máximo de linhas', approval: 'Suas escritas esperam que uma pessoa as aprove',
 	owner: 'default (default.owner do λORM): todo schema o tem, com todas as entidades, todos os stages e todas as ações. Não pode ser alterado.',
 	changes: 'Suas alterações', jwtClaims: 'seu usuário em {name}, seus papéis em {roles}',
@@ -164,6 +178,8 @@ const fr: SecurityTexts = {
 	roles: 'Rôles', rolesNote: 'Les rôles de λORM de ce schéma (son lambdaORM.yaml dit ce que chacun lit et écrit) et ce que la gateway leur ajoute : leurs stages, leurs actions et leurs limites. Ses utilisateurs les ont comme {schema}.<vue>.<rôle>.', newRole: 'Nouveau rôle', addRole: '+ Ajouter un rôle', roleName: 'Rôle',
 	stages: 'Stages', everyStage: 'tous les stages (*)',
 	permissions: 'Permissions',
+	limits: 'Limites', limitsNote: 'Vide : sans limite. La dépasser est une erreur, jamais une coupure en silence. Un utilisateur avec plusieurs rôles dans le schema a la valeur la moins restrictive de chaque limite ; si un de ses rôles ne l’a pas, il n’a pas de limite.',
+	maxTotalRows: 'Lignes au plus, includes compris', maxBytes: 'Taille maximale de la réponse', maxQueriesPerMinute: 'Requêtes par minute, par utilisateur', timeout: 'Durée maximale d’une requête', perMinute: '{count} requêtes/min',
 	maxRows: 'Lignes au plus', approval: 'Ses écritures attendent qu’une personne les approuve',
 	owner: 'default (default.owner de λORM) : tout schéma l’a, avec toutes les entités, tous les stages et toutes les actions. Il ne peut pas être modifié.',
 	changes: 'Ses modifications', jwtClaims: 'son utilisateur dans {name}, ses rôles dans {roles}',
@@ -186,6 +202,8 @@ const it: SecurityTexts = {
 	roles: 'Ruoli', rolesNote: 'I ruoli di λORM di questo schema (il suo lambdaORM.yaml dice cosa legge e scrive ciascuno) e ciò che il gateway aggiunge loro: i loro stage, le loro azioni e i loro limiti. I suoi utenti li hanno come {schema}.<vista>.<ruolo>.', newRole: 'Nuovo ruolo', addRole: '+ Aggiungi un ruolo', roleName: 'Ruolo',
 	stages: 'Stage', everyStage: 'tutti gli stage (*)',
 	permissions: 'Permessi',
+	limits: 'Limiti', limitsNote: 'Vuoto: senza limite. Superarlo è un errore, mai un taglio in silenzio. Un utente con più ruoli nello schema ha il valore meno restrittivo di ogni limite; se uno dei suoi ruoli non lo ha, non ha limite.',
+	maxTotalRows: 'Righe al massimo con gli include', maxBytes: 'Dimensione massima della risposta', maxQueriesPerMinute: 'Query al minuto, per utente', timeout: 'Tempo massimo di una query', perMinute: '{count} query/min',
 	maxRows: 'Righe al massimo', approval: 'Le sue scritture attendono che una persona le approvi',
 	owner: 'default (default.owner di λORM): ogni schema lo ha, con tutte le entità, tutti gli stage e tutte le azioni. Non si può modificare.',
 	changes: 'Le sue modifiche', jwtClaims: 'il suo utente in {name}, i suoi ruoli in {roles}',
@@ -208,6 +226,8 @@ const de: SecurityTexts = {
 	roles: 'Rollen', rolesNote: 'Die Rollen von λORM dieses Schemas (seine lambdaORM.yaml sagt, was jede liest und schreibt) und was das Gateway ihnen hinzufügt: ihre Stages, ihre Aktionen und ihre Grenzen. Seine Benutzer haben sie als {schema}.<Sicht>.<Rolle>.', newRole: 'Neue Rolle', addRole: '+ Rolle hinzufügen', roleName: 'Rolle',
 	stages: 'Stages', everyStage: 'alle Stages (*)',
 	permissions: 'Berechtigungen',
+	limits: 'Limits', limitsNote: 'Leer: kein Limit. Es zu überschreiten ist ein Fehler, nie ein stilles Abschneiden. Ein Benutzer mit mehreren Rollen im Schema hat von jedem Limit den am wenigsten restriktiven Wert; fehlt es in einer seiner Rollen, hat er keins.',
+	maxTotalRows: 'Höchstens Zeilen mit den Includes', maxBytes: 'Maximale Größe der Antwort', maxQueriesPerMinute: 'Abfragen pro Minute, je Benutzer', timeout: 'Maximale Dauer einer Abfrage', perMinute: '{count} Abfragen/min',
 	maxRows: 'Höchstens Zeilen', approval: 'Seine Schreibvorgänge warten, bis eine Person sie genehmigt',
 	owner: 'default (default.owner von λORM): Jedes Schema hat sie, mit allen Entitäten, allen Stages und allen Aktionen. Sie kann nicht geändert werden.',
 	changes: 'Seine Änderungen', jwtClaims: 'sein Benutzer in {name}, seine Rollen in {roles}',
@@ -230,6 +250,8 @@ const nl: SecurityTexts = {
 	roles: 'Rollen', rolesNote: 'De rollen van λORM van dit schema (zijn lambdaORM.yaml zegt wat elk leest en schrijft) en wat de gateway eraan toevoegt: hun stages, hun acties en hun limieten. Zijn gebruikers hebben ze als {schema}.<view>.<rol>.', newRole: 'Nieuwe rol', addRole: '+ Rol toevoegen', roleName: 'Rol',
 	stages: 'Stages', everyStage: 'alle stages (*)',
 	permissions: 'Rechten',
+	limits: 'Limieten', limitsNote: 'Leeg: geen limiet. Erover gaan is een fout, nooit een stille afkapping. Een gebruiker met meer rollen in het schema heeft van elke limiet de minst beperkende waarde; ontbreekt die in een van zijn rollen, dan heeft hij geen limiet.',
+	maxTotalRows: 'Hoogstens rijen met de includes', maxBytes: 'Grootste antwoord', maxQueriesPerMinute: 'Queries per minuut, per gebruiker', timeout: 'Langste duur van een query', perMinute: '{count} queries/min',
 	maxRows: 'Hoogstens rijen', approval: 'Zijn schrijfacties wachten tot een persoon ze goedkeurt',
 	owner: 'default (default.owner van λORM): elk schema heeft haar, met alle entiteiten, alle stages en alle acties. Ze kan niet worden gewijzigd.',
 	changes: 'Zijn wijzigingen', jwtClaims: 'zijn gebruiker in {name}, zijn rollen in {roles}',
@@ -252,6 +274,8 @@ const ca: SecurityTexts = {
 	roles: 'Rols', rolesNote: 'Els rols de λORM d’aquest schema (el seu lambdaORM.yaml diu què llegeix i escriu cadascun) i el que la gateway els afegeix: els seus stages, les seves accions i els seus límits. Els seus usuaris els tenen com {schema}.<vista>.<rol>.', newRole: 'Nou rol', addRole: '+ Afegir un rol', roleName: 'Rol',
 	stages: 'Stages', everyStage: 'tots els stages (*)',
 	permissions: 'Permisos',
+	limits: 'Límits', limitsNote: 'Buit: sense límit. Passar-se’n és un error, mai un tall en silenci. Un usuari amb diversos rols a l’schema té el valor menys restrictiu de cada límit; si un dels seus rols no el té, no té límit.',
+	maxTotalRows: 'Màxim de files amb els includes', maxBytes: 'Mida màxima de la resposta', maxQueriesPerMinute: 'Consultes per minut, per usuari', timeout: 'Temps màxim d’una consulta', perMinute: '{count} consultes/min',
 	maxRows: 'Màxim de files', approval: 'Les seves escriptures esperen que una persona les aprovi',
 	owner: 'default (default.owner de λORM): el té tot schema, amb totes les entitats, tots els stages i totes les accions. No es pot canviar.',
 	changes: 'Els seus canvis', jwtClaims: 'el seu usuari a {name}, els seus rols a {roles}',
@@ -274,6 +298,8 @@ const gl: SecurityTexts = {
 	roles: 'Roles', rolesNote: 'Os roles de λORM deste schema (o seu lambdaORM.yaml di que le e escribe cada un) e o que a gateway lles engade: os seus stages, as súas accións e os seus límites. Os seus usuarios téñenos como {schema}.<vista>.<rol>.', newRole: 'Novo rol', addRole: '+ Engadir un rol', roleName: 'Rol',
 	stages: 'Stages', everyStage: 'todos os stages (*)',
 	permissions: 'Permisos',
+	limits: 'Límites', limitsNote: 'Baleiro: sen límite. Pasarse é un erro, nunca un corte en silencio. Un usuario con varios roles no schema ten o valor menos restritivo de cada límite; se un dos seus roles non o ten, non ten límite.',
+	maxTotalRows: 'Máximo de filas cos seus includes', maxBytes: 'Tamaño máximo da resposta', maxQueriesPerMinute: 'Consultas por minuto, por usuario', timeout: 'Tempo máximo dunha consulta', perMinute: '{count} consultas/min',
 	maxRows: 'Máximo de filas', approval: 'As súas escrituras agardan que unha persoa as aprobe',
 	owner: 'default (default.owner de λORM): teno todo schema, con todas as entidades, todos os stages e todas as accións. Non se pode cambiar.',
 	changes: 'Os seus cambios', jwtClaims: 'o seu usuario en {name}, os seus roles en {roles}',
@@ -296,6 +322,8 @@ const eu: SecurityTexts = {
 	roles: 'Rolak', rolesNote: 'Schema honetako λORMren rolak (bere lambdaORM.yamlak dio bakoitzak zer irakurtzen eta idazten duen) eta gatewayak gehitzen diena: haien stageak, ekintzak eta mugak. Bere erabiltzaileek {schema}.<ikuspegia>.<rola> gisa dituzte.', newRole: 'Rol berria', addRole: '+ Gehitu rol bat', roleName: 'Rola',
 	stages: 'Stageak', everyStage: 'stage guztiak (*)',
 	permissions: 'Baimenak',
+	limits: 'Mugak', limitsNote: 'Hutsik: mugarik gabe. Gainditzea errorea da, inoiz ez isileko mozketa. Schemako hainbat rol dituen erabiltzaileak muga bakoitzaren baliorik ez-murriztaileena du; bere roletako batek ez badu, ez du mugarik.',
+	maxTotalRows: 'Gehienezko errenkadak includeekin', maxBytes: 'Erantzunaren gehienezko tamaina', maxQueriesPerMinute: 'Kontsultak minutuko, erabiltzaile bakoitzeko', timeout: 'Kontsulta baten gehienezko denbora', perMinute: '{count} kontsulta/min',
 	maxRows: 'Gehienezko errenkadak', approval: 'Bere idazketek pertsona batek onartu arte itxaroten dute',
 	owner: 'default (λORMren default.owner): schema orok du, entitate guztiekin, stage guztiekin eta ekintza guztiekin. Ezin da aldatu.',
 	changes: 'Bere aldaketak', jwtClaims: 'bere erabiltzailea {name}(e)n, rolak {roles}(e)n',

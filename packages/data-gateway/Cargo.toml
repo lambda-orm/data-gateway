@@ -16,14 +16,14 @@ path = "src/main.rs"
 [dependencies]
 # λORM in Rust (github.com/lambda-orm/lambdaorm-rust), from crates.io
 # cassandra: the driver of Cassandra and ScyllaDB, that isn't one of its default ones
-lambdaorm = { version = "0.3.9", features = ["cassandra"] }
+lambdaorm = { version = "0.3.10", features = ["cassandra"] }
 # the schemas of known products, apart from λORM, and their sample data (mock)
-lambdaorm-schemas = { version = "0.3.9", features = ["mock"] }
-lambdaorm-base = "0.3.9"
+lambdaorm-schemas = { version = "0.3.10", features = ["mock"] }
+lambdaorm-base = "0.3.10"
 expr3 = "0.3.3"
 h3lp = "0.3.3"
 # the code of `lambdaorm build` (NodeLanguage), for build and build.zip
-lambdaorm-cli = "0.3.9"
+lambdaorm-cli = "0.3.10"
 
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "fs"] }

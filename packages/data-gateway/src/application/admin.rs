@@ -300,9 +300,7 @@ impl AdminService {
             match (split, role) {
                 (Some((schema, local)), Some(role)) => {
                     let mut item = json!({ "name": local, "stages": role.stages, "actions": expand_actions(&role.actions, &schema_actions()) });
-                    if let Some(max) = role.max_rows {
-                        item["maxRows"] = Value::from(max);
-                    }
+                    crate::domain::auth::RoleLimits::of(&role).write(&mut item);
                     schemas.entry(schema).or_default().push(item);
                 }
                 _ => admin.push(json!({ "name": name, "actions": [], "unknown": true })),

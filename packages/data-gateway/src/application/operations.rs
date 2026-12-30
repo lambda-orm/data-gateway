@@ -15,8 +15,9 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
 use super::domain_text;
+use super::limits::{Size, too_many_queries};
 use super::schemas::{ServedSchema, now_iso};
-use crate::domain::auth::{Principal, choose_grant, choose_stage, is_owner, stages_of, with_implied};
+use crate::domain::auth::{Principal, RoleLimits, choose_grant, choose_stage, is_owner, stages_of, with_implied};
 use crate::domain::capabilities;
 use crate::domain::error::{GatewayError, GatewayResult, refuses_the_credential};
 
@@ -24,6 +25,14 @@ use crate::domain::error::{GatewayError, GatewayResult, refuses_the_credential};
 const BATCH_SIZE_MAX: u64 = 10_000;
 /// the most answers of the keys of the context kept
 const CONTEXT_KEPT_MAX: usize = 10_000;
+
+/// What a future gives, or None when the deadline passes before
+async fn by<T>(deadline: Option<tokio::time::Instant>, future: impl std::future::Future<Output = T>) -> Option<T> {
+    match deadline {
+        Some(at) => tokio::time::timeout_at(at, future).await.ok(),
+        None => Some(future.await),
+    }
+}
 
 /// Who asks and through which transport
 #[derive(Clone, Debug)]
@@ -50,7 +59,7 @@ pub struct Scope {
     /// by entity ('*': every entity), what its role reads and writes
     pub access: BTreeMap<String, (bool, bool)>,
     pub roles: Vec<String>,
-    pub max_rows: Option<u64>,
+    pub limits: RoleLimits,
 }
 
 impl Scope {
@@ -64,9 +73,7 @@ impl Scope {
             "view": self.view, "views": self.views, "stage": self.stage, "stages": self.stages,
             "permissions": self.permissions, "access": access, "roles": self.roles
         });
-        if let Some(max) = self.max_rows {
-            out["maxRows"] = Value::from(max);
-        }
+        self.limits.write(&mut out);
         out
     }
 
@@ -305,6 +312,16 @@ impl Batch {
     }
 }
 
+/// The error of a query that took more than the `timeout` of its role
+fn role_timeout(ms: u64) -> GatewayError {
+    GatewayError::new(
+        504,
+        "TimeoutError",
+        format!("the query took more than {ms} ms (timeout of the role)"),
+    )
+    .with_details(json!({ "timeout": ms }))
+}
+
 /// An execute with `options.trace`: `{ result, trace }`, the spans of what λORM did (docs/TRACE.md); when it fails, its
 /// error with the trace in its details
 async fn execute_traced(r: &Resolved, query: &str, data: h3lp::Value) -> GatewayResult<h3lp::Value> {
@@ -420,7 +437,14 @@ impl ServedSchema {
         if access.values().any(|(_, w)| *w) {
             permissions.insert("write".into());
         }
-        let max_rows = match (options.max_rows, grant.max_rows) {
+        // the limits are of the user: those of all its roles in the schema, whichever it works with
+        let limits = grants
+            .iter()
+            .map(|g| g.limits)
+            .reduce(RoleLimits::least_restrictive)
+            .unwrap_or_default();
+        // who asks may ask for less than its role, never for more
+        let least = |asked: Option<u64>, of_role: Option<u64>| match (asked, of_role) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
@@ -429,7 +453,8 @@ impl ServedSchema {
         // the context is of the identity, never of the request
         options.context = Some(Value::Object(identity_context(&ctx.principal)));
         options.actor = Some(Value::Object(ctx.principal.actor.clone()));
-        options.max_rows = max_rows;
+        options.max_rows = least(options.max_rows, limits.max_rows);
+        options.max_total_rows = least(options.max_total_rows, limits.max_total_rows);
         let scope = Scope {
             view: grant.view.clone(),
             views: grants.iter().map(|g| g.view.clone()).collect(),
@@ -438,7 +463,7 @@ impl ServedSchema {
             permissions: permissions.into_iter().collect(),
             access,
             roles: vec![grant.role.clone()],
-            max_rows: grant.max_rows,
+            limits,
         };
         Ok(Resolved { orm, options, scope })
     }
@@ -447,6 +472,31 @@ impl ServedSchema {
         let r = self.resolve(ctx, None)?;
         r.require(ctx, "read")?;
         Ok(r)
+    }
+
+    /// Counts a query of who calls against its `maxQueriesPerMinute`
+    fn admit(&self, ctx: &Ctx, r: &Resolved) -> GatewayResult<()> {
+        let Some(max) = r.scope.limits.max_queries_per_minute else {
+            return Ok(());
+        };
+        self.catalog
+            .queries
+            .admit(&self.path, &ctx.principal.name, max, Instant::now())
+            .map_err(|wait| too_many_queries(max, wait))
+    }
+
+    /// [`Self::timed`], with the timeout of the role when it is shorter
+    async fn timed_as<T>(
+        &self,
+        r: &Resolved,
+        future: impl std::future::Future<Output = GatewayResult<T>>,
+    ) -> GatewayResult<T> {
+        match r.scope.limits.timeout.filter(|ms| *ms < self.settings.timeout_ms) {
+            None => self.timed(future).await,
+            Some(ms) => tokio::time::timeout(Duration::from_millis(ms), future)
+                .await
+                .unwrap_or_else(|_| Err(role_timeout(ms))),
+        }
     }
 
     async fn timed<T>(&self, future: impl std::future::Future<Output = GatewayResult<T>>) -> GatewayResult<T> {
@@ -485,7 +535,8 @@ impl ServedSchema {
         });
         if let Some(scope) = scope {
             let s = scope.to_json();
-            for key in ["view", "views", "stage", "stages", "roles", "access", "maxRows"] {
+            let keys = ["view", "views", "stage", "stages", "roles", "access"];
+            for key in keys.into_iter().chain(RoleLimits::KEYS) {
                 if let Some(v) = s.get(key) {
                     out[key] = v.clone();
                 }
@@ -641,6 +692,21 @@ impl ServedSchema {
     /// parts go out in order by the channel of `parts`, and the answer is the rows that did not. An error can come
     /// after some parts.
     pub async fn execute_in_parts(&self, ctx: &Ctx, body: &Value, parts: Option<Parts>) -> GatewayResult<h3lp::Value> {
+        self.run_query(ctx, body, parts, true).await
+    }
+
+    /// [`Self::execute`] of the gateway itself for who calls (a notice of a change): not one of its queries per minute
+    pub(super) async fn execute_uncounted(&self, ctx: &Ctx, body: &Value) -> GatewayResult<Value> {
+        json_off(self.run_query(ctx, body, None, false).await?).await
+    }
+
+    async fn run_query(
+        &self,
+        ctx: &Ctx,
+        body: &Value,
+        parts: Option<Parts>,
+        counted: bool,
+    ) -> GatewayResult<h3lp::Value> {
         let chosen = self.with_context(ctx, body.get("options")).await?;
         let ctx = chosen.as_ref().unwrap_or(ctx);
         let query = required_text(body, "query")?;
@@ -655,12 +721,21 @@ impl ServedSchema {
             },
         )?;
         let data = to_h3(body.get("data"))?;
+        if counted {
+            self.admit(ctx, &r)?;
+        }
+        // the answer of a write is not measured: what it did is done
+        let size = (built.kind == SentenceType::Dql).then(|| Size::new(&r.scope.limits));
+        let parts = parts.map(|(encode, out)| match &size {
+            Some(size) => (size.measured(&encode), out),
+            None => (encode, out),
+        });
         let started = Instant::now();
         let run = async |r: &Resolved, data: h3lp::Value| {
             if r.options.trace == Some(true) {
-                self.timed(execute_traced(r, query, data)).await
+                self.timed_as(r, execute_traced(r, query, data)).await
             } else {
-                self.timed(async {
+                self.timed_as(r, async {
                     Ok(match &parts {
                         Some((encode, out)) => {
                             let read = r
@@ -701,7 +776,10 @@ impl ServedSchema {
                 &[],
             );
         }
-        result
+        match size {
+            Some(size) => size.check(result.map_err(|e| size.error(e))?).await,
+            None => result,
+        }
     }
 
     /// A read in streaming: its batches in a channel of one (it reads what the transport sends); a write is 422
@@ -743,6 +821,10 @@ impl ServedSchema {
                 }
             },
         };
+        self.admit(ctx, &r)?;
+        let size = Size::new(&r.scope.limits);
+        let limit = r.scope.limits.timeout;
+        let deadline = limit.map(|ms| tokio::time::Instant::now() + Duration::from_millis(ms));
         let (sender, receiver) = mpsc::channel::<GatewayResult<Batch>>(1);
         // only with options.trace: without it, nothing more than before
         let trace_sender = (r.options.trace == Some(true)).then(|| sender.clone());
@@ -778,10 +860,14 @@ impl ServedSchema {
         let trace = crate::infrastructure::log::TRACE.try_with(Clone::clone).ok();
         let reading = async move {
             let read = async {
-                let mut stream = match Box::pin(orm.execute_stream(&query, data, &options, batch)).await {
-                    Ok(stream) => stream,
-                    Err(error) => {
-                        let mut error: GatewayError = error.into();
+                let opened = by(deadline, Box::pin(orm.execute_stream(&query, data, &options, batch))).await;
+                let mut stream = match opened.map(|o| o.map_err(GatewayError::from)) {
+                    Some(Ok(stream)) => stream,
+                    failed => {
+                        let mut error = match failed {
+                            Some(Err(error)) => error,
+                            _ => role_timeout(limit.unwrap_or_default()),
+                        };
                         if error.message.contains("across sources") {
                             error.status = 422;
                             error.name = "StreamNotSupportedError".into();
@@ -792,7 +878,13 @@ impl ServedSchema {
                     }
                 };
                 let mut total = 0usize;
-                while let Some(rows) = stream.next().await {
+                loop {
+                    let rows = match by(deadline, stream.next()).await {
+                        Some(None) => break,
+                        Some(Some(Ok(rows))) => size.add(&rows).map(|()| rows),
+                        Some(Some(Err(error))) => Err(error.into()),
+                        None => Err(role_timeout(limit.unwrap_or_default())),
+                    };
                     let (task, failed) = match rows {
                         Ok(rows) => {
                             total += rows.len();
@@ -804,7 +896,6 @@ impl ServedSchema {
                             (task, None)
                         }
                         Err(error) => {
-                            let error: GatewayError = error.into();
                             let message = error.message.clone();
                             (tokio::spawn(async move { Err(error) }), Some(message))
                         }
@@ -814,6 +905,7 @@ impl ServedSchema {
                         return Ok(total);
                     }
                     if let Some(message) = failed {
+                        let _ = stream.close().await;
                         return Err(message);
                     }
                 }
@@ -859,15 +951,18 @@ impl ServedSchema {
                 "parameters is an object ({ name: value }) or a list (in the order the schema declares them)",
             ));
         }
-        self.timed(async {
-            let called = r.orm.call(name, &parameters, &r.options).await?;
-            let mut out = json!({ "out": called.out, "outList": called.out_list, "rows": called.rows });
-            if let Some(value) = called.value {
-                out["value"] = value;
-            }
-            Ok(out)
-        })
-        .await
+        self.admit(ctx, &r)?;
+        let called = self
+            .timed_as(&r, async {
+                let called = r.orm.call(name, &parameters, &r.options).await?;
+                let mut out = json!({ "out": called.out, "outList": called.out_list, "rows": called.rows });
+                if let Some(value) = called.value {
+                    out["value"] = value;
+                }
+                Ok(out)
+            })
+            .await?;
+        Size::new(&r.scope.limits).check_done(called).await
     }
 
     /// A 3xpr script with access to orm: needs script, and scripts.enabled
@@ -894,18 +989,24 @@ impl ServedSchema {
         // its timeout and maxIterations, never more than the limits of the gateway; its rollback (a test of the script)
         let asked = body.get("options");
         let number = |key: &str| asked.and_then(|o| o.get(key)).and_then(Value::as_u64);
+        let most = r.scope.limits.timeout.unwrap_or(u64::MAX);
         let options = ScriptOptions {
             stages: Some(r.scope.stages.clone()),
             query: r.options.clone(),
-            timeout: Some(number("timeout").map_or(scripts.timeout_ms, |ms| ms.min(scripts.timeout_ms))),
+            timeout: Some(
+                number("timeout")
+                    .map_or(scripts.timeout_ms, |ms| ms.min(scripts.timeout_ms))
+                    .min(most),
+            ),
             max_iterations: Some(
                 number("maxIterations").map_or(scripts.max_iterations, |n| n.min(scripts.max_iterations)),
             ),
             rollback: asked.and_then(|o| o.get("rollback")).and_then(Value::as_bool),
         };
+        self.admit(ctx, &r)?;
         let started = Instant::now();
         let result = self
-            .timed(async {
+            .timed_as(&r, async {
                 let result = Box::pin(r.orm.execute_script(script, data, &options)).await?;
                 json_of(&result)
             })
@@ -920,7 +1021,7 @@ impl ServedSchema {
             result.as_ref().map(|_| None),
             &[],
         );
-        result
+        Size::new(&r.scope.limits).check_done(result?).await
     }
 
     // ─── interactive transactions (G1) ──────────────────────────────────────────────────────────────────────────
@@ -1020,13 +1121,12 @@ impl ServedSchema {
         let query = required_text(body, "query")?;
         let data = to_h3(body.get("data"))?;
         // what it does, for the audit (a read is not audited)
-        let built = self
-            .resolve(ctx, Some(&json!({ "stage": open.stage, "view": open.view })))
-            .and_then(|r| r.build(ctx, query))
-            .ok();
+        let r = self.resolve(ctx, Some(&json!({ "stage": open.stage, "view": open.view })))?;
+        let built = r.build(ctx, query).ok();
+        self.admit(ctx, &r)?;
         let started = Instant::now();
         let result = self
-            .timed(async { Ok(Box::pin(open.tx.execute(query, data, None)).await?) })
+            .timed_as(&r, async { Ok(Box::pin(open.tx.execute(query, data, None)).await?) })
             .await;
         if built.as_ref().is_none_or(|b| b.kind != SentenceType::Dql) {
             let transaction = [("transaction", Value::from(id))];
@@ -1043,7 +1143,10 @@ impl ServedSchema {
         }
         let result = result?;
         open.touch();
-        Ok(result)
+        if built.is_none_or(|b| b.kind != SentenceType::Dql) {
+            return Ok(result);
+        }
+        Size::new(&r.scope.limits).check(result).await
     }
 
     /// A script in an open transaction: it needs scripts.enabled and the action script too
@@ -1076,10 +1179,11 @@ impl ServedSchema {
         let options = ScriptOptions {
             stages: Some(r.scope.stages.clone()),
             query: open.tx.options().clone(),
-            timeout: Some(scripts.timeout_ms),
+            timeout: Some(scripts.timeout_ms.min(r.scope.limits.timeout.unwrap_or(u64::MAX))),
             max_iterations: Some(scripts.max_iterations),
             rollback: None,
         };
+        self.admit(ctx, &r)?;
         let started = Instant::now();
         let result = Box::pin(open.tx.execute_script(script, data, &options))
             .await
@@ -1097,7 +1201,7 @@ impl ServedSchema {
         );
         let result = result?;
         open.touch();
-        json_of(&result)
+        Size::new(&r.scope.limits).check_done(json_of(&result)?).await
     }
 
     /// Confirms an open transaction (it ends: also when the commit fails, then rolled back)
@@ -1166,6 +1270,15 @@ impl ServedSchema {
 
     /// What a named query answers, as λORM gives it (see [`ServedSchema::execute_rows`])
     pub async fn query_rows(&self, ctx: &Ctx, name: &str, body: &Value) -> GatewayResult<h3lp::Value> {
+        self.run_named(ctx, name, body, true).await
+    }
+
+    /// [`Self::query`] of the gateway itself for who calls: not one of its queries per minute
+    pub(super) async fn query_uncounted(&self, ctx: &Ctx, name: &str, body: &Value) -> GatewayResult<Value> {
+        json_off(self.run_named(ctx, name, body, false).await?).await
+    }
+
+    async fn run_named(&self, ctx: &Ctx, name: &str, body: &Value, counted: bool) -> GatewayResult<h3lp::Value> {
         let chosen = self.with_context(ctx, body.get("options")).await?;
         let ctx = chosen.as_ref().unwrap_or(ctx);
         let r = self.resolve(ctx, body.get("options"))?;
@@ -1204,9 +1317,14 @@ impl ServedSchema {
             query: r.options.clone(),
             ..ScriptOptions::default()
         };
+        if counted {
+            self.admit(ctx, &r)?;
+        }
         let started = Instant::now();
         let result = self
-            .timed(async { Ok(Box::pin(r.orm.execute_query_by_name(name, data, &options)).await?) })
+            .timed_as(&r, async {
+                Ok(Box::pin(r.orm.execute_query_by_name(name, data, &options)).await?)
+            })
             .await;
         if built.kind != SentenceType::Dql {
             let named = [("name", Value::from(name))];
@@ -1220,8 +1338,9 @@ impl ServedSchema {
                 rows_of(&result),
                 &named,
             );
+            return result;
         }
-        result
+        Size::new(&r.scope.limits).check(result?).await
     }
 
     // ─── the schema ──────────────────────────────────────────────────────────
@@ -1693,7 +1812,7 @@ mod tests {
                 permissions: vec![],
                 access: BTreeMap::new(),
                 roles: vec![],
-                max_rows: None,
+                limits: RoleLimits::default(),
             },
         }
     }

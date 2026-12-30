@@ -176,7 +176,7 @@ impl Subscriptions {
                 "query (its text) or name (of a query of the projects: [<namespace>.]<query>) is required",
             ));
         };
-        let result = run(&self.schema, ctx, name.as_deref(), query.as_deref(), &data).await?;
+        let result = run(&self.schema, ctx, name.as_deref(), query.as_deref(), &data, true).await?;
         let subscription = self.add(Subscription::Query {
             name,
             query,
@@ -203,17 +203,33 @@ impl Subscriptions {
     }
 }
 
-/// A subscribed query, with the identity of who subscribed
+/// A subscribed query, with the identity of who subscribed; counted among its queries per minute only when it asks for
+/// it, not when a change runs it again
 async fn run(
     schema: &ServedSchema,
     ctx: &Ctx,
     name: Option<&str>,
     query: Option<&str>,
     data: &Value,
+    counted: bool,
 ) -> GatewayResult<Value> {
     match (name, query) {
-        (Some(name), _) => schema.query(ctx, name, &json!({ "data": data })).await,
-        (None, Some(query)) => schema.execute(ctx, &json!({ "query": query, "data": data })).await,
+        (Some(name), _) => {
+            let body = json!({ "data": data });
+            if counted {
+                schema.query(ctx, name, &body).await
+            } else {
+                schema.query_uncounted(ctx, name, &body).await
+            }
+        }
+        (None, Some(query)) => {
+            let body = json!({ "query": query, "data": data });
+            if counted {
+                schema.execute(ctx, &body).await
+            } else {
+                schema.execute_uncounted(ctx, &body).await
+            }
+        }
         (None, None) => Ok(Value::Null),
     }
 }
@@ -276,7 +292,7 @@ async fn listen(
                     else {
                         continue;
                     };
-                    let told = match run(&schema, &ctx, name.as_deref(), query.as_deref(), &data).await {
+                    let told = match run(&schema, &ctx, name.as_deref(), query.as_deref(), &data, false).await {
                         Ok(result) => {
                             let text = result.to_string();
                             if text == last {
@@ -362,7 +378,7 @@ async fn visible(
         fields.join(", ")
     );
     let rows = schema
-        .execute(ctx, &json!({ "query": query, "data": Value::Object(data) }))
+        .execute_uncounted(ctx, &json!({ "query": query, "data": Value::Object(data) }))
         .await?;
     let id_of = |row: &Value| -> String {
         let values: Vec<&Value> = primary_key.iter().map(|f| row.get(f).unwrap_or(&Value::Null)).collect();

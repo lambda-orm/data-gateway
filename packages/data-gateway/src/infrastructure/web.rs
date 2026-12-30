@@ -321,9 +321,14 @@ pub fn error_response(error: &GatewayError) -> Response {
     }
     let mut response = json_response(error.status, &error.body(), false);
     if error.status == 429 {
+        let seconds = error
+            .details
+            .as_ref()
+            .and_then(|d| d["retryAfter"].as_u64())
+            .unwrap_or(1);
         response
             .headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
     }
     response
 }
