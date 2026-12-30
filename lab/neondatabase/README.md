@@ -77,17 +77,17 @@ Sin Kubernetes: el mismo schema, la misma configuración y la misma carga, con `
 
 ```bash
 make local-up      # levanta todo (las credenciales de DEPLOY.md)
-make local-test    # la prueba de humo contra http://127.0.0.1:19291
+make local-test    # la prueba de humo contra http://127.0.0.1:19691
 make local-keys    # las API keys de admin y reader
 make local-down    # todo abajo, la base también
 ```
 
 | Qué | Dónde |
 | --- | --- |
-| La API REST | `http://127.0.0.1:19291/employees/…` (Swagger en `/doc`) |
-| MCP (Streamable HTTP) | `http://127.0.0.1:19293/employees/mcp` |
-| WebSocket | `ws://127.0.0.1:19294/employees` |
-| El IDE | `http://127.0.0.1:18080`: la conexión es `http://data-gateway:9292` (el puerto `management`, solo dentro de la red de Docker) con una de las keys |
+| La API REST | `http://127.0.0.1:19691/employees/…` (Swagger en `/doc`) |
+| MCP (Streamable HTTP) | `http://127.0.0.1:19693/employees/mcp` |
+| WebSocket | `ws://127.0.0.1:19694/employees` |
+| El IDE | `http://127.0.0.1:19698`: la conexión es `http://data-gateway:9292` (el puerto `management`, solo dentro de la red de Docker) con una de las keys |
 
 La primera vez la carga baja el dump (~ 35 MB) y lo restaura en unos segundos; después, `public.lab_seed` dice que ya
 está y no hace nada.
