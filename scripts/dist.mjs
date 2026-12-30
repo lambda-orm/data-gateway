@@ -39,7 +39,7 @@ const buildSubdir = buildMatch ? join(pkgDir, 'build', buildMatch[1]) : join(pkg
 cpSync(buildSubdir, join(pkgDir, 'dist'), { recursive: true })
 
 // 4. Copy metadata files
-for (const file of ['README.md', 'CHANGELOG.md', 'jest-config.json']) {
+for (const file of ['README.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', 'jest-config.json']) {
   const src = join(pkgDir, file)
   if (existsSync(src)) cpSync(src, join(pkgDir, 'dist', file))
 }

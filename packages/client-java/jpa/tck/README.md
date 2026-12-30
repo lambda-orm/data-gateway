@@ -2,7 +2,9 @@
 
 The TCK of Jakarta Persistence 3.2.1 in Java SE (`RESOURCE_LOCAL`) on the provider of the λORM Data Gateway: a measure,
 not the criterion of "complete" (§11 of `docs/pending/JPA/CLIENT_JAVA_JPA_ANALISYS.md`). Its result, by area and with
-the most frequent reasons of the failures, is [TCK_STATUS.md](TCK_STATUS.md).
+the most frequent reasons of the failures, is written to `TCK_STATUS.md`, which stays on the machine (git ignores it):
+the Eclipse Foundation TCK License 1.1 doesn't allow statements of partial compatibility based on the TCK. So neither the
+result nor any part of it is published, and the providers make no claim of compatibility.
 
 ```bash
 npm run test:tck                                   # from packages/client-java: installs the provider, runs tck.sh

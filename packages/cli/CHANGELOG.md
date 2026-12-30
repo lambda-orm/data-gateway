@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The files to download have the licenses of the modules `dgw` has inside (`THIRD_PARTY_LICENSES.txt`).
+
 ## 0.7.0 (2026-12-21)
 
 - `TRACEPARENT`: the context of the trace of who runs `dgw` (a pipeline, a script, the carrier of OpenTelemetry

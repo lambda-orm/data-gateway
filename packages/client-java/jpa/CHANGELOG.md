@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The jars have their `LICENSE` (MIT), in `META-INF`.
+
 ## 0.5.0 (2026-12-30)
 
 - **Faster reads**, and with less memory: the entities are made while the rows arrive, and the copy of their state only when a commit

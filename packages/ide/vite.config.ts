@@ -2,6 +2,7 @@ import { defineConfig, normalizePath, Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync, realpathSync } from 'fs'
 import { fileURLToPath } from 'url'
+import { thirdPartyLicenses } from '../../scripts/viteLicenses.mjs'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 const ui = JSON.parse(readFileSync(new URL('../ui/package.json', import.meta.url), 'utf8'))
@@ -30,18 +31,27 @@ const asyncApiViewer = (): Plugin => {
 	}
 }
 
+// what the image and the desktop app carry with them: the licence of the IDE and those of what it has inside
+const licenses = thirdPartyLicenses({
+	what: 'data-gateway-ide',
+	files: {
+		'LICENSE.txt': fileURLToPath(new URL('../../LICENSE', import.meta.url)),
+		'THIRD_PARTY_NOTICES.md': fileURLToPath(new URL('../ui/THIRD_PARTY_NOTICES.md', import.meta.url))
+	}
+})
+
 // the data-gateway-ide (its own image, served by server/server.mjs): relative paths, so it works under any base path.
 // npm run dev: its requests to /gw/ go to the backend (npm start, DATA_GATEWAY_IDE_TARGETS=* on port 8080)
 export default defineConfig({
 	root: __dirname,
 	base: './',
-	plugins: [asyncApiViewer(), react()],
+	plugins: [asyncApiViewer(), react(), licenses.write],
 	define: { __APP_VERSION__: JSON.stringify(pkg.version), __UI_VERSION__: JSON.stringify(ui.version) },
 	build: {
 		outDir: 'dist',
 		emptyOutDir: true,
 		chunkSizeWarningLimit: 8000
 	},
-	worker: { format: 'es' },
+	worker: { format: 'es', plugins: () => [licenses.collect] },
 	server: { proxy: { '/gw/': { target: 'http://127.0.0.1:8080', ws: true } } }
 })

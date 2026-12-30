@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
+import { thirdPartyLicenses } from '../../scripts/viteLicenses.mjs'
 
 /**
  * The styles that Monaco imports, in the page when the elements are loaded: a portal includes one file and no stylesheet,
@@ -22,13 +23,15 @@ const stylesInside = (): Plugin => ({
 	}
 })
 
+const licenses = thirdPartyLicenses({ what: '@lambdaorm/ui/elements' })
+
 // @lambdaorm/ui/elements: a build of its own, with all it needs inside (the one of the library leaves React, Monaco and ELK
 // to the application). Relative paths: it works from node_modules, from the portal's own files and from another origin.
 export default defineConfig({
 	base: './',
-	plugins: [react(), stylesInside()],
+	plugins: [react(), stylesInside(), licenses.write],
 	define: { 'process.env.NODE_ENV': '"production"' },
-	worker: { format: 'es', rollupOptions: { output: { entryFileNames: '[name].js' } } },
+	worker: { format: 'es', plugins: () => [licenses.collect], rollupOptions: { output: { entryFileNames: '[name].js' } } },
 	build: {
 		outDir: 'build/lib/elements',
 		emptyOutDir: true,

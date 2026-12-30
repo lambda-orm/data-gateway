@@ -79,7 +79,7 @@ El detalle en el [análisis](JPA/CLIENT_JAVA_JPA_ANALISYS.md) y la [deuda](JPA/C
 | # | Qué | Notas |
 | --- | --- | --- |
 | J1 | `getLockMode(entity)` | Nunca devuelve un modo pesimista (`PESSIMISTIC_READ` / `WRITE`), solo `OPTIMISTIC`, `OPTIMISTIC_FORCE_INCREMENT` o `NONE` |
-| J2 | El TCK: 1984 de 2130 | Las 146 que fallan (criteriaapi 50, annotations 20, entityManager 7, lock 6, StoredProcedureQuery 5…) y las clases que el schema del TCK no asocia; al final, el 100 % y la certificación |
+| J2 | El TCK (su resultado no se publica: lo impide su licencia, `jpa/tck/README.md`) | Las pruebas que fallan y las clases que el schema del TCK no asocia; al final, el 100 % y la certificación |
 | J3 | La matriz de sources (T1) | MySQL, SQL Server, Oracle, Mongo |
 | J4 | JPQL y Criteria | Operaciones de conjuntos (L2); `CAST` y la paginación por offset no alineada (L7); `LEFT JOIN … ON` con condición propia (L9); `TREAT` en Criteria; `INDEX()`, `KEY()`, `ENTRY()`; `RIGHT JOIN`; `ID()` y subconsultas sobre ids compuestos; agregados con `DISTINCT` además de `COUNT`; UPDATE / DELETE de subclases JOINED; `TYPE()` sin discriminador; Map por una entidad (`@MapKeyJoinColumn`) |
 | J5 | Mapeo y API | `version` en el schema (L12); `@SqlResultSetMapping` (P14); `SchemaManager` (P16); JTA (P17); caché L2 (P19); `PessimisticLockScope.EXTENDED` y `SAVEPOINT` (L6/P6) |

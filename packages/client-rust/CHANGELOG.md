@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The crate has its `LICENSE` (MIT).
+
 ## 0.11.0 (2026-12-30)
 
 - **The rows come in binary** over `http(s)://` with a gateway that has them (`application/vnd.lambdaorm.rows`), in `execute_as`, the

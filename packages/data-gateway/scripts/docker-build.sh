@@ -12,5 +12,6 @@ copy() { # the files of a git folder, tracked or not ignored
 	(cd "$1" && git ls-files -co --exclude-standard -z . | xargs -0 tar -cf - --no-recursion) | tar -xf - -C "$2"
 }
 copy "$here" "$context"
+cp "$here/../../LICENSE" "$context/"
 echo "context: $(du -sh "$context" | cut -f1)"
 docker build -t "$image" "$context"

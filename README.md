@@ -43,3 +43,5 @@ Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Releases: [DEPLOY.md](DEPLOY.m
 production, but you may not provide it to third parties as a hosted or managed service. To offer it as a managed
 service, contact the author (flaviolrita@proton.me). The clients (`packages/client-*`) and the command line
 (`packages/cli`) are under the [MIT License](packages/client-node/LICENSE).
+
+What this repository and what it publishes have of others keeps its own license: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

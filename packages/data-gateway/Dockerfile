@@ -23,10 +23,15 @@ RUN apt-get update \
 	&& rm -rf /var/lib/apt/lists/*
 ENV LD_LIBRARY_PATH=/opt/oracle/instantclient_19_18
 COPY --from=build /usr/local/bin/data-gateway /usr/local/bin/data-gateway
+# the license of the gateway, and those of what the image has of others (Oracle's, in its folder too: BASIC_LICENSE)
+COPY LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt /licenses/
+RUN cp /opt/oracle/instantclient_19_18/BASIC_LICENSE /licenses/ORACLE_INSTANT_CLIENT_LICENSE.txt
 # The configuration is mounted, never baked in; no EXPOSE: the ports exist only in it.
 ENV DATA_GATEWAY_CONFIG_PATH=/config/data-gateway.config.yaml
 VOLUME ["/workspace", "/config"]
 USER 1000
 # the binary directly: SIGTERM reaches the gateway, which stops its transports and pools before exiting
 CMD ["data-gateway"]
-LABEL maintainer="flaviolrita@hotmail.com"
+LABEL maintainer="flaviolrita@hotmail.com" \
+	org.opencontainers.image.source="https://github.com/lambda-orm/data-gateway" \
+	org.opencontainers.image.licenses="Elastic-2.0 AND LicenseRef-Oracle-Free-Use-Terms"

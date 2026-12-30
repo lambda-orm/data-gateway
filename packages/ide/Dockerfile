@@ -10,5 +10,8 @@ ENV PORT=8080 NODE_ENV=production
 EXPOSE 8080
 USER node
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- "http://127.0.0.1:${PORT:-8080}/health" >/dev/null || exit 1
+# its license and those of what it has inside: /app/dist/LICENSE.txt, THIRD_PARTY_NOTICES.md and THIRD_PARTY_LICENSES.txt
+LABEL org.opencontainers.image.source="https://github.com/lambda-orm/data-gateway" \
+	org.opencontainers.image.licenses="Elastic-2.0"
 # node directly: SIGTERM reaches the server
 CMD ["node", "server/server.mjs"]

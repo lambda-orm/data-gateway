@@ -49,6 +49,7 @@ check () {
 	step 'Test';     pnpm test
 	step 'Integration test (data-gateway-node)'; pnpm --filter @lambdaorm/data-gateway-node run test:integration
 	step 'Links to the wiki'; node scripts/check-wiki-links.mjs
+	step 'Third-party licenses'; scripts/licenses.py check
 	# the gateway in Rust: cargo, not pnpm; its target/ of the checkout, so that it doesn't compile λORM from zero
 	step 'Data gateway (Rust)'
 	(cd packages/data-gateway && export CARGO_TARGET_DIR="$ROOT/packages/data-gateway/target" \
