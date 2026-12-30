@@ -346,7 +346,7 @@ pub fn read_user(raw: &Value, at: &str, issues: &mut Vec<String>, stored: bool) 
     for key in ["views", "view"] {
         if raw.contains_key(key) {
             issues.push(format!(
-                "{at}.{key}: the view is part of the role of each schema: roles: [<schema>.<view>.<role>] (ilusor.crm.company, northwind.default)"
+                "{at}.{key}: the view is part of the role of each schema: roles: [<schema>.<view>.<role>] (acme.crm.company, northwind.default)"
             ));
         }
     }

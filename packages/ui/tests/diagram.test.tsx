@@ -154,7 +154,7 @@ describe('DomainDiagram', () => {
 	})
 
 	test('the options of the diagram of an entity, several at once: relation names, related entities, extended entities', async () => {
-		// as Ilusor: the completed domain without extends nor abstracts; the lambdaORM.yaml with Areas → Located → Audited
+		// the completed domain without extends nor abstracts; the lambdaORM.yaml with Areas → Located → Audited
 		const completed: DomainInfo = {
 			entities: [
 				{ name: 'Locations', primaryKey: ['id'], properties: [{ name: 'id', type: 'string' }], relations: [] },
@@ -171,8 +171,8 @@ describe('DomainDiagram', () => {
 			{ name: 'Zones', extends: 'Located', properties: [{ name: 'code' }] },
 			{ name: 'Locations', properties: [{ name: 'id' }] }
 		]
-		class IlusorApi extends FakeApi { async domain () { return completed } }
-		const { container } = render(<DomainDiagram api={new IlusorApi()} schema="ilusor" layout={rowLayout} focus="Areas" options source={source as any} />)
+		class CompletedApi extends FakeApi { async domain () { return completed } }
+		const { container } = render(<DomainDiagram api={new CompletedApi()} schema="acme" layout={rowLayout} focus="Areas" options source={source as any} />)
 		const shown = () => [...container.querySelectorAll('.lw-diagram-svg [data-entity]')].map(e => e.getAttribute('data-entity')).sort()
 		// at first: the entity, its related ones and the entities it extends, up its chain (not the other entities of the same
 		// base: Zones), with the names of the relations

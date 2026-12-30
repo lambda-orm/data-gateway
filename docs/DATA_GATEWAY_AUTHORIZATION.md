@@ -8,7 +8,7 @@
 > permisos por entidad del gateway: §7) y el de [`ROLE_SCOPES.md`](ROLE_SCOPES.md). **Sin compatibilidad:** la gateway
 > está en desarrollo; lo anterior se elimina y una configuración con la forma vieja no arranca (el error dice dónde va
 > cada cosa). Sigue valiendo lo que dice [`JWT.md`](JWT.md) sobre validar el token (emisor, JWKS, audiencia,
-> vencimiento) y su contexto. El paso desde core: [`VIEWS_ROLES_HANDOFF.md`](VIEWS_ROLES_HANDOFF.md).
+> vencimiento) y su contexto.
 
 ## 1. Objetivo
 
@@ -52,17 +52,17 @@ authorization:
       actions: [roles, observability, persist, schema.admin, session.admin]
   users:                                       # de la gateway: sus roles de λORM en cada schema (uno o varios)
     ana:
-      roles: [ilusor.crm.company, northwind.default, admin]
+      roles: [acme.crm.company, northwind.default, admin]
       context: { companyId: 12 }               # el contexto de λORM de sus pedidos (opcional)
       password: '${ANA_PASSWORD_HASH}'         # para entrar con usuario y password (opcional)
       keys:                                    # sus API keys (opcional, una o varias)
         - { name: ana-ci, value: '${ANA_KEY}' }
     flavio:
-      roles: [admin, ilusor.default]           # default: default.owner, todo
+      roles: [admin, acme.default]           # default: default.owner, todo
       password: '${FLAVIO_PASSWORD}'
 orm:
   schemas:
-    - path: ilusor
+    - path: acme
       authorization:
         roles:                                 # lo que el gateway le agrega a un rol de λORM (vista.rol)
           crm.company:
@@ -83,11 +83,11 @@ orm:
 authentication:
   methods:
     - adapter: jwt
-      issuer: https://auth.example.com/realms/ilusor
+      issuer: https://auth.example.com/realms/acme
       audience: data-gateway
       principal:
         name: preferred_username               # el claim del usuario (por defecto sub)
-        roles: { claim: realm_access.roles }   # el claim de los roles: [ilusor.crm.customer, admin]
+        roles: { claim: realm_access.roles }   # el claim de los roles: [acme.crm.customer, admin]
       context: { companyId: company_id, customerId: customer_id }
     - { adapter: local, type: apikey }         # header: x-api-key; la key se busca en authorization.users
     - { adapter: local, type: bearer }         # la misma key en Authorization: Bearer (y en el subprotocolo del WebSocket)
@@ -98,7 +98,7 @@ authentication:
 
 | Qué | Cómo | Ejemplos |
 | --- | --- | --- |
-| Rol de un schema | `<schema>.<vista>.<rol>`, o `<schema>.<vista>` para una vista sin roles | `ilusor.crm.company`, `iot/v1.iot.customer`, `v1.2.default`, `northwind.shop` |
+| Rol de un schema | `<schema>.<vista>.<rol>`, o `<schema>.<vista>` para una vista sin roles | `acme.crm.company`, `iot/v1.iot.customer`, `v1.2.default`, `northwind.shop` |
 | El schema de la raíz | `/` | `/.crm.company` |
 | Rol de Administración | sin punto | `admin` |
 
@@ -113,7 +113,7 @@ authentication:
 ### 3.2 El rol de un schema: una `vista.rol` de λORM
 
 - Es un nombre de los que λORM da para el schema (`getSchemaViews()`): una `vista.rol`, una vista sin roles, o
-  `default`. Lo que no está ahí: `403` en ese schema (`the role "crm.nobody" of "ana" is not in the schema ilusor
+  `default`. Lo que no está ahí: `403` en ese schema (`the role "crm.nobody" of "ana" is not in the schema acme
   (catalog.admin, crm.company, …)`), nunca el dominio entero.
 - **Qué entidades, propiedades y filas**, y si las lee o las escribe, lo dice el rol en el `lambdaORM.yaml`: el gateway
   no tiene permisos por entidad propios (decisión 1).
@@ -140,7 +140,7 @@ authentication:
 
 | | Rol de schema | Rol de Administración (`authorization.roles`) |
 | --- | --- | --- |
-| Se asigna como | `ilusor.crm.company` | `admin` |
+| Se asigna como | `acme.crm.company` | `admin` |
 | Qué hace con los datos | el rol de λORM (`lambdaORM.yaml`) | nada |
 | `stages`, `actions`, `maxRows`, `approval` | `orm.schemas[].authorization.roles` (§3.2) | — |
 | `actions` | las del schema (§3.2) | las de la gateway: `roles`, `observability`, `persist`, `schema.admin`, `session.admin` |
@@ -150,12 +150,12 @@ authentication:
 
 ### 3.4 Un usuario
 
-- `roles`: sus roles de λORM **en cada schema, uno o varios** (`ilusor.crm.company`, `ilusor.crm.auditor`), con el
+- `roles`: sus roles de λORM **en cada schema, uno o varios** (`acme.crm.company`, `acme.crm.auditor`), con el
   formato de §3.1, y los de Administración (`admin`). Sin rol en un schema, **no entra a ese schema** (`403`). Con
   varios, trabaja con uno por vez: el que elige (§3.7) o, sin elegir, el primero por nombre (decisión 2).
 - Un rol puede ser un **comodín** (decisión 21): `<schema>.<vista>.*` son todos los roles de esa vista
-  (`ilusor.catalog.*`) y `<schema>.*` todas las vistas y todos los roles del schema, `default.owner` incluido
-  (`ilusor.*`). El schema los conoce por su `lambdaORM.yaml` y los convierte en sus roles: cada uno con lo que la
+  (`acme.catalog.*`) y `<schema>.*` todas las vistas y todos los roles del schema, `default.owner` incluido
+  (`acme.*`). El schema los conoce por su `lambdaORM.yaml` y los convierte en sus roles: cada uno con lo que la
   gateway le agrega (su entrada, si no la de su vista, si no ninguna). Un rol nombrado aparte conserva el suyo. Se
   elige entre ellos como entre varios (§3.7).
 - `context` (opcional): las variables del contexto de λORM (lo que leen los `readExp`/`writeExp` del rol, los filtros
@@ -194,21 +194,21 @@ Toda gateway trae, sin configurarlos, los roles y los usuarios de los agentes de
 
 - El proveedor se define como hoy ([`JWT.md`](JWT.md) §2): `issuer`, `audience`, `jwksUri`, `algorithms`.
 - `principal.name` (por defecto `sub`) y `principal.roles.claim` (por defecto `roles`) dicen de qué claims salen el
-  usuario y sus roles, con el mismo formato que un usuario local (`[ilusor.crm.customer, admin]`); `context`, como hoy,
+  usuario y sus roles, con el mismo formato que un usuario local (`[acme.crm.customer, admin]`); `context`, como hoy,
   de qué claims sale el contexto. `principal.views` ya no existe (un error al cargar).
 - Un token sin rol para el schema del pedido: `403` en ese schema. Un rol del token que la gateway no tiene: se
   ignora.
 
 ### 3.6 El contexto que elige el cliente
 
-Algunas claves del contexto no son de la identidad sino de cada pedido: en `iot` de Ilusor, el usuario trabaja en
+Algunas claves del contexto no son de la identidad sino de cada pedido: en una vista `iot`, por ejemplo, el usuario trabaja en
 **una** location por vez, que elige (`context.locationId`). La gateway la acepta del cliente **solo si el schema la
 declara** y **solo si la valida** (decisión 16):
 
 ```yaml
 orm:
   schemas:
-    - path: ilusor
+    - path: acme
       authorization:
         context:
           locationId:
@@ -251,7 +251,7 @@ Al autenticar, el principal queda así (igual para los tres modos):
 ```ts
 interface Principal {
   name: string                         // el usuario
-  roles: string[]                      // ilusor.crm.company, northwind.default, admin
+  roles: string[]                      // acme.crm.company, northwind.default, admin
   context: Record<string, unknown>
   via: 'apikey' | 'bearer' | 'basic' | 'jwt'
 }
@@ -269,12 +269,12 @@ interface Principal {
   5. **Los accesos:** por entidad, lo que su rol de λORM lee y escribe (`ViewAccess`): lo que usan las suscripciones,
      los archivos y lo que describe el schema (§5).
 
-| ana (`ilusor.crm.company`) | Pide | Rol | Qué |
+| ana (`acme.crm.company`) | Pide | Rol | Qué |
 | --- | --- | --- | --- |
-| en `ilusor` | sin stage | `crm.company` | `default`; las entidades de `crm.company` con su `readExp` (`companyId == 12`); la acción `approve` |
+| en `acme` | sin stage | `crm.company` | `default`; las entidades de `crm.company` con su `readExp` (`companyId == 12`); la acción `approve` |
 | en `northwind` | sin stage | `default` | todo |
 | en `iot` | cualquiera | — | `403`: no tiene rol en `iot` |
-| en `ilusor` | stage `staging` | `crm.company` | `403`: su rol no lo tiene |
+| en `acme` | stage `staging` | `crm.company` | `403`: su rol no lo tiene |
 
 ## 5. Lo que hace λORM y lo que hace el gateway
 
@@ -323,7 +323,7 @@ Por la acción de cada sentencia:
   `orm.schemas[].authorization.roles.<rol>.permissions`: lo que un rol lee y escribe es de λORM.
 - `authorization.users.<name>.views`, `principal.views` del método `jwt` y las vistas del principal: la vista es parte
   del rol.
-- Los roles de schema del gateway con nombre propio (`ilusor.gestor`): un rol de schema es una `vista.rol` de λORM, y
+- Los roles de schema del gateway con nombre propio (`acme.gestor`): un rol de schema es una `vista.rol` de λORM, y
   el gateway solo le agrega stages, acciones y límites. Varios roles de un usuario en un schema (y su suma).
 - El rol `owner` del gateway: es `default` (`default.owner`) de λORM.
 - `/admin/schemas/{path}/permissions` y el panel Permissions de cada schema en el IDE.
@@ -384,9 +384,9 @@ Administration
 
 - **Los permisos por entidad del gateway junto a los roles de λORM** (los dos controles): dos lugares para lo mismo, y
   el de λORM es más fino (filas, propiedades, joins).
-- **Vistas y roles del gateway por separado** (`views: [ilusor.crm.company]`, `roles: [ilusor.gestor]`): dos listas
+- **Vistas y roles del gateway por separado** (`views: [acme.crm.company]`, `roles: [acme.gestor]`): dos listas
   que mantener alineadas; los roles de λORM ya son la identidad (de un usuario con varios, uno por vez, §3.7).
-- **Otro separador para el rol** (`ilusor.crm:company`) o un objeto (`{ schema, view }`): un formato distinto del de
+- **Otro separador para el rol** (`acme.crm:company`) o un objeto (`{ schema, view }`): un formato distinto del de
   λORM, o más largo en el YAML y en los claims.
 - **El `locationId` en un header** (`x-context-locationId`): habría que sumarlo al WebSocket, a MCP y a los cinco
   clientes; `options.context` ya viaja en todos.

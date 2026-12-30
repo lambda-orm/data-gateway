@@ -358,7 +358,7 @@
 
 - **Plan without the button "ask again"**: the tab asks for the plan when it is opened and again when the query or its
   options change, after half a second without typing (not at every key) (`@lambdaorm/ui`).
-- The owner of the ilusor lab sees the whole schema (`default.owner`).
+- The owner of the lab sees the whole schema (`default.owner`).
 
 ### 1.19.0 (2026-12-15)
 

@@ -198,7 +198,7 @@ With `@lambdaorm/base` 5.0.0, `@lambdaorm/lib` 6.0.0 and 3xpr 5.5.0: the applica
   with its version, `If-Match`, `412`/`428`, checked as λORM checks a project: `422` with its issues), with
   `config.read`/`config.write`. The monitor reloads a schema when a file of one of its projects changes, as with its
   lambdaORM.yaml.
-- The schemas of `config/`, `dev/`, the conformance suite and the ilusor lab move their queries, listeners and tasks to
+- The schemas of `config/`, `dev/`, the conformance suite and a lab move their queries, listeners and tasks to
   project files.
 
 - **The commands of one source:** `fetch`, `push`, `drop`, `pull`, `introspect` and `incorporate` take `source` and
@@ -238,7 +238,7 @@ and writes is said by the **roles of the views of λORM** (`docs/DATA_GATEWAY_AU
 (roles with `permissions`, `views`, `schemas`; keys in the methods) stops the gateway, saying where each thing goes.
 
 - **Users** (`authorization.users`): their `roles`, of each schema as `<schema>.<view>.<role>` of λORM
-  (`ilusor.crm.company`; `ilusor.default.owner`, everything) or of the administration (`gateway_admin`), one or several
+  (`acme.crm.company`; `acme.default.owner`, everything) or of the administration (`gateway_admin`), one or several
   by schema; wildcards: `<schema>.<view>.*` every role of a view, `<schema>.*` every view and role of the schema
   (`default.owner` too), known in the schema by `getSchemaViewRoles()`. Their `context`, a `password` and their API
   `keys`. A JWT brings its user and its roles (`principal.roles.claim`); `principal.views` stops the gateway.
@@ -275,7 +275,7 @@ and writes is said by the **roles of the views of λORM** (`docs/DATA_GATEWAY_AU
 
 - The views of the lambdaORM.yaml list what they include (λORM 4: `exclude: true` on an entity is a `SchemaError`;
   core `docs/VIEWS.md` §11), and their roles say what each one reads and writes (`infrastructure.views[].roles`).
-- Each user names its roles as `<schema>.<view>.<role>` (`ilusor.crm.company`, `ilusor.default.owner`) instead of
+- Each user names its roles as `<schema>.<view>.<role>` (`acme.crm.company`, `acme.default.owner`) instead of
   `views` and roles with `permissions`; `orm.schemas[].authorization.roles` keeps only `stages`, `actions`, `maxRows`
   and `approval`, by `view.role` or by view.
 - The actions with their new names: `schemaRead`/`schemaWrite`/`build` → the sections (`config.read`, `domain.write`,
@@ -621,7 +621,7 @@ With `@lambdaorm/base` 3.11.1 and `@lambdaorm/lib` 3.15.0, the exact versions th
   authenticates, each permission with what it allows) and Preferences (the language and the theme with their previews),
   both opened as tabs, and Logout. The suggestions of the queries and scripts show the type of each property and the
   functions of each type; the json and yaml views of a result are Monaco editors.
-- The UI: the themes of Ilusor (Light, Dark, Dracula, Night, Nord, Solarized, Monokai, High Contrast) and a
+- The UI: the themes (Light, Dark, Dracula, Night, Nord, Solarized, Monokai, High Contrast) and a
   regional format for the numbers and dates of the results; the query of a diagram in a new tab; copy and format a query.
 - `POST /admin/workspaces` takes a `name` and a `description`, written on top of the new `lambdaORM.yaml`.
 - A `set` of a section or key the `lambdaORM.yaml` doesn't have yet (`application`, `name`, `description`) creates it.
@@ -695,7 +695,7 @@ tools and fields, and some answers change status (below).
 
 **Features:**
 
-- **Large schemas** (Ilusor's Cloud: 192 entities, the domain 389 KB as JSON):
+- **Large schemas** (192 entities, the domain 389 KB as JSON):
     - MCP: a domain that doesn't fit in the description of `orm_execute` gives the names of its entities and points to
       two new tools, `schema_search { text }` (entities, properties and relations by part of their name, compact;
       `Areas.type` only in Areas; the closest names when nothing matches) and `schema_describe { entities }` (some
@@ -707,7 +707,7 @@ tools and fields, and some answers change status (below).
   and as data, `suggestions: [{ name, didYouMean }]`, in the body of REST, `error.data` of WebSocket and
   `structuredContent` of MCP.
 - **MCP errors** carry `structuredContent` with the name, status and database code that REST and WebSocket answer.
-- **From `@lambdaorm/lib` 3.8.0:** relations of several fields (`from: [locationId, areaId]`), and Ilusor's model:
+- **From `@lambdaorm/lib` 3.8.0:** relations of several fields (`from: [locationId, areaId]`), and a large model:
   reads with includes without a transaction and MongoDB `transactions: false` (FerretDB), includes by a `uuid` key
   with several parents, UUIDs read from MongoDB as text, `fetch` with `uuid` and `character(n)` columns and the
   PostgreSQL catalog across schemas and partitions.

@@ -16,7 +16,7 @@ Each candidate: name, arguments, what the agent must do, and where it came from.
 | `from-sql` | `sql` | Translate SQL into λORM, check it with `orm_plan`, run it only if it reads. |
 | `model-change` | `change` | Propose a model change as a preview (never applied), with the DDL `orm_plan` would produce and what it breaks. |
 | `case-queries` | `folder` (optional: all) | For each case of the workbench (a folder with a diagram) that has no query: pick its root entity (the one the others hang from), write a query `Root.include(...).map(...)` with its main relations and only the significant fields (names, numbers, statuses, dates, amounts; no audit columns, no snapshots/JSON); each child `map` keeps its key to the parent; sort by number/date when there is one. Check each with `orm_execute` + `.page(1, 3)` and, when there are no rows, with `orm_plan`; save them with `workbench_save` in the case's folder, with a description. |
-| `mock-stage` | `name`, `dialect` (default the main one), `rows` (default 6) | A stage with ONE source that holds every entity (one mapping extending the base mapping, document entities as tables), `push` it, then sample data for all: copy what another stage has (newest N of the big ones), generate the rest in the order of the foreign keys (a cycle broken by an optional field set after; self references after), values by property name and type that pass the constraints (E.164 phones, ranges in order, enums, uuid columns), remap auto-increment keys; end by counting rows per entity — none empty. Needs a `stage_import` that sorts cycles (Ilusor's L60) to be short. |
+| `mock-stage` | `name`, `dialect` (default the main one), `rows` (default 6) | A stage with ONE source that holds every entity (one mapping extending the base mapping, document entities as tables), `push` it, then sample data for all: copy what another stage has (newest N of the big ones), generate the rest in the order of the foreign keys (a cycle broken by an optional field set after; self references after), values by property name and type that pass the constraints (E.164 phones, ranges in order, enums, uuid columns), remap auto-increment keys; end by counting rows per entity — none empty. Needs a `stage_import` that sorts cycles to be short. |
 
 ## How they are built
 
@@ -35,7 +35,7 @@ adding a file, no code (data-gateway 9.32.0).
 | Name | Arguments | What the agent must do | Origin |
 |------|-----------|------------------------|--------|
 
-When working on a real schema (Ilusor) a task that repeats is written here **in general terms**: what
+When working on a real schema a task that repeats is written here **in general terms**: what
 was asked of the schema, not the schema's names.
 
 ## Notes

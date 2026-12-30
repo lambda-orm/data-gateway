@@ -24,9 +24,9 @@ const silent = { info: () => undefined, warn: () => undefined, error: () => unde
 
 describe('the names: <schema>.<view>.<role>, the schema the longest known path', () => {
 	test('a role of λORM of a schema; the root is /; without a dot, of the administration', () => {
-		const schemas = ['ilusor', 'iot/v1', 'v1', 'v1.2']
-		expect(splitRole('ilusor.crm.company', schemas)).toEqual({ schema: 'ilusor', name: 'crm.company' })
-		expect(splitRole('ilusor.default', schemas)).toEqual({ schema: 'ilusor', name: 'default' })
+		const schemas = ['acme', 'iot/v1', 'v1', 'v1.2']
+		expect(splitRole('acme.crm.company', schemas)).toEqual({ schema: 'acme', name: 'crm.company' })
+		expect(splitRole('acme.default', schemas)).toEqual({ schema: 'acme', name: 'default' })
 		expect(splitRole('iot/v1.iot.customer', schemas)).toEqual({ schema: 'iot/v1', name: 'iot.customer' })
 		// v1 and v1.2: the longest
 		expect(splitRole('v1.2.crm.company', schemas)).toEqual({ schema: 'v1.2', name: 'crm.company' })
@@ -35,10 +35,10 @@ describe('the names: <schema>.<view>.<role>, the schema the longest known path',
 		expect(splitRole('/.crm.company', schemas)).toEqual({ schema: '', name: 'crm.company' })
 		// of no schema, or not a role of λORM (a view and a role: one dot at most)
 		expect(splitRole('nowhere.crm.company', schemas)).toBeUndefined()
-		expect(splitRole('ilusor.a.b.c', schemas)).toBeUndefined()
+		expect(splitRole('acme.a.b.c', schemas)).toBeUndefined()
 		expect(splitRole('admin', schemas)).toBeUndefined()
 		expect(roleIn('v1.2.default', 'v1', schemas)).toBeUndefined()
-		expect(namesIn(['ilusor.crm.company', 'v1.2.default', 'admin'], 'ilusor', schemas)).toEqual(['crm.company'])
+		expect(namesIn(['acme.crm.company', 'v1.2.default', 'admin'], 'acme', schemas)).toEqual(['crm.company'])
 		expect(qualify('', 'crm.company')).toBe('/.crm.company')
 		expect(qualify('iot/v1', 'default')).toBe('iot/v1.default')
 	})
@@ -46,9 +46,9 @@ describe('the names: <schema>.<view>.<role>, the schema the longest known path',
 
 describe('wildcards: every role of a view, every role of a schema', () => {
 	test('the names: <schema>.<view>.* and <schema>.*; what they match', () => {
-		expect(splitRole('ilusor.catalog.*', ['ilusor'])).toEqual({ schema: 'ilusor', name: 'catalog.*' })
-		expect(splitRole('ilusor.*', ['ilusor'])).toEqual({ schema: 'ilusor', name: '*' })
-		expect(splitRole('ilusor.cat*', ['ilusor'])).toBeUndefined()
+		expect(splitRole('acme.catalog.*', ['acme'])).toEqual({ schema: 'acme', name: 'catalog.*' })
+		expect(splitRole('acme.*', ['acme'])).toEqual({ schema: 'acme', name: '*' })
+		expect(splitRole('acme.cat*', ['acme'])).toBeUndefined()
 		expect(isWildcard('crm.*')).toBe(true)
 		expect(isWildcard('crm.company')).toBe(false)
 		expect(['crm', 'crm.company', 'crmx.a', 'catalog.auditor', 'default.owner'].filter(r => wildcardMatches('crm.*', r))).toEqual(['crm', 'crm.company'])

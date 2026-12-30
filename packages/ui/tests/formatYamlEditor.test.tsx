@@ -13,7 +13,7 @@ describe('Format of a YAML', () => {
 			projectFile: async () => ({ path: 'projects/base.yaml', project: 'base', text: '# base\nname: base\ncontent: [{name: all, type: query, description: all the persons of the base, body: \"Persons.page(1, 100)\"}]\n', version: 'v1' }),
 			writeProjectFile: async () => ({ path: 'projects/base.yaml', version: 'v2' })
 		}
-		render(<ProjectFileView admin={admin} schema="ilusor" file="projects/base.yaml" writable locale="es" />)
+		render(<ProjectFileView admin={admin} schema="acme" file="projects/base.yaml" writable locale="es" />)
 		await waitFor(() => expect((screen.getByLabelText('Nombre') as HTMLInputElement).value).toBe('base'))
 		fireEvent.click(screen.getByRole('tab', { name: 'Config' }))
 		expect(screen.queryByRole('button', { name: 'Formatear' })).toBeNull()

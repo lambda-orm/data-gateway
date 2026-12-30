@@ -148,7 +148,7 @@ que se leyó (P21), en 6.1.0 ([`SOURCE_PLAN.md`](SOURCE_PLAN.md) §Pendientes de
 
 Un source no lista sus entidades: las recibe por las **reglas de los stages**
 (`stages[].sources[{ name, condition }]`). El mismo source puede estar en varios stages con reglas distintas. Además,
-varios sources pueden compartir un mapping (en ilusor, `common` y `commonOwner` usan `common`).
+varios sources pueden compartir un mapping (por ejemplo, `common` y `commonOwner` usan `common`).
 
 Las entidades de un source **S** en el stage **T** son las que `RouteService.getSource` lleva a S: la primera regla
 de T sin condición, o con condición verdadera, gana. Es lo que ya calcula `stageRouting`.

@@ -7,8 +7,7 @@
 
 ## 1. Objetivo
 
-Un agente de IA trabaja sobre un esquema (por ejemplo `ilusor`, la conexión **Ilusor** de la IDE en
-http://127.0.0.1:18098/) **solo a través del MCP de ese esquema**, igual que una persona en la IDE:
+Un agente de IA trabaja sobre un esquema (por ejemplo `acme`, una conexión de la IDE) **solo a través del MCP de ese esquema**, igual que una persona en la IDE:
 
 - **evaluar el modelo**: leerlo entero (entidades, relaciones, mapeos, stages, enums, restricciones), encontrar lo que
   falta o está mal y proponer o aplicar cambios;
@@ -22,15 +21,14 @@ Si algo de eso no se puede hacer por MCP, se agrega la tool que lo hace (§5), c
 El cliente MCP se configura con una sola entrada por esquema y su clave, por Streamable HTTP o por WebSocket:
 
 ```json
-{ "mcpServers": { "ilusor": { "type": "http", "url": "http://data-gateway:9294/data-gateway/ilusor/mcp", "headers": { "X-Api-Key": "<key>" } } } }
+{ "mcpServers": { "acme": { "type": "http", "url": "http://data-gateway:9294/data-gateway/acme/mcp", "headers": { "X-Api-Key": "<key>" } } } }
 ```
 
 ```json
-{ "mcpServers": { "ilusor": { "type": "websocket", "url": "ws://data-gateway:9295/data-gateway/ilusor/mcp", "headers": { "X-Api-Key": "<key>" } } } }
+{ "mcpServers": { "acme": { "type": "websocket", "url": "ws://data-gateway:9295/data-gateway/acme/mcp", "headers": { "X-Api-Key": "<key>" } } } }
 ```
 
-`data-gateway:9294` / `:9295` son las direcciones dentro de la red de Docker; desde la máquina de Ilusor el MCP
-publicado es `http://127.0.0.1:19294/data-gateway/ilusor/mcp` (el que usa Claude Code hoy, usuario `claude`, rol `ai`).
+`data-gateway:9294` / `:9295` son las direcciones dentro de la red de Docker.
 
 ## 2. Qué había antes de 9.20.0
 
@@ -59,7 +57,7 @@ estructura de las fuentes, validar). Dos trabas para un agente:
 - **Pide una sesión**: `POST /sessions` con la clave y después el header `X-Data-Gateway-Session` con su token, que
   vence. Un cliente MCP configurado con un header fijo (los bloques de §1) no la puede abrir: recibe
   `SessionRequiredError`.
-- **Sin `mcp.adminWrites` solo lee**: en Ilusor ofrece 17 tools; las que escriben (`admin_schema_put`,
+- **Sin `mcp.adminWrites` solo lee**: en un esquema real ofrece 17 tools; las que escriben (`admin_schema_put`,
   `admin_schema_patch`, `admin_variables_set`, `admin_command_run`, `admin_workspace_create|remove`,
   `admin_connection_test`) no están (`DATA_GATEWAY.md` §11.6: un agente propone, una persona aplica).
 
@@ -159,9 +157,9 @@ Con §2.1 y `model_get` el agente lee todo y razona. Una tool determinística lo
 | `model_review` | Hallazgos del dominio, cada uno con su lugar (`at`) y su gravedad: relaciones a entidades o propiedades que no existen y enums que no existen (`error`); entidades sin clave primaria y enums vacíos (`warning`); entidades y propiedades sin descripción, textos sin `length`, relaciones sin `target` y enums sin uso (`info`) | `read`, `config.read` o `domain.read` |
 
 Pendiente para una versión siguiente: claves foráneas sin índice, entidades sin mapeo en un stage y restricciones que
-nombran propiedades que no existen (necesitan los mapeos y las restricciones, no solo el dominio). En el modelo de
-Ilusor la primera corrida encontró un error real: `ServiceRequests.area` apunta a `Areas.id`, y `Areas` no tiene `id`
-(su clave es `locationId` + `code`).
+nombran propiedades que no existen (necesitan los mapeos y las restricciones, no solo el dominio). En un modelo
+real la primera corrida encontró un error real: una relación apuntaba al `id` de una entidad
+cuya clave es de dos propiedades.
 
 ## 6. Decisiones (tomadas 2026-12-17)
 
@@ -170,10 +168,10 @@ Ilusor la primera corrida encontró un error real: `ServiceRequests.area` apunta
   (abriendo una por pedido) y sumarle el workbench y los proyectos; queda en otro puerto y con otra entrada en el
   cliente.
 - **D2. ¿El agente escribe o solo propone?** Las tools que escriben (§5.1–5.4) se ofrecen solo con `mcp.workWrites:
-  true` (`false` por defecto, como `adminWrites`) y los permisos de la credencial. En Ilusor, `true`.
+  true` (`false` por defecto, como `adminWrites`) y los permisos de la credencial.
 - **D3. Comandos que cambian las bases.** `command_preview` + `command_run` con su `previewId` (lo mismo que la IDE), y
   lo destructivo además con `allowDestructive`; los permisos del comando (`ddl`, `destructive`) siguen mandando.
-- **D4. El rol del agente.** Sin cambios por ahora: `claude` sigue con `ilusor.default` + `ai`. Acotarlo (sin `ddl` ni
+- **D4. El rol del agente.** Sin cambios por ahora: sigue con `acme.default` + `ai`. Acotarlo (sin `ddl` ni
   `destructive`) queda para cuando se use en serio.
 - **D5. Usuarios y roles.** Fuera del MCP (los administra una persona).
 - **D6. Conflictos con la IDE.** Los mismos que entre dos personas: versión por ítem y por `lambdaORM.yaml` (412) y
@@ -184,7 +182,7 @@ Ilusor la primera corrida encontró un error real: `ServiceRequests.area` apunta
 Todo en una versión (9.20.0): `work_tools.rs` (las tools, su despacho y `model_review`), `tool_outputs.rs`
 (`work_tool`: sus `outputSchema`, los de `admin_*` cuando responden lo mismo), `McpServer` con `admin` y `commands`,
 `mcp.workWrites` en la configuración. Tests: ejemplos que cumplen el `inputSchema`, `outputSchema` planos con ejemplos
-que los cumplen, carpetas por ruta, `model_review`. Probado contra una copia del workspace de Ilusor: listar, leer por
+que los cumplen, carpetas por ruta, `model_review`. Probado contra una copia de un workspace real: listar, leer por
 ruta, guardar diagramas y scripts en carpetas nuevas, 412 con una versión vieja, borrar una carpeta con lo que tiene,
 `model_patch` + `model_history`, consultas con nombre (aparece su tool `query_…` al guardarla), renombrar y borrar.
 
@@ -209,7 +207,7 @@ data-gateway 295 KB, IDE 139 KB, en páginas de 5 a 30 KB.
 - **La fuente es una sola: la wiki.** No se escribe una segunda documentación para agentes, que se desactualizaría.
 - **El gateway la sirve como resources MCP**, embebidas en el binario (`include_str!` de una copia de las páginas en
   inglés tomada al liberar): `lambdaorm://docs/queries/Select`, `lambdaorm://docs/schema/SchemaDefinition`, … con
-  `resources/list` (título y una línea de cada página). Funciona sin internet (Ilusor corre offline) y la versión de la
+  `resources/list` (título y una línea de cada página). Funciona sin internet (hay instalaciones que corren offline) y la versión de la
   documentación es la del gateway que contesta: un agente no lee cómo funciona otra versión.
 - **Guías cortas escritas para un agente** como puerta de entrada (como la de expresiones): `lambdaorm://guide/schema`
   (las secciones del `lambdaORM.yaml` y qué cambia cada `model_patch`), `lambdaorm://guide/scripts` (3xpr),
@@ -225,7 +223,7 @@ data-gateway 295 KB, IDE 139 KB, en páginas de 5 a 30 KB.
   `src/application/docs_pages.rs`; `src/application/docs.rs` sirve las guías (`assets/guides/`) y las páginas como
   resources, `docs_search` y `docs_read`. Las instrucciones del servidor (`initialize`) mandan a `lambdaorm://guide/work`.
 - **`prompts` MCP** (pendiente) para los flujos frecuentes (`evaluate_model`, `diagram_of`, `save_script`): opcional, el cliente
-  los muestra como comandos (`/mcp__ilusor__evaluate_model` en Claude Code).
+  los muestra como comandos (`/mcp__acme__evaluate_model` en Claude Code).
 
 ## 10. Roles para agentes (9.21.0; los trae la gateway desde 9.22.0)
 

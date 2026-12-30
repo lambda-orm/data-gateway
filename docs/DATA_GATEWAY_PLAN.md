@@ -37,7 +37,7 @@ que se agregan o cambian: **`@lambdaorm/ui`** (nuevo, 3.1.0) y `@lambdaorm/clien
 | Cola | `QueueBuilder` / `kafkaQueue` desde `infrastructure.queue` |
 | Shutdown | `Server.stop()` existe pero nada lo llama en `SIGTERM` |
 | Build | Grunt (`lint` / `build` / `test` / `dist`), excluido de Changesets |
-| Tests | `tests/*.test.ts` (5 archivos, unitarios) + laboratorio `packages/lib/src/dev/labs/ilusor-cloud/tests/service.spec.ts` contra la imagen en CI |
+| Tests | `tests/*.test.ts` (5 archivos, unitarios) + laboratorio `packages/lib/src/dev/labs/…/tests/service.spec.ts` contra la imagen en CI |
 | Imagen | `flaviorita/lambdaorm-svc`, `.github/workflows/service-image.yml`, tag `service-v<v>` |
 
 Verificado en `lib` / `base` (sin cambios necesarios):
@@ -153,7 +153,7 @@ Reglas de import (ESLint por carpeta + `tests/unit/architecture.test.ts`):
 | --- | --- | --- | --- |
 | Unitario y contrato | `npm test` (dentro de lint → build → test, como hoy) | dominio; aplicación con puertos falsos; `Supervisor`, `RestartPolicy`, heartbeat y `SchemaRouter` con runtimes falsos y `ClockPort` falso; contratos con fakes | < 1 min |
 | Integración | `npm run test:integration` (job aparte en CI) | workers reales en `thread` y `process`; transportes con clientes reales (supertest, SDK de MCP, `ws`); bases SQLite (`sql.js`) en memoria | < 5 min |
-| Extremo a extremo | workflow de la imagen | laboratorio `ilusor-cloud` + smoke tests que suma cada fase | como hoy |
+| Extremo a extremo | workflow de la imagen | laboratorio `service` + smoke tests que suma cada fase | como hoy |
 
 - **Tests de contrato:** una misma suite contra cada adaptador de un puerto (`SchemaRuntimePort`: thread / process;
   `SchemaChannelPort`: `MessageChannel` / socket unix; `DataGatewayPort`: fachada real / proxy con canal).
@@ -189,7 +189,7 @@ toca `packages/lib` ni `packages/base`.
 3. Referencias en el repo: `tsconfig.json` (raíz), `package.json` (raíz: `build:service` → `build:data-gateway`,
    quitar `release:service`), `.changeset/config.json` (`ignore: ["@lambdaorm/data-gateway"]`), `pnpm-lock.yaml`,
    `CLAUDE.md`, `DEPLOY.md`, `DEVELOPER.md`, `packages/client/README.md`, `packages/data-gateway/README.md`,
-   `DEVOPS.md`, `config/northwind/README.md`, README y scripts del laboratorio `ilusor-cloud` (no es código de `lib`).
+   `DEVOPS.md`, `config/northwind/README.md`, README y scripts del laboratorio `service` (no es código de `lib`).
 4. Workflow: `git mv .github/workflows/service-image.yml .github/workflows/data-gateway-image.yml`;
    `paths: packages/data-gateway/**`, `IMAGE: flaviorita/data-gateway`, `working-directory`, tag `data-gateway-v<v>`.
    No debe publicar `data-gateway:2.4.0`.
@@ -204,7 +204,7 @@ En esta fase todo corre en un hilo: `http` conectado directo a la fachada, un es
 
 > **Hecho (2026-11-17, `feature/data-gateway-core`).** Verificado: 54 tests unitarios, 16 de integración (sockets
 > reales y `@lambdaorm/lib` real sobre el fixture northwind, sin base), y los 14 tests de servicio del laboratorio
-> `ilusor-cloud` con Postgres contra el gateway por `tsx`, contra el `dist` y contra la imagen Docker construida
+> `service` con Postgres contra el gateway por `tsx`, contra el `dist` y contra la imagen Docker construida
 > localmente. Desvíos:
 >
 > - **Reglas de capas solo con el test de arquitectura** (`tests/unit/architecture.test.ts`), sin ESLint: ESLint 8.57
@@ -245,7 +245,7 @@ En esta fase todo corre en un hilo: `http` conectado directo a la fachada, un es
     `test:integration` y su job en CI.
 11. **Imagen y workflow:** `Dockerfile` (`ENV DATA_GATEWAY_CONFIG_PATH=/config/data-gateway.config.yaml`,
     `VOLUME ["/workspace", "/config"]`, sin `EXPOSE`); workflow con la regla de prerelease (versión `-rc.N` → se
-    publica sin mover `latest`); laboratorio `ilusor-cloud` con su `data-gateway.config.yaml` (equivalente 2.x de
+    publica sin mover `latest`); laboratorio `service` con su `data-gateway.config.yaml` (equivalente 2.x de
     `DATA_GATEWAY.md` §2.7) montado en `/config`; smoke test con una credencial `read` que no puede escribir.
 
 **Tests:** `envResolver`, `configValidator` (puertos), `yamlFileConfigSource`, autenticadores (tipos, credencial
@@ -253,7 +253,7 @@ En esta fase todo corre en un hilo: `http` conectado directo a la fachada, un es
 pasa con `read`; `insert`, `delete`, `include` con escritura se rechazan; `script` / `queue` / `stageImport`
 requieren su permiso), auditoría (qué operaciones generan entrada, sin secreto ni `data` salvo `includeData`, entrada con `result: error` si falla), casos de uso con puertos falsos, `httpTransport` (supertest), `architecture`.
 
-**Terminado:** el laboratorio `ilusor-cloud` pasa sin cambios en los tests contra la imagen; `3.0.0-rc.1` publicada.
+**Terminado:** el laboratorio `service` pasa sin cambios en los tests contra la imagen; `3.0.0-rc.1` publicada.
 
 ### Fase 3 — MCP (un esquema, un hilo) → `3.0.0-rc.2`
 
@@ -382,7 +382,7 @@ ajustes por esquema y `config/multi-schema`. Tests: 86 unitarios (rutas, combina
 `schemaEnv`, políticas, despachador, `SchemaRouter`, `Supervisor` con fakes) y 33 de integración, 6 de ellos con
 workers reales: esquema con base caída en `error` con su motivo (cada worker con su valor de `$DB_CONNECTION`), REST y
 MCP por esquema, script pesado en uno sin frenar al otro, worker colgado (`SIGSTOP`) terminado por el heartbeat y
-reiniciado, proceso matado y reiniciado solo. Verificado además con el build compilado: laboratorio `ilusor-cloud`
+reiniciado, proceso matado y reiniciado solo. Verificado además con el build compilado: laboratorio `service`
 14/14 y `eval --check` 30/30 a través de los workers, `config/multi-schema` con MySQL, smoke MCP y `SIGTERM` en 53 ms.
 Desvíos:
 

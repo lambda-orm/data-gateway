@@ -13,7 +13,6 @@ El detalle de cada tema sigue en su documento:
 | [CLI_PLAN.md](CLI_PLAN.md) | `dgw` y la administración desde la línea de comandos |
 | [JPA/CLIENT_JAVA_JPA_ANALISYS.md](JPA/CLIENT_JAVA_JPA_ANALISYS.md) | El proveedor JPA: el análisis por ítem (la tabla de §12 está atrasada: P1c y G10 ya están hechos) |
 | [JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md](JPA/CLIENT_JAVA_JPA_TECHNICAL_DEBT.md) | La deuda del proveedor JPA |
-| [ILUSOR_PENDINGS.md](ILUSOR_PENDINGS.md), [ILUSOR_ENTITIES_ABSTRACTS_PLAN.md](ILUSOR_ENTITIES_ABSTRACTS_PLAN.md) | Lo que hay que llevar a Ilusor |
 | [PERFORMANCE_PLAN.md](PERFORMANCE_PLAN.md) | Los includes de uno leídos una sola vez por consulta (caché con tope en λORM): la batería de medidas del lab tpch y las fases |
 | [TPCH_LABS_PLAN.md](TPCH_LABS_PLAN.md), [especificaci_n_de_laboratorios_de_rendimiento_para_orm.md](especificaci_n_de_laboratorios_de_rendimiento_para_orm.md) | Los labs de rendimiento TPC-H |
 
@@ -92,7 +91,7 @@ El detalle en el [análisis](JPA/CLIENT_JAVA_JPA_ANALISYS.md) y la [deuda](JPA/C
 | --- | --- | --- |
 | I1 | Completar el namespace en la firma (D3) | El editor de la firma completa los tipos; podría sugerir los namespaces que ya usa la aplicación |
 | I2 | Probar la vista Plan en un navegador ([METADATA.md](../METADATA.md)) | Publicada en el IDE 1.17.0 sin probarla a mano: el diagrama, el detalle a la derecha, el YAML, y el aviso sin `metadata.read` |
-| I3 | Conexiones predefinidas por el servidor del IDE (pedido de Ilusor, 2026-12-16) | Hoy las conexiones viven solo en el `localStorage` del navegador (`data-gateway-ide.connections`), y Ilusor las precarga con un parche (`~/ilusor/dev/cloud/ci/data-gateway-ide-start.sh`: copia `dist`, inyecta un script en `index.html` que escribe ahí la conexión con la key). Propuesta: `DATA_GATEWAY_IDE_CONNECTIONS` (o un archivo) con nombre, dirección y la variable de la que sale la key; el servidor del IDE las ofrece al navegador **sin la key** y hace él el `POST /sessions` (ya es un proxy con `DATA_GATEWAY_IDE_TARGETS`), de modo que la key nunca llega al navegador; el usuario no las puede borrar, sí agregar las suyas. Cuando salga, Ilusor borra el script y el `entrypoint` de su override |
+| I3 | Conexiones predefinidas por el servidor del IDE | Hoy las conexiones viven solo en el `localStorage` del navegador (`data-gateway-ide.connections`), y quien quiere precargarlas tiene que modificar la página. Propuesta: `DATA_GATEWAY_IDE_CONNECTIONS` (o un archivo) con nombre, dirección y la variable de la que sale la key; el servidor del IDE las ofrece al navegador **sin la key** y hace él el `POST /sessions` (ya es un proxy con `DATA_GATEWAY_IDE_TARGETS`), de modo que la key nunca llega al navegador; el usuario no las puede borrar, sí agregar las suyas. |
 
 Lo del IDE de [ROADMAP.md](ROADMAP.md) (guardar en varios archivos, primeras filas, wizard, diagramas, formularios de
 sources) está hecho.
@@ -102,7 +101,7 @@ sources) está hecho.
 | # | Qué | Notas |
 | --- | --- | --- |
 | L1 | Dialectos ([ROADMAP.md](ROADMAP.md)) | H2 y SQLite primero, para JPA. Los hace otra sesión en lambdaorm-rust |
-| L2 | Lo de Ilusor que quedó en core (Node, congelado) | P2 value objects embebidos, P3 `encrypted: true` declarativo, P7 un segundo `push` repite `ALTER … bigint`: rehacerlos en lambdaorm-rust si siguen haciendo falta |
+| L2 | Lo que quedó en core (Node, congelado) | P2 value objects embebidos, P3 `encrypted: true` declarativo, P7 un segundo `push` repite `ALTER … bigint`: rehacerlos en lambdaorm-rust si siguen haciendo falta |
 | L4 | `Orm::describe` en el λORM de Node (core) | La regla de core congelado pide el espejo para comparar; anotado en DIFFERENCES.md de lambdaorm-rust como lo que solo tiene el port |
 | L3 | Seguridad de memoria (`docs/pending/MEMORY_SAFETY.md` de lambdaorm-rust) | El `unsafe` propio está solo en el C ABI de `lambdaorm-ffi`. Pendiente: el binding de Java no es seguro entre hilos (`close()` concurrente: doble liberación o uso después de liberar), `&mut` en `lorm_tx_commit`/`rollback`/`stream_next`, `catch_unwind` en los `*_free`, medir el `unsafe` de las dependencias con `cargo-geiger` |
 
@@ -114,19 +113,6 @@ sources) está hecho.
 | B3 | `lab/rnacentral` con la gateway actual | Sin probar con la 9.51.0 (los demás labs con imagen se probaron el 2026-12-30). Sin compilar la gateway: `DATA_GATEWAY_IMAGE=flaviorita/data-gateway:9.51.0 ./lab.sh start` (el IDE sí se construye desde el código). Lee la base pública de RNAcentral: necesita internet |
 | B4 | `lab/tpch` con la gateway actual | Sin probar. Compila la gateway desde el código y carga mucho la máquina: correrlo con la máquina libre (sin máquinas virtuales ni otros labs), y comparar con sus resultados anteriores |
 | B5 | `lab/neondatabase` en Kubernetes | Con la 9.51.0 y los puertos nuevos se probó solo en Docker; de los charts, solo `helm lint` |
-
-## 9. Ilusor
-
-El detalle en [ILUSOR_PENDINGS.md](ILUSOR_PENDINGS.md) y [ILUSOR_ENTITIES_ABSTRACTS_PLAN.md](ILUSOR_ENTITIES_ABSTRACTS_PLAN.md);
-se hace en el repo de Ilusor.
-
-| # | Qué | Notas |
-| --- | --- | --- |
-| U1 | El modelo versionado | Llevar el modelo con los abstractos al modelo versionado (o a `model-from-database.py`), verificarlo con `schema.complete`, borrar `.bak-pre-located`; mover `39_entities_abstracts.sql` a `services/customers/sql/<schema>/` |
-| U2 | Los abstractos | Un solo mapping `Audited`; quitar `weak: true` (L45) y el `primaryKey` repetido (L46); abstractos de constraints para ThresholdBands y RateThresholds (L47); `Located` sin auditoría (L48); quitar `extends: Audited` de los mappings (L50); los abstractos en `domain.abstracts` (L52) |
-| U3 | El modelo frente a la base | Las 490 diferencias (NOT NULL, el tipo de `created_by`): decidir si la base pasa a NOT NULL o el modelo deja `required`; las 8 relaciones que no emparejan `locationId`; la vista `catalog` sin `exclude: true` |
-| U4 | Los servicios y la UI | Pasar a las propiedades renombradas (`address*` → `street…`, `position*` → `lat/lng/alt`, `website` → `site`, `contentType` → `mimeType`, `size` → `sizeBytes`, `scheduledStart` → `scheduledStartDate`); completar PersonName y decidir si `name` es calculado |
-| U5 | Acceso | Las keys por rol (reader, operator, modeler), una key por usuario con `context.username`, los permisos de administración, la versión de la imagen (ahora la gateway en Rust); los commits de `feat/data-gateway` sin upstream y los cambios sin commitear |
 
 ## 10. Wiki
 
@@ -145,7 +131,7 @@ se hace en el repo de Ilusor.
 
 ## 12. Cómo trabajar acá
 
-- `CLAUDE.md`, `DEPLOY.md` y `docs/HANDOFF.md`: comandos, ramas, releases, el entorno con Ilusor.
+- `CLAUDE.md` y `DEPLOY.md`: comandos, ramas, releases.
 - Antes de cada push: `scripts/ci-local.sh check` (y `clients` cuando toque la gateway o λORM). El proveedor
   JPA: `npm run test:jdks` y `npm run test:e2e` en `packages/client-java` (lo mismo que `client-java-jpa.yml`).
 - Ramas cortas desde `main` (`feature/…`, `bugfix/…`, `release/…`, `chore/…`) y PRs a `main`; no hay `develop`; nunca

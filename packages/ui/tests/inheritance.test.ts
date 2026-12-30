@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { inheritanceOf, inheritedByBase, sourceOfDomain } from '../src/domain/inheritance'
 
-// as Ilusor's Cloud: LocatedCatalog → Located → Audited
+// LocatedCatalog → Located → Audited
 const entities = [
 	{ name: 'Audited', abstract: true, properties: [{ name: 'createdAt', type: 'dateTime' }, { name: 'updatedAt', type: 'dateTime' }] },
 	{ name: 'Located', abstract: true, extends: 'Audited', properties: [{ name: 'locationId', length: 36, required: true }], relations: [{ name: 'location', from: 'locationId', entity: 'Locations', to: 'id', weak: true }] },

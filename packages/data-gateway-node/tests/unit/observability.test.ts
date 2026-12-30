@@ -44,8 +44,8 @@ describe('configuration', () => {
 	test('resolved once in the main thread: data-gateway by default, the OTEL_* override, invalid rules stop it', () => {
 		expect(resolveObservability(undefined, {})).toBeUndefined()
 		expect(resolveObservability({ traces: { enabled: true } }, {})?.serviceName).toBe('data-gateway')
-		const resolved = resolveObservability(undefined, { OTEL_SERVICE_NAME: 'gw-cloud', OTEL_EXPORTER_OTLP_ENDPOINT: 'http://alloy:4318', OTEL_EXPORTER_OTLP_HEADERS: 'X-Scope-OrgID=ilusor' })
-		expect(resolved).toMatchObject({ serviceName: 'gw-cloud', exporter: { type: 'otlp', endpoint: 'http://alloy:4318', headers: { 'X-Scope-OrgID': 'ilusor' } } })
+		const resolved = resolveObservability(undefined, { OTEL_SERVICE_NAME: 'gw-cloud', OTEL_EXPORTER_OTLP_ENDPOINT: 'http://alloy:4318', OTEL_EXPORTER_OTLP_HEADERS: 'X-Scope-OrgID=acme' })
+		expect(resolved).toMatchObject({ serviceName: 'gw-cloud', exporter: { type: 'otlp', endpoint: 'http://alloy:4318', headers: { 'X-Scope-OrgID': 'acme' } } })
 		expect(() => resolveObservability({ traces: { rules: [{ condition: 'tenant == "x"' }] } }, {})).toThrow('observability')
 	})
 })

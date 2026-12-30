@@ -117,7 +117,7 @@ role that writes.
 
 ### Large schemas
 
-When the domain doesn't fit in the description of `orm_execute` (Ilusor's Cloud: 192 entities, 389 KB as JSON), the
+When the domain doesn't fit in the description of `orm_execute` (one of 192 entities is 389 KB as JSON), the
 description gives the names of the entities and points to two tools, so the model reads only what it needs:
 
 - `schema_search { text }`: the entities, properties and relations whose name contains the text, one line each

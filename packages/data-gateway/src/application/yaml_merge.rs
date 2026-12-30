@@ -937,11 +937,9 @@ other: \"quoted\"
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../lab");
         let mut files = Vec::new();
         for lab in [
-            "ilusor/workspace/ilusor",
             "tpch/workspace/tpch",
             "two-gateways/workspace/northwind",
             "neondatabase/workspace/employees",
-            "ilusor/tests-lab",
         ] {
             let file = root.join(lab).join("lambdaORM.yaml");
             if let Ok(text) = std::fs::read_to_string(&file) {

@@ -12,7 +12,7 @@ export interface FilteredEntity {
 }
 
 /**
- * The entities of a large domain (Ilusor's Cloud: 192) narrowed by part of a name, case-insensitive: an entity whose
+ * The entities of a large domain (192, say) narrowed by part of a name, case-insensitive: an entity whose
  * name contains it, or the properties and relations that do. `Areas.type` looks only in the entities named like Areas.
  * Sorted by name; an empty text keeps them all.
  */

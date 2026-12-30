@@ -30,12 +30,12 @@ describe('what the role does not allow, said plainly', () => {
 	})
 
 	test('a saved diagram: the entities its role does not see, with its role', async () => {
-		render(<DomainDiagram api={new RoleApi()} schema="ilusor" entities={['Orders', 'Companies', 'CompanyBranches']} layout={layout} locale="en" />)
+		render(<DomainDiagram api={new RoleApi()} schema="acme" entities={['Orders', 'Companies', 'CompanyBranches']} layout={layout} locale="en" />)
 		await waitFor(() => expect(screen.getByRole('note').textContent).toBe('Not allowed for your role. Not in what your role catalog.admin sees: Companies, CompanyBranches. Choose another role in the tab of the schema, or ask for one that has them.'))
 	})
 
 	test('an entity its role does not see', async () => {
-		render(<EntityView api={new RoleApi()} schema="ilusor" entity="Companies" domain={async () => DOMAIN} locale="en" onOpenEntity={() => undefined} onQuery={() => undefined} />)
+		render(<EntityView api={new RoleApi()} schema="acme" entity="Companies" domain={async () => DOMAIN} locale="en" onOpenEntity={() => undefined} onQuery={() => undefined} />)
 		await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Not allowed for your role. Not in what your role catalog.admin sees: Companies. Choose another role in the tab of the schema, or ask for one that has them.'))
 	})
 })

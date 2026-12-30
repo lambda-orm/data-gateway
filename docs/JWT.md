@@ -31,14 +31,14 @@ ana@acme.com }`, ver §4); sin él, no da contexto.
 ```yaml
 orm:
   schemas:
-    - path: ilusor
+    - path: acme
       authorization:                                      # lo que el gateway agrega a sus roles de λORM
         roles:                                            # (docs/DATA_GATEWAY_AUTHORIZATION.md §3.2)
           crm: { stages: [ '*' ] }
           crm.admin: { stages: [ '*' ], actions: [ script, queue ] }
 authentication:
   adapter: jwt
-  issuer: https://auth.example.com/realms/ilusor          # iss; con él se descubre el jwksUri (OIDC discovery)
+  issuer: https://auth.example.com/realms/acme          # iss; con él se descubre el jwksUri (OIDC discovery)
   audience: data-gateway                                  # aud (uno o una lista)
   jwksUri: https://auth.example.com/…/certs               # opcional: si falta, el de /.well-known/openid-configuration
   algorithms: [RS256, ES256]                              # por defecto RS256, ES256, PS256 (nunca none)
@@ -46,7 +46,7 @@ authentication:
   principal:
     name: preferred_username                              # el claim del nombre (por defecto sub)
     roles: { claim: realm_access.roles }                  # un rol de λORM por schema y los de Administración:
-                                                          # ilusor.crm.company, admin (por defecto roles)
+                                                          # acme.crm.company, admin (por defecto roles)
   context:                                                # claim → variable del contexto de λORM
     tenant: tenant_id
     region: address.region
@@ -58,12 +58,12 @@ authentication:
   ```yaml
   authentication:
     methods:
-      - { adapter: jwt, issuer: https://auth.example.com/realms/ilusor, audience: data-gateway, … }
+      - { adapter: jwt, issuer: https://auth.example.com/realms/acme, audience: data-gateway, … }
       - { adapter: local, type: apikey }                  # la key de un usuario de authorization.users
   ```
 
 - Desde 6.0.0 ([`DATA_GATEWAY_AUTHORIZATION.md`](DATA_GATEWAY_AUTHORIZATION.md) §3.5): el token trae sus **vistas**
-  (una por schema, `ilusor.default`) y sus **roles** (`ilusor.reader`, de un schema; `admin`, de Administración). Un rol
+  (una por schema, `acme.default`) y sus **roles** (`acme.reader`, de un schema; `admin`, de Administración). Un rol
   que la gateway no tiene no da nada; sin vista en un schema, nada en ese schema. Los usuarios de `authorization.users`
   no se miran: el token decide. `principal.permissions` es un error de configuración (el claim es `principal.roles`).
 - Como hoy, por schema: `orm.schemas[].authentication` reemplaza a la global.

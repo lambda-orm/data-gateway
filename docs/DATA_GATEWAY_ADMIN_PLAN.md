@@ -305,7 +305,7 @@ por defecto.
   referencias, la versión por elemento.
 - Integración: dos clientes editando a la vez (mismo elemento y distintos), un archivo cambiado fuera, el candado de
   comandos, un esquema que pasa a inválido y vuelve, alta y baja con el resto atendiendo.
-- Con el modelo de Ilusor (`tests/fixtures/ilusor`): editar una entidad de un esquema de 192 y que el resto del archivo
+- Con un modelo grande (`tests/fixtures/campus`): editar una entidad de un esquema de 193 y que el resto del archivo
   quede igual byte a byte.
 - E2E de la UI con Chrome headless (como en 3.1.0): crear un workspace de Northwind, editar una propiedad por
   formulario, ver el cambio en el YAML de otra pestaña, `push` con su vista y `execute`.

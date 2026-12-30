@@ -794,7 +794,7 @@ pub fn schema_tool(name: &str) -> Option<Output> {
                     "refused": text("Why it has no scope in the schema")
                 }),
                 &["name", "schema", "permissions", "scripts"],
-                json!([{ "name": "reader", "schema": "ilusor", "permissions": ["read", "metadata.read"], "scripts": true, "roles": ["ilusor.catalog.auditor"], "view": "catalog", "views": ["catalog"], "stage": "default", "stages": ["default"], "access": { "Countries": { "read": true, "write": false } } }]),
+                json!([{ "name": "reader", "schema": "acme", "permissions": ["read", "metadata.read"], "scripts": true, "roles": ["acme.catalog.auditor"], "view": "catalog", "views": ["catalog"], "stage": "default", "stages": ["default"], "access": { "Countries": { "read": true, "write": false } } }]),
             ),
         ),
         "gateway_ping" => (
@@ -1313,8 +1313,8 @@ pub fn work_tool(name: &str) -> Option<Output> {
                     fields,
                     &["id", "schema", "kind", "name"],
                     json!([
-                        { "id": "89061a42", "schema": "ilusor", "kind": "diagram", "name": "Presales", "parentId": "f1", "entities": ["Leads", "Opportunities", "Quotes"], "detail": "keys", "relationNames": true, "version": "1c2d…" },
-                        { "id": "q1", "schema": "ilusor", "kind": "query", "name": "Countries by text", "mode": "query", "query": "Countries.filter(p => startsWith(p.name, text))", "script": "", "data": "{ \"text\": \"A\" }", "options": "{}", "version": "4e5f…" }
+                        { "id": "89061a42", "schema": "acme", "kind": "diagram", "name": "Presales", "parentId": "f1", "entities": ["Leads", "Opportunities", "Quotes"], "detail": "keys", "relationNames": true, "version": "1c2d…" },
+                        { "id": "q1", "schema": "acme", "kind": "query", "name": "Countries by text", "mode": "query", "query": "Countries.filter(p => startsWith(p.name, text))", "script": "", "data": "{ \"text\": \"A\" }", "options": "{}", "version": "4e5f…" }
                     ]),
                 ),
             )
@@ -1383,7 +1383,7 @@ pub fn work_tool(name: &str) -> Option<Output> {
                     "nextCursor": text("The cursor of the next page (none: no more)")
                 }),
                 &["items"],
-                json!([{ "items": [{ "id": "01KCQ…", "time": "2026-12-17T10:00:00Z", "schema": "ilusor", "actor": { "credential": "claude" }, "kind": "schema.patch", "target": "domain/entities/Orders/properties", "op": "add", "after": { "name": "notes", "type": "string" }, "result": "ok" }] }]),
+                json!([{ "items": [{ "id": "01KCQ…", "time": "2026-12-17T10:00:00Z", "schema": "acme", "actor": { "credential": "claude" }, "kind": "schema.patch", "target": "domain/entities/Orders/properties", "op": "add", "after": { "name": "notes", "type": "string" }, "result": "ok" }] }]),
             ),
         ),
         "model_agents_view" => (
@@ -1753,7 +1753,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_the_gateway_answers_fits_the_schemas() {
-        // answers as the gateway gives them (of Ilusor's Cloud, 2026-12-17), wrapped as structuredContent
+        // answers as the gateway gives them (2026-12-17), wrapped as structuredContent
         let answers = [
             (
                 "gateway_ping",
@@ -1784,7 +1784,7 @@ pub(crate) mod tests {
             ),
             (
                 "gateway_whoami",
-                json!({ "name": "claude", "permissions": ["read"], "schema": "ilusor", "scripts": true, "view": "default", "views": ["default"], "stage": "default", "stages": ["default", "ddl"], "roles": ["ilusor.default"], "access": { "*": { "read": true, "write": true } } }),
+                json!({ "name": "claude", "permissions": ["read"], "schema": "acme", "scripts": true, "view": "default", "views": ["default"], "stage": "default", "stages": ["default", "ddl"], "roles": ["acme.default"], "access": { "*": { "read": true, "write": true } } }),
             ),
         ];
         for (name, value) in answers {

@@ -47,7 +47,7 @@ const show = async (props: Partial<AppElementViewProps> = {}) => {
 		renameProjectElement: async () => ({}),
 		removeProjectElement: async () => ({})
 	}
-	render(<AppElementView admin={admin} api={api} schema="ilusor" project="Crm" folders={[]} name="customerByName" kind="query" domain={async () => DOMAIN} writable {...props} />)
+	render(<AppElementView admin={admin} api={api} schema="acme" project="Crm" folders={[]} name="customerByName" kind="query" domain={async () => DOMAIN} writable {...props} />)
 	if (!props.isNew) await waitFor(() => expect(body().value).toBe(BODY))
 	return { api, saved }
 }
@@ -118,14 +118,14 @@ describe('the tab Test of a query of a project', () => {
 		await waitFor(() => expect(button('run')!.disabled).toBe(false))
 		fireEvent.click(button('run')!)
 		expect(await screen.findByText(/Ana/)).toBeTruthy()
-		expect(of(api, 'query')).toEqual([['ilusor', 'crm.customerByName', { name: null }, undefined]])
+		expect(of(api, 'query')).toEqual([['acme', 'crm.customerByName', { name: null }, undefined]])
 		expect(of(api, 'execute')).toEqual([])
 		api.fail = true
 		fireEvent.click(button('run')!)
 		expect((await screen.findAllByText(/not in the view catalog.admin/)).length).toBeGreaterThan(0)
 		// its history is its own, not the one of the queries of the schema
 		expect(screen.getByRole('button', { name: 'history (2)' })).toBeTruthy()
-		expect(Object.keys(localStorage).filter(k => k.includes(':history:'))).toEqual(['lambdaorm-ui:history:ilusor#Crm/customerByName'])
+		expect(Object.keys(localStorage).filter(k => k.includes(':history:'))).toEqual(['lambdaorm-ui:history:acme#Crm/customerByName'])
 	})
 
 	test('edited and not saved, its text runs; the plan is the one of that text', async () => {
@@ -136,11 +136,11 @@ describe('the tab Test of a query of a project', () => {
 		expect(screen.queryByText('crm.customerByName')).toBeNull()
 		await waitFor(() => expect(button('run')!.disabled).toBe(false))
 		fireEvent.click(button('run')!)
-		await waitFor(() => expect(of(api, 'execute')).toEqual([['ilusor', 'Customers', { name: null }, undefined]]))
+		await waitFor(() => expect(of(api, 'execute')).toEqual([['acme', 'Customers', { name: null }, undefined]]))
 		expect(of(api, 'query')).toEqual([])
 		await waitFor(() => expect(button('run')!.disabled).toBe(false))
 		fireEvent.click(button('plan')!)
-		await waitFor(() => expect(of(api, 'plan')).toEqual([['ilusor', 'Customers', undefined]]))
+		await waitFor(() => expect(of(api, 'plan')).toEqual([['acme', 'Customers', undefined]]))
 	})
 })
 
