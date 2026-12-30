@@ -274,6 +274,19 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-card-button { text-align: left; cursor: pointer; font: inherit; color: inherit; display: flex; flex-direction: column; gap: 6px; }
 .dg-card-button:hover, .dg-card-button:focus { border-color: var(--accent); outline: none; }
 .dg-card-button h3 { margin: 0; }
+/* the events of a stream asked in Swagger, always in sight */
+.dg-stream { position: sticky; bottom: 0; z-index: 2; background: var(--bg); color: var(--text); border-top: 2px solid var(--accent); padding: 8px 14px; }
+.dg-stream .dg-log { max-height: 38vh; overflow: auto; }
+/* a card and, in its corner, what opens its endpoint in another tab of the browser */
+.dg-endpoint { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.dg-endpoint:hover { border-color: var(--accent); }
+.dg-endpoint .dg-card-button { flex: 1; min-width: 0; border: 0; background: none; }
+.dg-endpoint .dg-card-button code { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.dg-open-endpoint { display: flex; flex-wrap: wrap; gap: 6px; }
+.dg-endpoint .dg-open-endpoint { padding: 0 12px 12px; }
+button.dg-open-page, a.dg-open-page { cursor: pointer; padding: 3px 8px; font-size: 12px; color: var(--accent); }
+.dg-open-page { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--accent); font-size: 12px; text-decoration: none; white-space: nowrap; }
+.dg-open-page:hover, .dg-open-page:focus-visible { border-color: var(--accent); }
 .dg-card-foot { display: flex; align-items: center; gap: 6px; margin-top: auto; flex-wrap: wrap; }
 .dg-chip-warn { border-color: var(--bad); color: var(--bad); }
 .dg-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 16px; }
@@ -353,3 +366,29 @@ details.dg-card summary { cursor: pointer; font-weight: 600; }
 .dg-pane .dg-pane { padding: 0; }
 .dg-pane .dg-pane > h2 { display: none; }
 .dg-app .lw-space .dg-pane .dg-form-actions button[aria-pressed="true"] { border-color: var(--lw-accent); color: var(--lw-accent); }
+
+/* an endpoint tried in the IDE: its methods or what its MCP offers, as a list or as cards */
+.dg-console section { margin-top: 12px; }
+.dg-item { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; margin-bottom: 8px; background: var(--panel); min-width: 0; }
+.dg-item-write { border-left-color: var(--warn); }
+.dg-item-danger { border-left-color: var(--bad); }
+.dg-item > summary { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; list-style: none; }
+.dg-item > summary > code { font-weight: 600; overflow-wrap: anywhere; }
+.dg-item-about { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.dg-item-body { padding: 4px 12px 12px; border-top: 1px solid var(--border); }
+.dg-item-body h4 { margin: 10px 0 6px; }
+.dg-item-body .dg-tool-bar { margin: 8px 0; }
+.dg-item-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+.dg-item-cards .dg-item { margin: 0; border-left-width: 1px; border-left-color: var(--border); border-top: 4px solid var(--accent); }
+.dg-item-cards .dg-item-write { border-top-color: var(--warn); }
+.dg-item-cards .dg-item-danger { border-top-color: var(--bad); }
+.dg-item-cards .dg-item[open] { grid-column: 1 / -1; }
+.dg-item-cards .dg-item:not([open]) > summary { flex-wrap: wrap; align-content: flex-start; height: 100%; gap: 6px 10px; box-sizing: border-box; }
+.dg-item-cards .dg-item:not([open]) > summary > code { flex: 1; }
+.dg-item-cards .dg-item:not([open]) .dg-item-about { order: 1; flex: 0 0 100%; white-space: normal; color: inherit; font-weight: 600; }
+.dg-item-more { order: 2; flex: 0 0 100%; min-width: 0; }
+.dg-item-more p { margin: 0 0 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.dg-item-more .dg-chip { display: inline-block; margin: 0 4px 4px 0; }
+.dg-console-events .dg-log { max-height: 300px; overflow: auto; }
+.dg-item-ok { color: var(--ok); }
+.dg-item-failed { color: var(--bad); }

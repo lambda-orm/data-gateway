@@ -200,5 +200,7 @@ El mismo lab con `docker compose`, sin Prometheus ni Grafana. **Mismas credencia
 | **Data Gateway IDE** | http://127.0.0.1:19698 (Management address `data-gateway:9292`, Authentication `API key`, Header `X-Api-Key`) | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
 | **API REST** | http://127.0.0.1:19691/employees/execute (Swagger en `/doc`) | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
 | **MCP** | http://127.0.0.1:19693/employees/mcp | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
+| **MCP HTTP SSE** | http://127.0.0.1:19693/employees/sse | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
+| **MCP WebSocket** | ws://127.0.0.1:19695/employees/mcp | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
 | **WebSocket** | ws://127.0.0.1:19694/employees | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
 | **Postgres** | `docker exec -it neondatabase-lab-postgres-1 psql -U neon -d neon` | `neon` | `neon-lab-postgres` |

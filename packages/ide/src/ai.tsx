@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { CodeEditor, fromYaml, toJson, toYaml, useRecentTab } from '@lambdaorm/ui'
-import { Braces, Eraser, MessageSquareText, Eye, FileJson, FileText, Lightbulb, Pencil, Play, RefreshCw, ShieldAlert } from 'lucide-react'
+import { Braces, Eraser, ExternalLink, MessageSquareText, Eye, FileJson, FileText, Lightbulb, Pencil, Play, RefreshCw, ShieldAlert } from 'lucide-react'
 import { ManagementClient } from './management'
 import { PageFilter, PageTools, PageView } from './pageBar'
 import { getJson, SchemaState, usePrefs } from './shared'
@@ -16,7 +16,7 @@ import { readyAsyncApi } from './asyncapi'
  */
 
 const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, k) => String(values[k] ?? `{${k}}`))
-const useAi = (): AiTexts => aiTextsOf(usePrefs().locale)
+export const useAi = (): AiTexts => aiTextsOf(usePrefs().locale)
 
 // ─── what is read ───────────────────────────────────────────────────────────
 
@@ -46,6 +46,8 @@ interface JsonSchema {
 
 /** Whose tools: the MCP of the administration (management) or that of a schema (its mcpHttp) */
 export type ToolSource = 'admin' | `schema:${string}`
+/** How the MCP of a source is called */
+export const mcpName = (a: AiTexts, source: ToolSource): string => { const schema = schemaOfSource(source); return schema === undefined ? a.adminMcp : fill(a.schemaMcp, { name: schema || '/' }) }
 export const schemaOfSource = (source: ToolSource): string | undefined => source === 'admin' ? undefined : source.slice('schema:'.length)
 
 /** What a connection gives these pages: its management, where its transports are, its credential */
@@ -244,21 +246,15 @@ export const Toggle = <T extends string, >({ value, options, onChange, label }: 
 )
 
 /** A choice kept in this browser (how a page was last seen) */
-const useKept = <T extends string, >(key: string, initial: T): [T, (v: T) => void] => {
+export const useKept = <T extends string, >(key: string, initial: T): [T, (v: T) => void] => {
 	const [value, setValue] = useState<T>(() => (localStorage.getItem(key) as T | null) ?? initial)
 	return [value, (v: T) => { setValue(v); localStorage.setItem(key, v) }]
 }
 
-const SourcePick: React.FC<{ schemas: SchemaState[], value: ToolSource, onChange: (s: ToolSource) => void }> = ({ schemas, value, onChange }) => {
+/** Whose tools, resources or prompts are shown: the MCP chosen in the tree */
+const McpHead: React.FC<{ title: string, source: ToolSource }> = ({ title, source }) => {
 	const a = useAi()
-	return (
-		<label className="dg-inline">{a.source}
-			<select aria-label={a.source} value={value} onChange={e => onChange(e.target.value as ToolSource)}>
-				<option value="admin">{a.adminMcp}</option>
-				{schemas.map(s => <option key={s.path} value={`schema:${s.path}`}>{fill(a.schemaMcp, { name: s.path || '/' })}</option>)}
-			</select>
-		</label>
-	)
+	return <h2>{title} <span className="dg-muted">· {mcpName(a, source)}</span></h2>
 }
 
 const Flags: React.FC<{ tool: McpTool }> = ({ tool }) => {
@@ -287,10 +283,8 @@ const examplesOf = (tool: McpTool) => {
 // ─── AI › MCP › Tools ───────────────────────────────────────────────────────
 
 /** The tools of an MCP of the connection: filtered, as a grid or as cards; a click opens one */
-export const McpToolsPage: React.FC<{ connection: AiConnection, onOpen: (source: ToolSource, name: string) => void }> = ({ connection, onOpen }) => {
+export const McpToolsPage: React.FC<{ connection: AiConnection, source: ToolSource, onOpen: (source: ToolSource, name: string) => void }> = ({ connection, source, onOpen }) => {
 	const a = useAi()
-	const schemas = useSchemas(connection.client)
-	const [source, setSource] = useState<ToolSource>('admin')
 	const [refresh, setRefresh] = useState(0)
 	const { tools, error } = useTools(connection, source, refresh)
 	const [filter, setFilter] = useState('')
@@ -304,11 +298,9 @@ export const McpToolsPage: React.FC<{ connection: AiConnection, onOpen: (source:
 	const parametersOf = (x: McpTool) => Object.keys(x.inputSchema?.properties ?? {})
 	return (
 		<div className="dg-pane">
-			<h2>{a.tools}</h2>
+			<McpHead title={a.tools} source={source} />
 			<p className="dg-muted">{source === 'admin' ? a.adminMcpNote : a.mcpHttpAbout}</p>
 			<div className="dg-tool-bar">
-				<SourcePick schemas={schemas} value={source} onChange={setSource} />
-				<span className="dg-spacer" />
 				<PageFilter value={filter} onChange={setFilter} label={a.filter} />
 				<PageView label={a.tools} value={view} onChange={setView} options={[
 					{ value: 'grid', label: a.grid },
@@ -580,13 +572,13 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 
 // ─── Endpoints ──────────────────────────────────────────────────────────────
 
-export type EndpointKind = 'http' | 'httpSse' | 'webSocket' | 'mcpHttp' | 'mcpWebSocket'
-export const ENDPOINT_KINDS: EndpointKind[] = ['http', 'httpSse', 'webSocket', 'mcpHttp', 'mcpWebSocket']
+export type EndpointKind = 'http' | 'httpSse' | 'webSocket' | 'mcpHttp' | 'mcpSse' | 'mcpWebSocket'
+export const ENDPOINT_KINDS: EndpointKind[] = ['http', 'httpSse', 'webSocket', 'mcpHttp', 'mcpSse', 'mcpWebSocket']
 
 /** The transport each endpoint is on */
-const TRANSPORT: Record<EndpointKind, TransportInfo['name']> = { http: 'http', httpSse: 'http', webSocket: 'webSocket', mcpHttp: 'mcpHttp', mcpWebSocket: 'mcpWebSocket' }
+const TRANSPORT: Record<EndpointKind, TransportInfo['name']> = { http: 'http', httpSse: 'http', webSocket: 'webSocket', mcpHttp: 'mcpHttp', mcpSse: 'mcpHttp', mcpWebSocket: 'mcpWebSocket' }
 
-interface EndpointInfo {
+export interface EndpointInfo {
 	kind: EndpointKind
 	/** the base URL as the IDE's backend reaches it */
 	url: string
@@ -595,10 +587,14 @@ interface EndpointInfo {
 	protocol: string
 	docs?: string
 	legacySse?: boolean
+	/** where the clients reach it: what the gateway says is its public URL, else the one of the backend */
+	publicUrl: string
+	/** what a browser opens to see it and try it; none in a gateway without that page */
+	page?: string
 }
 
 /** The endpoints a gateway exposes (GET /transports), with their URLs on the host of the connection or the fixed ones */
-const endpointInfos = (management: string, transports: TransportInfo[] | undefined, fixed: AiConnection['fixed']): EndpointInfo[] => {
+export const endpointInfos = (management: string, transports: TransportInfo[] | undefined, fixed: AiConnection['fixed']): EndpointInfo[] => {
 	if (!transports) return []
 	const url = new URL(management)
 	const secure = url.protocol === 'https:'
@@ -606,26 +602,34 @@ const endpointInfos = (management: string, transports: TransportInfo[] | undefin
 	const at = (t: TransportInfo, scheme: string) => `${scheme}://${url.hostname}:${t.port}${t.basePath}`
 	const of = (name: TransportInfo['name']) => transports.find(t => t.name === name)
 	const out: EndpointInfo[] = []
+	const open = (t: TransportInfo, base: string) => {
+		const publicUrl = clean(t.publicUrl) ?? base
+		return { publicUrl, page: t.page ? `${publicUrl.replace(/^ws/, 'http')}${t.page}` : undefined }
+	}
 	const http = of('http')
 	if (http) {
 		const base = clean(fixed.rest) ?? at(http, secure ? 'https' : 'http')
-		out.push({ kind: 'http', url: base, path: '/{schema}/…', protocol: 'HTTP/1.1, JSON', docs: http.docs ? `${base}${http.docs}` : undefined })
-		if (http.ssePath) out.push({ kind: 'httpSse', url: base, path: http.ssePath, protocol: 'HTTP, text/event-stream', docs: http.docs ? `${base}${http.docs}` : undefined })
+		const opened = open(http, base)
+		out.push({ kind: 'http', url: base, ...opened, path: '/{schema}/…', protocol: 'HTTP/1.1, JSON', docs: http.docs ? `${base}${http.docs}` : undefined })
+		if (http.ssePath) out.push({ kind: 'httpSse', url: base, ...opened, page: opened.page && `${opened.page}?tag=subscriptions`, path: http.ssePath, protocol: 'HTTP, text/event-stream', docs: http.docs ? `${base}${http.docs}` : undefined })
 	}
 	const ws = of('webSocket')
 	if (ws) {
 		const base = clean(fixed.webSocket) ?? at(ws, secure ? 'wss' : 'ws')
-		out.push({ kind: 'webSocket', url: base, path: ws.schemaPath ?? '/{schema}', protocol: 'WebSocket, JSON-RPC 2.0', docs: ws.docs ? `${base.replace(/^ws/, 'http')}${ws.docs}` : undefined })
+		out.push({ kind: 'webSocket', url: base, ...open(ws, base), path: ws.schemaPath ?? '/{schema}', protocol: 'WebSocket, JSON-RPC 2.0', docs: ws.docs ? `${base.replace(/^ws/, 'http')}${ws.docs}` : undefined })
 	}
 	const mcp = of('mcpHttp')
 	if (mcp) {
 		const base = clean(fixed.mcp) ?? at(mcp, secure ? 'https' : 'http')
-		out.push({ kind: 'mcpHttp', url: base, path: mcp.schemaPath ?? '/{schema}/mcp', protocol: 'MCP, Streamable HTTP', legacySse: mcp.legacySse })
+		const opened = open(mcp, base)
+		out.push({ kind: 'mcpHttp', url: base, ...opened, path: mcp.schemaPath ?? '/{schema}/mcp', protocol: 'MCP, Streamable HTTP', legacySse: mcp.legacySse })
+		// the older HTTP+SSE of MCP, on the same port
+		if (mcp.legacySse) out.push({ kind: 'mcpSse', url: base, ...opened, page: opened.page && `${opened.page}?transport=sse`, path: '/{schema}/sse', protocol: 'MCP 2024-11-05, HTTP+SSE' })
 	}
 	const mcpWs = of('mcpWebSocket')
 	if (mcpWs) {
 		const base = at(mcpWs, secure ? 'wss' : 'ws')
-		out.push({ kind: 'mcpWebSocket', url: base, path: mcpWs.schemaPath ?? '/{schema}/mcp', protocol: 'MCP, WebSocket', docs: mcpWs.docs ? `${base.replace(/^ws/, 'http')}${mcpWs.docs}` : undefined })
+		out.push({ kind: 'mcpWebSocket', url: base, ...open(mcpWs, base), path: mcpWs.schemaPath ?? '/{schema}/mcp', protocol: 'MCP, WebSocket', docs: mcpWs.docs ? `${base.replace(/^ws/, 'http')}${mcpWs.docs}` : undefined })
 	}
 	return out
 }
@@ -636,11 +640,19 @@ const aboutOf = (a: AiTexts, kind: EndpointKind) => a[`${kind}About` as const]
 /** The schemas a credential may use: those where it has a data permission */
 const usable = (permissions: Record<string, string[]> | undefined) => Object.entries(permissions ?? {}).filter(([, p]) => p.some(x => DATA.includes(x)))
 
+/** What of the interfaces of a gateway its credential may use */
+export interface Available {
+	endpoints: EndpointKind[]
+	/** the schemas whose MCP it may use */
+	mcps: string[]
+}
+
 /**
- * The endpoints of the connection that are exposed and usable by its credential (for the tree of the administration):
- * its transports (GET /transports) and its data permissions in each schema (whoami); none without a data permission
+ * The endpoints of the connection that are exposed and usable by its credential, and the schemas with an MCP for it (for
+ * the tree of the administration): its transports (GET /transports) and its data permissions in each schema (whoami);
+ * none without a data permission
  */
-export const availableEndpoints = async (connection: AiConnection): Promise<EndpointKind[]> => {
+export const availableOf = async (connection: AiConnection): Promise<Available> => {
 	const transports: TransportInfo[] = await connection.client.fetch(`${connection.client.base}/transports`).then(r => r.ok ? r.json() : [], () => [])
 	const schemas: SchemaState[] = await connection.client.fetch(`${connection.client.base}/schemas`).then(r => r.ok ? r.json() : [], () => [])
 	const ready = (Array.isArray(schemas) ? schemas : []).filter(s => s.status === 'ready')
@@ -649,10 +661,15 @@ export const availableEndpoints = async (connection: AiConnection): Promise<Endp
 		const who = r?.ok ? await r.json().catch(() => undefined) : undefined
 		return (Array.isArray(who?.permissions) ? who.permissions as string[] : [])
 	}))
-	if (!permissions.some(p => p.some(x => DATA.includes(x)))) return []
+	const usable = ready.filter((_, i) => permissions[i].some(x => DATA.includes(x))).map(s => s.path)
+	if (!usable.length) return { endpoints: [], mcps: [] }
 	const exposed = new Set((Array.isArray(transports) ? transports : []).map(t => t.name))
 	const sse = (Array.isArray(transports) ? transports : []).some(t => t.name === 'http' && t.ssePath)
-	return ENDPOINT_KINDS.filter(k => exposed.has(TRANSPORT[k]) && (k !== 'httpSse' || sse))
+	const mcpSse = (Array.isArray(transports) ? transports : []).some(t => t.name === 'mcpHttp' && t.legacySse)
+	return {
+		endpoints: ENDPOINT_KINDS.filter(k => exposed.has(TRANSPORT[k]) && (k !== 'httpSse' || sse) && (k !== 'mcpSse' || mcpSse)),
+		mcps: exposed.has('mcpHttp') || exposed.has('mcpWebSocket') ? usable : []
+	}
 }
 
 /** The credential of the connection as a header (its value hidden) */
@@ -670,20 +687,56 @@ const exampleOf = (e: EndpointInfo, schema: string, header?: { name: string, val
 	const h = header ? ` -H '${header.name}: ${header.value}'` : ''
 	switch (e.kind) {
 	case 'http':
-		return { language: 'plaintext', text: `curl -X POST '${e.url}${prefix}/execute'${h} \\\n  -H 'Content-Type: application/json' \\\n  -d '{"query": "Entities.map(p => p)", "options": {"maxRows": 10}}'` }
+		return { language: 'plaintext', text: `curl -X POST '${e.publicUrl}${prefix}/execute'${h} \\\n  -H 'Content-Type: application/json' \\\n  -d '{"query": "Entities.map(p => p)", "options": {"maxRows": 10}}'` }
 	case 'httpSse':
-		return { language: 'plaintext', text: `curl -N '${e.url}${prefix}/subscribe?entity=Entities'${h} \\\n  -H 'Accept: text/event-stream'` }
+		return { language: 'plaintext', text: `curl -N '${e.publicUrl}${prefix}/subscribe?entity=Entities'${h} \\\n  -H 'Accept: text/event-stream'` }
 	case 'webSocket':
-		return { language: 'json', text: `// ${e.url}${prefix}\n// the credential: the header in the handshake, or in the subprotocol lambdaorm.headers.<base64url of {"${header?.name ?? 'Authorization'}": "…"}>\n{ "jsonrpc": "2.0", "id": 1, "method": "execute", "params": { "query": "Entities.map(p => p)" } }` }
+		return { language: 'json', text: `// ${e.publicUrl}${prefix}\n// the credential: the header in the handshake, or in the subprotocol lambdaorm.headers.<base64url of {"${header?.name ?? 'Authorization'}": "…"}>\n{ "jsonrpc": "2.0", "id": 1, "method": "execute", "params": { "query": "Entities.map(p => p)" } }` }
 	case 'mcpHttp':
-		return { language: 'json', text: JSON.stringify({ mcpServers: { [schema || 'data-gateway']: { type: 'http', url: `${e.url}${prefix}/mcp`, ...(header ? { headers: { [header.name]: header.value } } : {}) } } }, null, 2) }
+		return { language: 'json', text: JSON.stringify({ mcpServers: { [schema || 'data-gateway']: { type: 'http', url: `${e.publicUrl}${prefix}/mcp`, ...(header ? { headers: { [header.name]: header.value } } : {}) } } }, null, 2) }
+	case 'mcpSse':
+		return { language: 'json', text: JSON.stringify({ mcpServers: { [schema || 'data-gateway']: { type: 'sse', url: `${e.publicUrl}${prefix}/sse`, ...(header ? { headers: { [header.name]: header.value } } : {}) } } }, null, 2) }
 	case 'mcpWebSocket':
-		return { language: 'json', text: JSON.stringify({ mcpServers: { [schema || 'data-gateway']: { type: 'websocket', url: `${e.url}${prefix}/mcp`, ...(header ? { headers: { [header.name]: header.value } } : {}) } } }, null, 2) }
+		return { language: 'json', text: JSON.stringify({ mcpServers: { [schema || 'data-gateway']: { type: 'websocket', url: `${e.publicUrl}${prefix}/mcp`, ...(header ? { headers: { [header.name]: header.value } } : {}) } } }, null, 2) }
 	}
 }
 
+/** Opens in another tab of the browser what the endpoint shows at its root: Swagger, its methods or its MCP */
+const OpenPage: React.FC<{ info: EndpointInfo, connection: AiConnection }> = ({ info, connection }) => {
+	const a = useAi()
+	const page = info.page
+	if (!page) return null
+	// the page asks for the credential of the connection: it is given once, to that window and only at the origin of the
+	// endpoint, never in the URL. In the desktop app it opens in the browser of the system, which can't ask
+	const open = (event: React.MouseEvent) => {
+		if (event.ctrlKey || event.metaKey || event.shiftKey) return
+		event.preventDefault()
+		const { origin } = new URL(page)
+		const answer = (e: MessageEvent) => {
+			if (!opened || e.source !== opened || e.origin !== origin || e.data?.type !== 'lambdaorm-credential?') return
+			window.removeEventListener('message', answer)
+			opened.postMessage({ type: 'lambdaorm-credential', headers: connection.headers() }, origin)
+		}
+		window.addEventListener('message', answer)
+		const opened = window.open(page, '_blank')
+		window.setTimeout(() => window.removeEventListener('message', answer), 60000)
+	}
+	return <a className="dg-open-page" href={page} target="_blank" rel="noopener noreferrer" onClick={open} title={page} aria-label={`${a.openPage}: ${nameOf(a, info.kind)}`}><ExternalLink size={14} aria-hidden="true" />{a.openPage}</a>
+}
+
+/** The two ways to try an endpoint: in a tab of the IDE, with its connection, or in one of the browser */
+const OpenEndpoint: React.FC<{ info: EndpointInfo, connection: AiConnection, onTry: () => void }> = ({ info, connection, onTry }) => {
+	const a = useAi()
+	return (
+		<div className="dg-open-endpoint">
+			<button type="button" className="dg-open-page" onClick={onTry} aria-label={`${a.openHere}: ${nameOf(a, info.kind)}`}><Play size={14} aria-hidden="true" />{a.openHere}</button>
+			<OpenPage info={info} connection={connection} />
+		</div>
+	)
+}
+
 /** The endpoints of the connection, as cards; a click opens one */
-export const EndpointsPage: React.FC<{ connection: AiConnection, onOpen: (kind: EndpointKind) => void }> = ({ connection, onOpen }) => {
+export const EndpointsPage: React.FC<{ connection: AiConnection, onOpen: (kind: EndpointKind) => void, /** opens its console */ onTry: (kind: EndpointKind) => void }> = ({ connection, onOpen, onTry }) => {
 	const a = useAi()
 	const transports = useTransports(connection.management)
 	const permissions = useSchemaPermissions(connection.client)
@@ -698,11 +751,14 @@ export const EndpointsPage: React.FC<{ connection: AiConnection, onOpen: (kind: 
 			{schemas.length > 0 && (
 				<div className="dg-cards">
 					{infos.map(e => (
-						<button key={e.kind} type="button" className="dg-card dg-card-button" onClick={() => onOpen(e.kind)}>
-							<h3>{nameOf(a, e.kind)}</h3>
-							<code className="dg-wrap">{e.url}{e.path}</code>
-							<p className="dg-clamp">{aboutOf(a, e.kind)}</p>
-						</button>
+						<div key={e.kind} className="dg-endpoint">
+							<button type="button" className="dg-card dg-card-button" onClick={() => onOpen(e.kind)}>
+								<h3>{nameOf(a, e.kind)}</h3>
+								<code className="dg-wrap">{e.publicUrl}{e.path}</code>
+								<p className="dg-clamp">{aboutOf(a, e.kind)}</p>
+							</button>
+							<OpenEndpoint info={e} connection={connection} onTry={() => onTry(e.kind)} />
+						</div>
 					))}
 				</div>
 			)}
@@ -746,7 +802,7 @@ const Definition: React.FC<{ connection: AiConnection, info: EndpointInfo }> = (
 }
 
 /** How to connect to one endpoint: its URL, path, protocol, credential, documentation, schemas and an example */
-export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKind, theme: 'light' | 'dark', /** opens its tester (WebSocket, MCP) */ onTry?: () => void }> = ({ connection, kind, theme, onTry }) => {
+export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKind, theme: 'light' | 'dark', /** opens its console */ onTry: () => void }> = ({ connection, kind, theme, onTry }) => {
 	const a = useAi()
 	const transports = useTransports(connection.management)
 	const permissions = useSchemaPermissions(connection.client)
@@ -760,13 +816,13 @@ export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKi
 	if (!info || !schemas.length) return <div className="dg-pane"><h2>{nameOf(a, kind)}</h2><p className="dg-muted">{a.notAvailable}</p></div>
 	const example = exampleOf(info, schema ?? '', header)
 	// HTTP and its SSE: OpenAPI; the WebSockets: AsyncAPI, when the gateway publishes it
-	const defined = info.kind !== 'mcpHttp' && !!info.docs
+	const defined = info.kind !== 'mcpHttp' && info.kind !== 'mcpSse' && !!info.docs
 	return (
 		<div className="dg-pane">
 			<div className="dg-card-head">
 				<h2>{nameOf(a, kind)}</h2>
 				<span className="dg-spacer" />
-				<PageTools tools={[onTry && { label: a.tryIt, icon: Play, run: onTry }]} />
+				<OpenEndpoint info={info} connection={connection} onTry={onTry} />
 				{defined && <Toggle label={nameOf(a, kind)} value={view} onChange={setView} options={[
 					{ value: 'connection', label: a.connection },
 					{ value: 'definition', label: `${a.definition} (${info.kind === 'http' || info.kind === 'httpSse' ? 'OpenAPI' : 'AsyncAPI'})` }
@@ -777,12 +833,12 @@ export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKi
 			{(!defined || view === 'connection') && <>
 			<section className="dg-card">
 				<dl className="dg-facts">
-					<dt>{a.url}</dt><dd><code className="dg-wrap">{info.url}</code><div className="dg-muted">{a.via}</div></dd>
+					<dt>{a.url}</dt><dd><code className="dg-wrap">{info.publicUrl}</code>{info.publicUrl === info.url && <div className="dg-muted">{a.via}</div>}</dd>
 					<dt>{a.path}</dt><dd><code>{info.path}</code></dd>
 					<dt>{a.protocol}</dt><dd>{info.protocol}</dd>
 					<dt>{a.credential}</dt><dd>{header ? <code>{header.name}: {header.value}</code> : '—'}</dd>
 					{info.docs && <><dt>{a.docs}</dt><dd><code className="dg-wrap">{info.docs}</code></dd></>}
-					{kind === 'mcpHttp' && <><dt>HTTP+SSE</dt><dd>{info.legacySse ? <code>GET {info.url}/{'{schema}'}/sse · POST {info.url}/{'{schema}'}/messages</code> : <span className="dg-muted">{a.legacySseOff}</span>}</dd></>}
+					{kind === 'mcpHttp' && <><dt>HTTP+SSE</dt><dd>{info.legacySse ? <code>GET {info.publicUrl}/{'{schema}'}/sse · POST {info.publicUrl}/{'{schema}'}/messages</code> : <span className="dg-muted">{a.legacySseOff}</span>}</dd></>}
 					{kind === 'mcpHttp' && <><dt>{a.adminMcp}</dt><dd><code className="dg-wrap">{connection.management}/admin/mcp</code><div className="dg-muted">{a.adminMcpNote}</div></dd></>}
 				</dl>
 			</section>
@@ -794,7 +850,7 @@ export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKi
 						{schemas.map(([path, p]) => (
 							<tr key={path} className={path === schema ? 'dg-selected' : ''} onClick={() => setSchema(path)}>
 								<td><code>{path || '/'}</code></td>
-								<td><code className="dg-wrap">{info.url}{info.path.replace('/{schema}', path ? `/${path}` : '')}</code></td>
+								<td><code className="dg-wrap">{info.publicUrl}{info.path.replace('/{schema}', path ? `/${path}` : '')}</code></td>
 								<td>{p.filter(x => DATA.includes(x)).join(', ')}</td>
 							</tr>
 						))}
@@ -802,10 +858,82 @@ export const EndpointPage: React.FC<{ connection: AiConnection, kind: EndpointKi
 				</table></div>
 			</section>
 			<section className="dg-card">
-				<h3>{kind === 'mcpHttp' || kind === 'mcpWebSocket' ? a.clientConfig : a.example}</h3>
+				<h3>{kind === 'mcpHttp' || kind === 'mcpSse' || kind === 'mcpWebSocket' ? a.clientConfig : a.example}</h3>
 				<CodeEditor ariaLabel={a.example} language={example.language} theme={theme} value={example.text} onChange={() => undefined} readOnly height={180} />
 			</section>
 			</>}
+		</div>
+	)
+}
+
+// ─── AI › MCP › Connection ──────────────────────────────────────────────────
+
+/** How a client connects to an MCP: each of its transports, with its URL and the configuration for it */
+export const McpConnectionPage: React.FC<{ connection: AiConnection, source: ToolSource, theme: 'light' | 'dark' }> = ({ connection, source, theme }) => {
+	const a = useAi()
+	const transports = useTransports(connection.management)
+	const schema = schemaOfSource(source)
+	const header = credentialHeader(connection.credential)
+	// how the MCP of the administration is reached: a gateway before 9.52.0 doesn't say it, and has only HTTP
+	const [adminTransports, setAdminTransports] = useState<string[]>(['http'])
+	useEffect(() => {
+		if (schema !== undefined) return
+		let alive = true
+		connection.client.fetch(`${connection.client.base}/admin`).then(r => r.ok ? r.json() : undefined).then(
+			about => { if (alive && Array.isArray(about?.mcp)) setAdminTransports(about.mcp) }, () => undefined)
+		return () => { alive = false }
+	}, [connection.client, schema])
+	const facts = (url: string, protocol: string, credential: string) => (
+		<dl className="dg-facts">
+			<dt>{a.url}</dt><dd><code className="dg-wrap">{url}</code></dd>
+			<dt>{a.protocol}</dt><dd>{protocol}</dd>
+			<dt>{a.credential}</dt><dd><code>{credential}</code></dd>
+		</dl>
+	)
+	const configuration = (name: string, text: string) => (
+		<>
+			<h4>{a.clientConfig}</h4>
+			<CodeEditor ariaLabel={`${a.clientConfig}: ${name}`} language="json" theme={theme} value={text} onChange={() => undefined} readOnly height={190} />
+		</>
+	)
+	const head = <McpHead title={a.connection} source={source} />
+	if (schema === undefined) {
+		const url = `${connection.management.replace(/\/+$/, '')}/admin`
+		const headers = { 'X-Data-Gateway-Session': '<token>' }
+		const all: { is: string, kind: EndpointKind, type: string, url: string, protocol: string }[] = [
+			{ is: 'http', kind: 'mcpHttp', type: 'http', url: `${url}/mcp`, protocol: 'MCP, Streamable HTTP' },
+			{ is: 'sse', kind: 'mcpSse', type: 'sse', url: `${url}/sse`, protocol: 'MCP 2024-11-05, HTTP+SSE' },
+			{ is: 'webSocket', kind: 'mcpWebSocket', type: 'websocket', url: `${url.replace(/^http/, 'ws')}/mcp`, protocol: 'MCP, WebSocket' }
+		]
+		return (
+			<div className="dg-pane">
+				{head}
+				<p className="dg-muted">{a.adminMcpNote}</p>
+				<p className="dg-muted">{a.adminMcpSession}</p>
+				{all.filter(x => adminTransports.includes(x.is)).map(x => (
+					<section key={x.kind} className="dg-card">
+						<h3>{nameOf(a, x.kind)}</h3>
+						{facts(x.url, x.protocol, 'X-Data-Gateway-Session: <token>')}
+						{configuration(nameOf(a, x.kind), JSON.stringify({ mcpServers: { 'data-gateway-admin': { type: x.type, url: x.url, headers } } }, null, 2))}
+					</section>
+				))}
+			</div>
+		)
+	}
+	const infos = endpointInfos(connection.management, transports, connection.fixed).filter(e => e.kind.startsWith('mcp'))
+	return (
+		<div className="dg-pane">
+			{head}
+			{!transports && <p className="dg-muted">{a.loading}</p>}
+			{transports && !infos.length && <p className="dg-muted">{a.notAvailable}</p>}
+			{infos.map(e => (
+				<section key={e.kind} className="dg-card">
+					<h3>{nameOf(a, e.kind)}</h3>
+					<p className="dg-muted">{aboutOf(a, e.kind)}</p>
+					{facts(`${e.publicUrl}${e.path.replace('/{schema}', schema ? `/${schema}` : '')}`, e.protocol, header ? `${header.name}: ${header.value}` : '—')}
+					{configuration(nameOf(a, e.kind), exampleOf(e, schema, header).text)}
+				</section>
+			))}
 		</div>
 	)
 }
@@ -901,10 +1029,8 @@ const ResourceIcon: React.FC<{ resource: McpResource, size?: number }> = ({ reso
 }
 
 /** The resources of an MCP of the connection: filtered, as a grid or as cards; a click opens one */
-export const McpResourcesPage: React.FC<{ connection: AiConnection, onOpen: (source: ToolSource, uri: string) => void }> = ({ connection, onOpen }) => {
+export const McpResourcesPage: React.FC<{ connection: AiConnection, source: ToolSource, onOpen: (source: ToolSource, uri: string) => void }> = ({ connection, source, onOpen }) => {
 	const a = useAi()
-	const schemas = useSchemas(connection.client)
-	const [source, setSource] = useState<ToolSource>(() => 'admin')
 	const [refresh, setRefresh] = useState(0)
 	const { resources, error } = useResources(connection, source, refresh)
 	const [filter, setFilter] = useState('')
@@ -914,15 +1040,11 @@ export const McpResourcesPage: React.FC<{ connection: AiConnection, onOpen: (sou
 		const text = `${x.uri} ${x.name ?? ''} ${x.title ?? ''} ${x.description ?? ''}`.toLowerCase()
 		return terms.every(term => text.includes(term))
 	}), [resources, filter])
-	// a schema first, when there is one: the MCP of the administration has no resources of its own
-	useEffect(() => { if (source === 'admin' && schemas.length) setSource(`schema:${schemas[0].path}`) }, [schemas])
 	return (
 		<div className="dg-pane">
-			<h2>{a.resources}</h2>
+			<McpHead title={a.resources} source={source} />
 			<p className="dg-muted">{a.resourcesAbout}</p>
 			<div className="dg-tool-bar">
-				<SourcePick schemas={schemas} value={source} onChange={setSource} />
-				<span className="dg-spacer" />
 				<PageFilter value={filter} onChange={setFilter} label={a.filter} />
 				<PageView label={a.resources} value={view} onChange={setView} options={[
 					{ value: 'grid', label: a.grid },
@@ -1095,10 +1217,8 @@ const PromptIcon: React.FC<{ size?: number }> = ({ size = 16 }) => (
 )
 
 /** The prompts of an MCP of the connection: filtered, as a grid or as cards; a click opens one */
-export const McpPromptsPage: React.FC<{ connection: AiConnection, onOpen: (source: ToolSource, name: string) => void }> = ({ connection, onOpen }) => {
+export const McpPromptsPage: React.FC<{ connection: AiConnection, source: ToolSource, onOpen: (source: ToolSource, name: string) => void }> = ({ connection, source, onOpen }) => {
 	const a = useAi()
-	const schemas = useSchemas(connection.client)
-	const [source, setSource] = useState<ToolSource>('admin')
 	const [refresh, setRefresh] = useState(0)
 	const { prompts, error } = usePrompts(connection, source, refresh)
 	const [filter, setFilter] = useState('')
@@ -1108,16 +1228,12 @@ export const McpPromptsPage: React.FC<{ connection: AiConnection, onOpen: (sourc
 		const text = `${x.name} ${x.title ?? ''} ${x.description ?? ''}`.toLowerCase()
 		return terms.every(term => text.includes(term))
 	}), [prompts, filter])
-	// a schema first, when there is one: the MCP of the administration has no prompts of its own
-	useEffect(() => { if (source === 'admin' && schemas.length) setSource(`schema:${schemas[0].path}`) }, [schemas])
 	const argumentsOf = (x: McpPrompt) => x.arguments ?? []
 	return (
 		<div className="dg-pane">
-			<h2>{a.prompts}</h2>
+			<McpHead title={a.prompts} source={source} />
 			<p className="dg-muted">{a.promptsAbout}</p>
 			<div className="dg-tool-bar">
-				<SourcePick schemas={schemas} value={source} onChange={setSource} />
-				<span className="dg-spacer" />
 				<PageFilter value={filter} onChange={setFilter} label={a.filter} />
 				<PageView label={a.prompts} value={view} onChange={setView} options={[
 					{ value: 'grid', label: a.grid },

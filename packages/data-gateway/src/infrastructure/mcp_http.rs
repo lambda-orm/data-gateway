@@ -12,6 +12,7 @@ use axum::http::Method;
 use axum::response::Response;
 use serde_json::{Value, json};
 
+use super::endpoint_page;
 use super::web::{Gateway, Req, empty, json_response, refusal_response};
 use crate::application::mcp::{McpServer, rpc_failure};
 use crate::application::operations::Ctx;
@@ -86,6 +87,13 @@ async fn handle(State(t): State<Arc<McpHttpTransport>>, request: axum::extract::
         .unwrap_or("")
         .trim_end_matches('/')
         .to_owned();
+    if req.method == Method::GET
+        && relative.is_empty()
+        && req.path.starts_with(base)
+        && endpoint_page::wants_html(&req.headers)
+    {
+        return endpoint_page::page(&t.gateway, NAME, &t.config);
+    }
     if req.method == Method::GET && (relative == "/health" || relative.is_empty() && base.is_empty()) {
         return json_response(200, &t.gateway.directory.health(), false);
     }

@@ -25,6 +25,28 @@ and notifications, `management` only where the [IDE](../ide/index.md) is used.
 - **No transport answers CORS**: a web application calls the gateway from its own backend, as the
   [IDE](../ide/index.md) does.
 
+## A page to try each one
+
+In a browser, the root of a transport (`{basePath}/`) is a page to try it, with the credential written in it, which stays
+in its memory:
+
+| Transport | Its page |
+| --- | --- |
+| `http` | Swagger UI, the Server-Sent Events too |
+| `webSocket` | every method with its parameters, an example and its answer; and the notifications |
+| `mcpHttp`, `mcpWebSocket` | the tools, the resources and the prompts of each schema, run as an agent does; with `?transport=sse`, by the HTTP+SSE of `mcpHttp` (`legacySse`) |
+
+Only for who accepts `text/html`: a client or a health check gets the same as ever. **Open in a tab** of the
+[IDE](../ide/index.md) opens it with the credential of its connection (never in the URL). Where the browser doesn't reach the gateway by the host and the port of the connection of
+the IDE (Docker, Kubernetes, an ingress), say where each transport is seen:
+
+```yaml
+transports:
+  mcpHttp:
+    port: 8081
+    publicUrl: https://mcp.example.com   # with its base path, if it has one
+```
+
 ## http
 
 The REST API: every operation of λORM on a schema (queries, scripts, the schema, stages), plus the routes of the
@@ -38,7 +60,7 @@ transports:
     trustedProxies: [ 10.0.0.0/8 ]   # not available yet: the balancer: its X-Forwarded-For gives the client's address
 ```
 
-- `GET /doc` (and `/api-docs`; `/` redirects there) serves Swagger UI with the OpenAPI document, whose servers are the
+- `GET /doc` (and `/api-docs`, and `/` in a browser) serves Swagger UI with the OpenAPI document, whose servers are the
   routes of the schemas. Its **Authorize** button asks for the credential as the schemas are configured: an API key in
   its header, a bearer token or a user and password. `GET /openapi.json` is the document itself.
 - `/ping`, `/health`, `/metrics`, `/version`, `/schemas`, `/transports` and the documentation need no credential
@@ -53,9 +75,9 @@ transports:
 
 ```json
 [
-  { "name": "http", "port": 8080, "basePath": "", "docs": "/openapi.json" },
-  { "name": "webSocket", "port": 8083, "basePath": "", "schemaPath": "/{schema}", "docs": "/asyncapi.json" },
-  { "name": "mcpHttp", "port": 8081, "basePath": "", "schemaPath": "/{schema}/mcp" }
+  { "name": "http", "port": 8080, "basePath": "", "page": "/", "docs": "/openapi.json" },
+  { "name": "webSocket", "port": 8083, "basePath": "", "page": "/", "schemaPath": "/{schema}", "docs": "/asyncapi.json" },
+  { "name": "mcpHttp", "port": 8081, "basePath": "", "page": "/", "schemaPath": "/{schema}/mcp" }
 ]
 ```
 

@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::auth::{PROTOCOL, offers_protocol, with_protocol_headers};
+use super::endpoint_page;
 use super::web::{Gateway, json_response, refusal_response};
 use crate::application::mcp::{McpServer, rpc_failure};
 use crate::application::operations::Ctx;
@@ -69,6 +70,9 @@ async fn handle(State(t): State<Arc<McpWebSocketTransport>>, request: axum::extr
     let path = request.uri().path().trim_end_matches('/').to_owned();
     let base = t.config.base_path.as_str();
     if !request.headers().contains_key(axum::http::header::UPGRADE) {
+        if request.method() == axum::http::Method::GET && path == base && endpoint_page::wants_html(request.headers()) {
+            return endpoint_page::page(&t.gateway, NAME, &t.config);
+        }
         if path == format!("{base}/health") {
             return json_response(200, &t.gateway.directory.health(), false);
         }

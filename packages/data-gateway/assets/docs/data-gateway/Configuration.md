@@ -573,7 +573,8 @@ to upload and read.
 | `transports.<t>.port` | **none** | without a port, the transport is not exposed |
 | `transports.<t>.host` | `0.0.0.0` | |
 | `transports.<t>.basePath` | `''` | a prefix before the schema's route (`/data-gateway`), behind an ingress with a path |
-| `transports.<t>.maxConnections` | `1000` | the connections at once of `webSocket` and `mcpWebSocket`; one more is `503` |
+| `transports.<t>.publicUrl` | — | where who is outside reaches the transport, with its base path (`https://api.example.com/data`): what the IDE shows and opens. Without it, the host of the connection of the IDE and the port |
+| `transports.<t>.maxConnections` | `1000` | the connections at once of `webSocket` and `mcpWebSocket`, and in `management` those of the WebSocket and the HTTP+SSE of its MCP; one more is `503` |
 | `transports.http.swagger.enabled` | `true` | **not available yet**; `/doc` and `/api-docs`; today they are always served |
 | `transports.http.ui` | — | **removed in 4.0.0** (warned about and ignored): the [UI](../ide/index.md) is the data-gateway-ide |
 | `transports.management.port` | **none** | the API of the [IDE](../ide/index.md) and the [administration](Admin.md) ([Transports](Transports.md#management)) |

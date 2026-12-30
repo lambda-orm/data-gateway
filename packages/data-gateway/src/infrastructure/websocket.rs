@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex, mpsc};
 
 use super::auth::{PROTOCOL, offers_protocol, with_protocol_headers};
+use super::endpoint_page;
 use super::web::{Gateway, error_response, json_response, refusal_response, text_response};
 use crate::application::operations::Ctx;
 use crate::application::rpc;
@@ -97,6 +98,8 @@ impl WebSocketTransport {
             })
             .collect();
         document["servers"] = Value::Object(servers);
+        // each method with its parameters and an example (the document has one operation for all of them)
+        document["x-methods"] = endpoint_page::websocket_methods().clone();
         document
     }
 }
@@ -108,6 +111,10 @@ async fn handle(State(t): State<Arc<WebSocketTransport>>, request: axum::extract
     let upgrading = request.headers().contains_key(axum::http::header::UPGRADE);
     if !upgrading {
         if request.method() == Method::GET {
+            let root = if base.is_empty() { "/" } else { base };
+            if path == root && endpoint_page::wants_html(request.headers()) {
+                return endpoint_page::page(&t.gateway, NAME, &t.config);
+            }
             if path == format!("{base}/status") {
                 return json_response(200, &t.status(), false);
             }

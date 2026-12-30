@@ -86,6 +86,8 @@ make local-down    # todo abajo, la base también
 | --- | --- |
 | La API REST | `http://127.0.0.1:19691/employees/…` (Swagger en `/doc`) |
 | MCP (Streamable HTTP) | `http://127.0.0.1:19693/employees/mcp` |
+| MCP (HTTP+SSE) | `http://127.0.0.1:19693/employees/sse` |
+| MCP (WebSocket) | `ws://127.0.0.1:19695/employees/mcp` |
 | WebSocket | `ws://127.0.0.1:19694/employees` |
 | El IDE | `http://127.0.0.1:19698`: la conexión es `http://data-gateway:9292` (el puerto `management`, solo dentro de la red de Docker) con una de las keys |
 
