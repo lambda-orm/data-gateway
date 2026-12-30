@@ -6,7 +6,7 @@ name: Data gateway image
 # doesn't move latest. The image is built with scripts/docker-build.sh (the crates of λORM in Rust from crates.io).
 # Before pushing, it passes the conformance suite (packages/conformance) with the reference runner, the subscriptions
 # and every client; the tables of northwind are created with the CLI of λORM in Rust (crate lambdaorm-cli).
-# Secrets: DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE).
+# Environment dockerhub: the variable DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN (a Docker Hub access token, Read & Write, of the user in IMAGE).
 on:
   push:
     branches: [main]
@@ -30,6 +30,7 @@ jobs:
   image:
     name: Build, test and push
     runs-on: ubuntu-latest
+    environment: dockerhub
     steps:
       - uses: actions/checkout@v7
       - name: Version
@@ -80,7 +81,7 @@ jobs:
       - uses: docker/login-action@v3
         if: steps.version.outputs.exists == 'false'
         with:
-          username: flaviorita
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - name: Push
         if: steps.version.outputs.exists == 'false'
