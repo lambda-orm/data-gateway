@@ -1,6 +1,6 @@
 # Delete
 
-This page shows how to delete records: with a filter, by primary key, a list of records, all the records of an entity, and together with related entities. The SQL shown is the one generated for MySQL.
+This page shows how to delete records: with a filter, by primary key, all the records of an entity, and together with related entities. The SQL shown is the one generated for MySQL.
 
 `delete` returns the **number of affected rows**: `0` means that no row matched the filter.
 
@@ -40,26 +40,6 @@ Orders.details.delete()
 DELETE o FROM `Order Details` AS o WHERE (o.OrderID = ? AND o.ProductID = ?)
 ```
 
-## Delete a list of records
-
-`bulkDelete` receives a list of records and deletes them by their primary key; the other properties of each one are not
-used. It returns how many it deleted: a record that doesn't exist, or is twice in the list, doesn't count.
-
-**Lambda:**
-
-```typescript
-Categories.bulkDelete()
-```
-
-```typescript
-const count = await gateway.execute('Categories.bulkDelete()', [{ id: 9 }, { id: 10 }]) // 2
-```
-
-- With more than one record it runs in a transaction: all of them are deleted, or none.
-- With an `include`, the children sent in each record are deleted too, before it: `Orders.bulkDelete().include(p => p.details)`.
-- It takes no `filter` (a `400`): to delete by a condition, use `delete` with a filter.
-- With a [role](../schema/Roles.md) whose writes have a filter, only the records of that filter are deleted.
-
 ## Delete all the records
 
 To delete all the records of an entity, use `deleteAll` instead of `delete`. This prevents deleting all the records by mistake.
@@ -95,6 +75,19 @@ DELETE o1 FROM `Order Details` AS o1 WHERE (o1.OrderID = ? AND o1.ProductID = ?)
 -- then the order
 DELETE o FROM Orders AS o WHERE o.OrderID = ?
 ```
+
+## Delete a list of records {#delete-a-list}
+
+`bulkDelete` deletes the records of a list by their primary key and returns how many it deleted. Each one needs only its key,
+and with more than one it runs in a transaction. It takes no filter: for that, `delete`. It needs data-gateway ≥ 9.38.7.
+
+```typescript
+await gateway.execute('Categories.bulkDelete()', [{ id: 9 }, { id: 10 }]) // the number of deleted records
+```
+
+- A record that doesn't exist, or is twice in the list, doesn't count.
+- With an `include`, the children sent in each record are deleted before it: `Orders.bulkDelete().include(p => p.details)`.
+- With a [role](../schema/Roles.md) whose writes have a filter, only the records of that filter are deleted.
 
 ## Code example
 

@@ -10,9 +10,9 @@ Push reads the databases of the stage (as [fetch](SchemaSynchronization-Fetch.md
 - Tables that do not exist are created with their primary key, unique key, foreign keys and indexes. An index with `unique: true` is created as a unique index (`CREATE UNIQUE INDEX`; on MongoDB, a unique index).
 - In existing tables, missing columns are added (`ALTER TABLE … ADD`) and columns with another type, length or nullability are altered, with the syntax of each engine (on MySQL and MariaDB the whole definition, so `AUTO_INCREMENT` is kept; on SQL Server the type with its nullability).
 - An existing table also gets what the model has and it doesn't: its unique key (unless the database already has it as a unique index), its indexes and its foreign keys, compared by their columns as `fetch` does. So a push on a database that was created by hand, or by another tool, completes it. The `constraints` of an entity are validations of λORM, not DDL: they don't stop push.
-- A column declared with `previousMapping` in its property mapping is renamed (`ALTER TABLE … RENAME COLUMN`, SqlServer `sp_rename`) instead of being added. See [Rename a column](SchemaDefinition.md#rename-a-column-with-previousmapping).
+- A column declared with `previousMapping` in its property mapping is renamed (`ALTER TABLE … RENAME COLUMN`, SqlServer `sp_rename`) instead of being added. See [Rename a column](SchemaDefinition-Infrastructure.md#rename-a-column-with-previousmapping).
 - **Push never drops** anything that exists only in the database (tables, columns). `fetch` reports it, so it can be removed by hand if needed.
-- The column types follow the property types and the `dbType` of the property mapping. See [Property types](SchemaDefinition.md#property-types).
+- The column types follow the property types and the `dbType` of the property mapping. See [Property types](SchemaDefinition-Domain.md#property-types).
 - Each entity goes to the source chosen by the stage rules; a source without condition only gets the entities no other source took.
 - With `--source` or `--entities`, push changes only that part of the stage, and writes in
   `orm_state` only its entities; the migration is recorded with its source. The foreign keys of an entity to a table out

@@ -133,7 +133,7 @@ domain:
 ```
 
 The rules (keys, constraints, indexes, the order of the bases) are in
-[Abstract and extends in Entity](SchemaDefinition.md#abstract-and-extends-in-entity).
+[Abstract and extends in Entity](SchemaDefinition-Domain.md#abstract-and-extends-in-entity).
 
 Two bases that give a property or a relation with the same name and a different definition are an error
 (`entity Customers: property note comes from two bases…`), unless the entity says it again; the same one through two
@@ -142,7 +142,7 @@ tables of the entities.
 
 ## Extend mappings
 
-Mappings and entity mappings are extended in the same way. See [Abstract and extends in Entity Mapping](SchemaDefinition.md#abstract-and-extends-in-entity-mapping), and the mapping `mongoDb`, which extends the mapping `default`, in the [Listener example](SchemaExample-Listener.md#listener-example).
+Mappings and entity mappings are extended in the same way. See [Abstract and extends in Entity Mapping](SchemaDefinition-Infrastructure.md#abstract-and-extends-in-entity-mapping), and the mapping `mongoDb`, which extends the mapping `default`, in the [Listener example](SchemaExample-Listener.md#listener-example).
 
 An entity of a mapping takes the mapping of the abstracts its entity extends, in the same order as the domain, and a
 mapping can extend several mappings (`extends` is one name or a list): the entities of each one, in order; its own win,

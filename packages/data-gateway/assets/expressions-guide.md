@@ -42,8 +42,8 @@ at a time (`.filter(p => year(p.orderDate) == 1997)`).
 ## Include (related rows as nested objects)
 
 ```js
-Orders.filter(p => p.id == id).include(p => p.customer)                       // manyToOne: an object
-Orders.filter(p => p.id == id).include(p => [p.customer, p.details])          // several
+Orders.filter(p => p.id == id).include(p => p.customer)                       // oneToMany: an object
+Orders.filter(p => p.id == id).include(p => [p.customer, p.details])          // several; details (manyToOne): a list
 Customers.include(p => p.orders.filter(o => year(o.orderDate) == 1997).map(o => ({ id: o.id, date: o.orderDate })))
 Orders.include(p => p.details.include(d => d.product))                       // nested
 ```
@@ -83,7 +83,7 @@ Orders.insert().include(p => p.details)                        // order and its 
 Products.update(p => ({ price: price })).filter(p => p.id == id)
 Orders.update().include(p => p.details)                        // the whole entity (details replaced)
 Products.delete().filter(p => p.id == id)
-Countries.upsert()                                             // insert or update by the unique key
+Countries.upsert()                                             // insert, or update the one with the same primary key
 ```
 
 `update` / `delete` without filter use the primary key of "data"; to touch every row use `updateAll` / `deleteAll`.

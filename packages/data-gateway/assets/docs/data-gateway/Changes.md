@@ -83,7 +83,7 @@ await orders.unsubscribe()
 
 - **Permission:** `read`. The query of `subscribe.query` is authorized as an `execute`: a query that writes is not
   subscribed.
-- **The [role](Security.md#views) of who subscribes** (its role of λORM since 6.0.0): an entity its role doesn't read is
+- **The [role](Security.md#views) of who subscribes** (its role of λORM): an entity its role doesn't read is
   `403`; a query runs in its role and with its context, every time.
 - **A change it can't see doesn't reach it:** when its role filters the rows of the entity (a tenant, a country), a
   `data.changed` carries only the keys its role sees, and none is sent if it sees none of them. A user whose role sees
@@ -174,7 +174,7 @@ or `done`. `/metrics` has `data_gateway_outbox_events{result="delivered|failed"}
 
 ### One replica dispatches
 
-Since 4.3.0, with [`cluster.valkey`](Configuration.md#cluster), the replica that holds a lease in the Valkey
+With [`cluster.valkey`](Configuration.md#cluster), the replica that holds a lease in the Valkey
 dispatches (renewed every 5 s); when it goes, another takes it in 15 s at most. Without it:
 λORM doesn't lock the events: two replicas dispatching would deliver some twice. Only one should:
 `outbox.dispatch: false` (or `DATA_GATEWAY_OUTBOX_DISPATCH=false`) in the others. With one replica, the default

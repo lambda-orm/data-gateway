@@ -18,10 +18,10 @@ transports:
 # docker-compose.yml
 services:
   data-gateway:
-    image: flaviorita/data-gateway:9.38.2
+    image: flaviorita/data-gateway:9.51.0
     # 9090 is not published: only the IDE reaches it, on the network of the compose
   ide:
-    image: flaviorita/data-gateway-ide:1.38.1
+    image: flaviorita/data-gateway-ide:1.49.0
     environment:
       DATA_GATEWAY_IDE_TARGETS: "http://data-gateway:9090,http://data-gateway:8080"
     ports:
@@ -47,7 +47,7 @@ locally). Without it, the IDE reaches none and says so: an open proxy would reac
 | Variable | Default | What it is |
 | --- | --- | --- |
 | `DATA_GATEWAY_IDE_TARGETS` | none | the origins it may reach: `http://data-gateway:9090,http://data-gateway:8080` |
-| `DATA_GATEWAY_IDE_CONNECT_SRC` | none | (1.3.0) other origins the page may reach itself: the storages of the [files](../data-gateway/Configuration.md#files), which take and give the bytes straight |
+| `DATA_GATEWAY_IDE_CONNECT_SRC` | none | other origins the page may reach itself: the storages of the [files](../data-gateway/Configuration.md#files), which take and give the bytes straight |
 | `PORT` | `8080` | the port of the IDE in its container |
 | `HOST` | `0.0.0.0` | the address it listens on |
 

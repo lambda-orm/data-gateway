@@ -1,7 +1,7 @@
 # Sessions
 
 Everything that connects to the gateway with its credential is listed in the IDE, in
-**Administration › Security › Sessions** (data-gateway ≥ 9.23.0, IDE ≥ 1.27.0): the people in the IDE and every agent,
+**Administration › Security › Sessions**: the people in the IDE and every agent,
 with its user and its roles.
 
 ## What a session of an agent shows

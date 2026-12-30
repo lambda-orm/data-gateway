@@ -23,9 +23,8 @@ Those with an MCP server: `aws_knowledge`, `clickhouse`, `directus`, `gitea`, `g
 A product may have several versions (`keycloak` has 14): counting them, there are 431 schemas. Some are not of a
 product but a generic model of a business (access control, a clinic, a fleet), to start from.
 
-The whole list, with what each one has, is in the
-[README of the schemas](https://github.com/lambda-orm/lambdaorm-rust/blob/main/crates/lambdaorm/schemas/README.md) of
-λORM, with a page for each category.
+The whole list, with what each one has, is in the wizard of the IDE (below), by category and with a search, and in the
+answer of `GET /admin/known-schemas` of the administration.
 
 ## Public sources {#public}
 
@@ -49,6 +48,8 @@ queries and the connection, step by step: [New source](../ide/SourceWizard.md#kn
 curl http://data-gateway:9090/admin/known-schemas -H "X-Data-Gateway-Session: $TOKEN"
 curl "http://data-gateway:9090/admin/known-schemas/keycloak?version=26.4.6" -H "X-Data-Gateway-Session: $TOKEN"
 ```
+
+A complete example, with a masked view and a role that only reads: [An agent on Keycloak](../ai/Keycloak.md).
 
 ## Before connecting it {#care}
 

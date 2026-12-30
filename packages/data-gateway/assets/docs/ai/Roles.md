@@ -53,6 +53,48 @@ The users of the agents **come without a key**: none of them can come in until y
 The agent sends it in `X-Api-Key` ([Connect an agent](Connect.md)). To cut an agent, disable its key (or its user):
 the next request fails with `401`.
 
+## In the view or in the role {#view-or-role}
+
+What an agent sees is limited in two places, and **both can take away entities, take away properties, filter rows and mask
+values**:
+
+| | [View](../schema/Views.md) | [Role of the view](../schema/Roles.md) |
+| --- | --- | --- |
+| **Entities** | the ones in `entities`; the others don't exist | the ones in its `entities`, with `read` and `write` |
+| **Properties** | `properties`, or `exclude: true` to take one away | `properties`, each with `read` and `write` |
+| **Rows** | `filter` | `readExp` to read, `writeExp` to write |
+| **Masks** | `readExp` in a property, or `pii: mask`, `hash` or `exclude` for all the personal data | `readExp` in a property: it wins over the view's |
+
+Put in the view what holds for everyone who uses it, and in the role what changes from one to another. A role never gets an
+entity or a property its view doesn't have.
+
+```yaml
+infrastructure:
+  views:
+    - name: support
+      pii: mask                                              # view: masks what the domain marks with pii
+      entities:
+        - name: Customers
+          properties:
+            - { name: "*" }
+            - { name: taxId, exclude: true }                 # view: this property doesn't exist
+        - { name: Orders }                                   # view: and no other entity
+      roles:
+        - name: agent
+          entities:
+            - name: Customers
+              readExp: 'country == context.country'          # role: only the rows of its country
+              properties:                                    # role: only these properties
+                - { name: name, read: true }
+                - { name: email, read: true }
+                - { name: country, read: true }
+                - { name: phone, readExp: 'maskLeft(phone, 2)' }   # role: its own mask
+            - { name: Orders, read: true }
+```
+
+The property that filters the rows (`country`) has to be among the ones the role sees. The country of each user is in its
+[context](../schema/Context.md), which the agent can't change.
+
 ## The view `agents` {#the-view-agents}
 
 The roles `agents.*` are roles **of a view of λORM**, `agents`. A new workspace is created with it; for one that doesn't

@@ -36,7 +36,7 @@ document (`Http`, `Grpc`, `Mcp`), or an empty source.
 
 ### 1. The product {#known-product}
 
-The catalogue has the 389 products of [Known products](../schema/KnownSchemas.md), as **Cards** or as a **List**, by
+The catalogue has the 411 products of [Known products](../schema/KnownSchemas.md), as **Cards** or as a **List**, by
 pages of 24, 48 or 96 (both choices are remembered). The search looks in the name, the category and the description of
 all of them.
 

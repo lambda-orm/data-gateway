@@ -56,7 +56,7 @@ Or in the `.mcp.json` of a project (Claude Code expands the variables, so the ke
 Ask the agent to call **`gateway_whoami`**: it answers its user, its roles, its permissions, its view and its stage.
 
 ```json
-{ "name": "agent-analyst", "roles": ["northwind.agents.analyst"], "view": "agents", "stage": "default",
+{ "name": "agent-analyst", "roles": ["northwind.agents.analyst"], "view": "agents.analyst", "stage": "default",
   "permissions": ["read", "script"] }
 ```
 
@@ -66,8 +66,8 @@ To try the tools without an agent: *Administration › Interfaces › AI › MCP
 
 ## What the agent receives when it connects
 
-- **Instructions** (`initialize`): use `orm_execute` with λORM's lambda expressions, not SQL; read
-  `lambdaorm://guide/expressions` first, `lambdaorm://guide/work` to work as the IDE does, `docs_search` for the rest.
+- **Instructions** (`initialize`): read `lambdaorm://guide/start` before anything else, query with λORM's lambda expressions
+  and not with SQL, and look the names up with `schema_search` and `schema_describe` instead of guessing them.
 - **The tools its credential may use** ([Tools](Tools.md)), each with its input and output schemas and examples.
   The description of `orm_execute` carries the domain of its view (entities, properties, relations, enums); in a large
   schema only the names, with `schema_search` and `schema_describe` to read the rest.

@@ -19,7 +19,7 @@ pub fn tools() -> Vec<Value> {
         out.push(json!({ "name": name, "server": "schema", "title": title, "permissions": permissions, "writes": writes, "requires": schema_tool_requires(name) }));
     }
     out.push(json!({
-        "name": "query_<project>__<name>", "server": "schema", "title": "A named query of the projects",
+        "name": "query_[<namespace>__]<name>", "server": "schema", "title": "A named query of the projects",
         "permissions": ["read", "write"], "writes": false,
         "requires": ["a query in application.projects (read for one that reads, write for one that writes)"]
     }));

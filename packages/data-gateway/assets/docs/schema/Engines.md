@@ -13,30 +13,41 @@ A REST API can also be a source, with the dialect `Http`: see [A REST API as a s
 
 ## Dialects {#dialects}
 
-The value of `dialect` of a [source](SchemaDefinition.md), by kind:
+The value of `dialect` of a [source](SchemaDefinition.md).
 
-| Kind | Dialects |
-| --- | --- |
-| Relational SQL (server) | MySQL, MariaDB, PostgreSQL, SqlServer, Oracle, DB2, DB2zOS, DB2iSeries, Informix, Firebird, MaxDB, Virtuoso, CrateDB |
-| Relational SQL in the cloud | AuroraMySQL, AuroraPostgreSQL, CloudSqlMySQL, CloudSqlPostgreSQL, OracleADW |
-| Analytical / data warehouse | Greenplum, Exasol, Vertica, Teradata, SapHana, Netezza, Databricks, Ocient, Kylin |
-| Embedded | SQLite (alias SqlLite), SQLjs, LibSQL, H2, HSQLDB, Derby, Access, Dbf |
-| Distributed columnar (CQL) | Cassandra, ScyllaDB |
-| Time series, with SQL | TimescaleDB, GreptimeDB, DolphinDB |
-| Time series, over HTTP | InfluxDB, TDengine, Machbase, IoTDB, TimechoDB, Timestream |
-| Documents, with the MongoDB protocol | MongoDB, FerretDB, CosmosDB (its MongoDB API) |
-| Documents, over HTTP | CouchDB, Couchbase, CosmosDBNoSQL, DynamoDB |
-| Key-value | Redis, Valkey, Etcd |
-| Text search | Elasticsearch, OpenSearch, Solr |
-| APIs | Http (REST), Grpc, Mcp (the tools of an MCP server) |
+The state of each one, in the published gateway (`flaviorita/data-gateway`):
+
+- **Implemented**: its driver is in the gateway, and its queries were run against the engine. The cloud versions
+  (Aurora, Cloud SQL, Oracle ADW) and TimechoDB use the driver and the SQL of the engine they come from (MySQL,
+  PostgreSQL, Oracle, IoTDB), which is the one that was run.
+- **In development**: the dialect is defined, but the gateway doesn't have its driver yet, or it wasn't run against the
+  engine. Don't count on it for production.
+
+| Kind | Implemented | In development |
+| --- | --- | --- |
+| Relational SQL (server) | MySQL, MariaDB, PostgreSQL, SqlServer, Oracle, CrateDB | DB2, DB2zOS, DB2iSeries, Informix, Firebird, MaxDB, Virtuoso |
+| Relational SQL in the cloud | AuroraMySQL, AuroraPostgreSQL, CloudSqlMySQL, CloudSqlPostgreSQL, OracleADW | — |
+| Analytical / data warehouse | Greenplum | Exasol, Vertica, Teradata, SapHana, Netezza, Databricks, Ocient, Kylin |
+| Embedded | SQLite (alias SqlLite), SQLjs, LibSQL, H2 | HSQLDB, Derby, Access, Dbf |
+| Distributed columnar (CQL) | — | Cassandra, ScyllaDB |
+| Time series, with SQL | TimescaleDB, GreptimeDB | DolphinDB |
+| Time series, over HTTP | InfluxDB, TDengine, Machbase, IoTDB, TimechoDB | Timestream |
+| Documents, with the MongoDB protocol | MongoDB, FerretDB | CosmosDB (its MongoDB API) |
+| Documents, over HTTP | CouchDB, Couchbase, CosmosDBNoSQL, DynamoDB | — |
+| Key-value | Redis, Valkey, Etcd | — |
+| Text search | Elasticsearch, OpenSearch, Solr | — |
+| APIs | Http (REST), Grpc, Mcp (the tools of an MCP server) | — |
+
+Implemented doesn't mean that all of them do the same: the engines without joins (key-value, documents over HTTP, text
+search) don't filter by a field of a relation, nor write many rows with a filter, for example.
 
 ## Summary
 
 | | PostgreSQL | MySQL / MariaDB | SQL Server | Oracle | SQLite (SQLjs) | MongoDB |
 | --- | --- | --- | --- | --- | --- | --- |
-| string without `length` | `TEXT` | `VARCHAR(80)` | `VARCHAR(80)` | `VARCHAR2(80)` | `VARCHAR(80)` | — |
+| string without `length` | `TEXT` | `VARCHAR(80)` | `NVARCHAR(80)` | `VARCHAR2(80)` | `VARCHAR(80)` | — |
 | `json` | `JSONB` | `JSON` | `NVARCHAR(MAX)` | `CLOB` | `JSON` (text) | native |
-| `text` | `TEXT` | `TEXT` | `TEXT` | `CLOB` | `TEXT` | string |
+| `text` | `TEXT` | `TEXT` | `NVARCHAR(MAX)` | `CLOB` | `TEXT` | string |
 | `point` | `geography` (PostGIS) | `POINT` | `geography` | `SDO_GEOMETRY` (Spatial) | `TEXT`, no geo functions | GeoJSON |
 | `vector` | `vector` (pgvector) | MariaDB 11.7 only | SQL Server 2025 | Oracle 23ai | no | Atlas (`$vectorSearch`) |
 | `''` (empty string) | `''` | `''` | `''` | **NULL** | `''` | `''` |
@@ -55,7 +66,7 @@ The value of `dialect` of a [source](SchemaDefinition.md), by kind:
 
 ## Types
 
-- **String without length**: unbounded (`TEXT`) only on PostgreSQL; on the other engines it is `VARCHAR(80)`. Set `length` for longer values, or `dbType` in the property mapping.
+- **String without length**: unbounded (`TEXT`) only on PostgreSQL; on the other engines it is `VARCHAR(80)` (`NVARCHAR(80)` on SQL Server). Set `length` for longer values, or `dbType` in the property mapping.
 - **json**: objects and lists are written and read as such on every engine; the column type changes (see the table). A path inside it (`p.meta.address.city`) can be read, filtered and written on every engine.
 - **text**: `TEXT`, and `CLOB` on Oracle. It is a string in the expressions: a text that looks like a date comes back as it was written.
 - **point**: a GeoJSON point on every engine that has it. PostgreSQL needs PostGIS (`CREATE EXTENSION postgis`); Oracle needs Spatial (the `slim` images of Oracle Free do not have it), and push does not create its spatial index. SQL Server and Oracle measure `distance` on the ellipsoid, so their meters differ a little from the other engines. SQLite stores the point as text but has none of the functions (`distance`, `within`, `inside`).
@@ -67,7 +78,7 @@ The value of `dialect` of a [source](SchemaDefinition.md), by kind:
 - **DATE on PostgreSQL**: it comes as the instant of its day in UTC; a `TIMESTAMP` without a zone is UTC too.
 - **Empty string**: `''`, `0` and `false` are values, never NULL. Oracle is the exception: it has no empty string and stores `''` as NULL, so a value written as `''` comes back as `null` and a filter `p.email == ""` finds nothing.
 
-See [Property types](SchemaDefinition.md#property-types) and [JSON, vectors and points](../queries/JsonVectorsPoints.md).
+See [Property types](SchemaDefinition-Domain.md#property-types) and [JSON, vectors and points](../queries/JsonVectorsPoints.md).
 
 ## Writes
 

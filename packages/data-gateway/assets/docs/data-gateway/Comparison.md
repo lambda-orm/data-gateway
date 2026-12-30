@@ -140,7 +140,7 @@ The whole language is in [Queries](../queries/Query-Language.md).
 | [SQLAlchemy](https://www.sqlalchemy.org) | Python | its SQL expression language and ORM; SQL | most SQL databases |
 | [GORM](https://gorm.io) | Go | chained methods with conditions as SQL text (`Where("country = ?", c)`) | MySQL, PostgreSQL, SQLite, SQL Server and others |
 | [Diesel](https://diesel.rs), [SeaORM](https://www.sea-ql.org/SeaORM/) | Rust | a query builder (Diesel's is checked by the compiler) | PostgreSQL, MySQL, SQLite |
-| **λORM** | any, through the Data Gateway | one lambda-expression language, a text | SQL servers, data warehouses, embedded, Cassandra, time series, documents, key-value, text search, REST and gRPC APIs ([the list](#engines)) |
+| **λORM** | any, through the Data Gateway | one lambda-expression language, a text | SQL servers, data warehouses, embedded, time series, documents, key-value, text search, REST and gRPC APIs ([the list](#engines)) |
 
 What λORM does differently:
 
@@ -164,7 +164,7 @@ Where the ORMs are stronger:
 - **Maturity and ecosystem.** Hibernate, EF Core, SQLAlchemy and Prisma have years of production use, large
   communities, books, integrations and support. λORM and the Data Gateway are young.
 - **No network hop.** An ORM talks straight to the database; through the gateway each call is one more request (HTTP
-  or WebSocket, JSON). The [JPA lab](../Performance.md#jpa-and-hibernate) measures it: reading one row at a time costs
+  or WebSocket, JSON). The [JPA lab](../clients/java/Comparison.md#by-query) measures it: reading one row at a time costs
   more through the gateway, while a lazy relation costs fewer trips.
 - **Migrations.** Prisma Migrate, EF Core Migrations, Alembic, Flyway and Liquibase with Hibernate are mature
   tools. λORM has `push`, `pull`, `migrate` and `seed` with a preview ([Synchronization](../schema/SchemaSynchronization.md)),
@@ -221,17 +221,19 @@ several of them.
 
 | Kind | Dialects |
 | --- | --- |
-| Relational SQL (server) | `MySQL`, `MariaDB`, `PostgreSQL`, `SqlServer`, `Oracle`; `DB2`, `DB2zOS`, `DB2iSeries`, `Informix`, `Firebird`, `MaxDB`, `Virtuoso`, `CrateDB`; in the cloud: `AuroraMySQL`, `AuroraPostgreSQL`, `CloudSqlMySQL`, `CloudSqlPostgreSQL`, `OracleADW` |
-| Analytical, data warehouse | `Greenplum`, `Exasol`, `Vertica`, `Teradata`, `SapHana`, `Netezza`, `Databricks`, `Ocient`, `Kylin` |
-| Embedded | `SQLite` (alias `SqlLite`), `SQLjs`, `LibSQL`, `H2`, `HSQLDB`, `Derby`, `Access`, `Dbf` |
-| Distributed columnar (CQL) | `Cassandra`, `ScyllaDB` |
-| Time series | with SQL: `TimescaleDB`, `GreptimeDB`, `DolphinDB`; over HTTP: `InfluxDB`, `TDengine`, `Machbase`, `IoTDB`, `TimechoDB`, `Timestream` |
-| Documents | with the MongoDB protocol: `MongoDB`, `FerretDB`, `CosmosDB` (its MongoDB API); over HTTP: `CouchDB`, `Couchbase`, `CosmosDBNoSQL`, `DynamoDB` |
+| Relational SQL (server) | `MySQL`, `MariaDB`, `PostgreSQL`, `SqlServer`, `Oracle`; `DB2`\*, `DB2zOS`\*, `DB2iSeries`\*, `Informix`\*, `Firebird`\*, `MaxDB`\*, `Virtuoso`\*, `CrateDB`; in the cloud: `AuroraMySQL`, `AuroraPostgreSQL`, `CloudSqlMySQL`, `CloudSqlPostgreSQL`, `OracleADW` |
+| Analytical, data warehouse | `Greenplum`, `Exasol`\*, `Vertica`\*, `Teradata`\*, `SapHana`\*, `Netezza`\*, `Databricks`\*, `Ocient`\*, `Kylin`\* |
+| Embedded | `SQLite` (alias `SqlLite`), `SQLjs`, `LibSQL`, `H2`, `HSQLDB`\*, `Derby`\*, `Access`\*, `Dbf`\* |
+| Distributed columnar (CQL) | `Cassandra`\*, `ScyllaDB`\* |
+| Time series | with SQL: `TimescaleDB`, `GreptimeDB`, `DolphinDB`\*; over HTTP: `InfluxDB`, `TDengine`, `Machbase`, `IoTDB`, `TimechoDB`, `Timestream`\* |
+| Documents | with the MongoDB protocol: `MongoDB`, `FerretDB`, `CosmosDB`\* (its MongoDB API); over HTTP: `CouchDB`, `Couchbase`, `CosmosDBNoSQL`, `DynamoDB` |
 | Key-value | `Redis`, `Valkey`, `Etcd` |
 | Text search | `Elasticsearch`, `OpenSearch`, `Solr` |
 | APIs | `Http` (REST), `Grpc`, `Mcp` (the tools of an MCP server) |
 
-And 389 [known products](../schema/KnownSchemas.md) (Keycloak, Grafana, Odoo…) come with their schema: their entities, their
+\* In development: see [the state of each dialect](../schema/Engines.md#dialects).
+
+And 411 [known products](../schema/KnownSchemas.md) (Keycloak, Grafana, Odoo…) come with their schema: their entities, their
 mapping and example queries, to read them without modelling their tables.
 
 See [λORM](LambdaOrm.md#dialects) and [Engines](../schema/Engines.md).
@@ -257,14 +259,14 @@ See [Performance](../Performance.md).
 
 ## Not available yet {#not-yet}
 
-What the Data Gateway (9.38.2) doesn't do yet. A section of the configuration it doesn't support is warned about in its
+What the Data Gateway (9.51.0) doesn't do yet. A section of the configuration it doesn't support is warned about in its
 log when it starts, never silently ignored.
 
 | Area | Not available yet |
 | --- | --- |
-| Transports | stateful MCP (`Mcp-Session-Id`); `trustedProxies`, `rateLimit`, `server.maxConcurrent`, `server.maxStreams` and compression |
+| Transports | stateful MCP (`Mcp-Session-Id`); `trustedProxies`, `rateLimit` (the queries per minute of a user are [of its role](Security.md#roles)), `server.maxConcurrent`, `server.maxStreams`, `server.maxResponseBytes`, `mcp.pageSize` and compression; turning off Swagger or the AsyncAPI |
 | Security | the expiry of keys (`expiresAt`); auditing the logins and logouts of `management` |
-| Administration | writing files of `data/` and `src/`; `files.zip`; moving the state to another database or mapping (`persist`); the observability and the outbox from the administration; reloading a schema when its files change on disk (only a write through the administration reloads it) |
+| Administration | writing files of `data/` and `src/`; `files.zip`; how long a command may take (`admin.commandTimeoutMs`), and limits of its own for a named query (`orm.schemas[].queries`); moving the state to another database or mapping (`persist`); the observability and the outbox from the administration; reloading a schema when its files change on disk (only a write through the administration reloads it) |
 | Runtime | `queue` (queued executions, Kafka: 501), the dispatcher of the `outbox` (λORM still writes its events, and listeners work), approvals of writes, `cache`, `cluster` (Valkey), `runtime` |
 
 CQRS with a [listener](../schema/SchemaExample-Listener.md) works. [CQRS with Kafka](../usage/CqrsKafka.md) is not
