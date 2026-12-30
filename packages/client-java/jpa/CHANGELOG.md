@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-30)
 
 - **Faster reads**, and with less memory: the entities are made while the rows arrive, and the copy of their state only when a commit
-  has to compare it. It needs the next version of the Java client; with a gateway without the rows in binary it is faster too, but less.
+  has to compare it. It needs the Java client 0.12.0, which it brings; with a gateway without the rows in binary it is faster too, but less.
 - **A collection a query read that has nothing is empty**: it was read again, 50 entities at a time, the first time it was used.
 - **`getReference` doesn't read the entity**: it is read the first time one of its methods is called, but the getter of its id. Saving
   1 000 orders with their customers by `getReference` no longer reads 1 000 customers.

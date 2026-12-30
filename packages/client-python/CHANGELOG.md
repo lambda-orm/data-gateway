@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-30)
 
 - **The connections over HTTP stay open** and are used again (REST, MCP and the administration): each request opened one, and closed
   it. Less time in each call, much less over `https://` or with a network between. Without another dependency; by a proxy of the
