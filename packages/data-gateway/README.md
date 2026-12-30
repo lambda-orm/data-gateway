@@ -17,6 +17,9 @@ or `flaviorita/data-gateway-node`.
 | `mcpWebSocket` | the same JSON-RPC messages of MCP on a WebSocket at `{basePath}/{schema}/mcp` |
 | `management` | the routes of `http` behind a session (`POST /sessions` with the credential, then `X-Data-Gateway-Session`), `/sessions/…`, `/admin` (what the IDE needs: `me`, `workspaces`, the `lambdaORM.yaml` read, validated and written with `If-Match`, files of `data/` and `src/`, variables, the connections of the sources tested, expressions, the state of the UI), `/observability` and the WebSocket `/events` |
 
+In a browser, the root of each transport (`{basePath}/`) is a page to try it: Swagger UI in `http`; the methods in `webSocket`, and the tools, the resources and the
+prompts of each schema in `mcpHttp` and `mcpWebSocket`, run with the credential written in the page. Only for who accepts `text/html`.
+
 Authentication `none` and `local` (API key in a header, Bearer, Basic with plain passwords, `methods`); the authorization
 of `authorization.roles`/`users` and `orm.schemas[].authorization.roles` with the views and roles of λORM, and the keys
 of the context a client chooses (`orm.schemas[].authorization.context`), as the Node gateway does it. It passes the

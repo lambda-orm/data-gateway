@@ -1,8 +1,10 @@
 //! The I/O of the gateway: its transports (axum), the authentication of requests, the discovery of the workspaces and
 //! the log.
 
+pub mod admin_mcp_streams;
 pub mod auth;
 pub mod connection_test;
+pub mod endpoint_page;
 pub mod events;
 pub mod git;
 pub mod http;

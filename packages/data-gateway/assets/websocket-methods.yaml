@@ -1,0 +1,264 @@
+# The methods of the WebSocket API, for its page (GET {basePath}/ in a browser) and the x-methods of its AsyncAPI document.
+# A test checks that every method the gateway answers is here. In an example, Entity, Source and Mapping are
+# replaced by the page with those of the schema. root: also (or only) in the connection to the root. writes: it changes data or a database.
+- section: general
+  methods:
+    - { method: general.version, description: The version of the gateway and of λORM, root: true }
+    - { method: general.health, description: The state of the schema, root: true }
+    - { method: general.ping, description: Answers pong and the time, root: true }
+    - { method: general.whoami, description: 'The credential: its user, its roles here and what they permit' }
+    - { method: gateway.schemas, description: The schemas of the gateway and their states. Only in the connection to the root, root: only }
+- section: query
+  methods:
+    - method: query.execute
+      description: Runs a λORM query and answers its rows, or what a write affected
+      params: &query
+        - { name: query, type: string, required: true, description: The query (a lambda expression) }
+        - { name: data, type: object, description: The values of its variables, or the entity it writes }
+        - { name: options, type: object, description: 'Options of the query: stage, view, maxRows, timeout…' }
+        - { name: transaction, type: string, description: The id of an interactive transaction (transaction.begin) }
+      example: { query: 'Entity.page(1, 10)', data: {}, options: {} }
+    - method: query.stream
+      description: 'A read in streaming: its rows come in query.rows notifications with the id of the request, and then its answer'
+      params:
+        - { name: query, type: string, required: true, description: The query (a read of one source) }
+        - { name: data, type: object, description: The values of its variables }
+        - { name: options, type: object, description: 'Options of the query; batchSize, the rows of each batch (1 to 10 000)' }
+      example: { query: 'Entity.page(1, 100)', options: { batchSize: 25 } }
+    - method: query.cancel
+      description: Stops a query.stream of this connection
+      params: [{ name: id, type: string | number, required: true, description: The id of the request of the stream }]
+      example: { id: 1 }
+    - method: query.script
+      description: Runs a script whose orm.execute(query, data, options) are all in one transaction
+      writes: true
+      params:
+        - { name: script, type: string, required: true, description: The script }
+        - { name: data, type: object, description: The values of its variables }
+        - { name: options, type: object, description: 'Options: stage, view…' }
+        - { name: transaction, type: string, description: The id of an interactive transaction (transaction.begin) }
+      example: { script: "orm.execute('Entity.page(1, 10)')", data: {} }
+    - method: query.plan
+      description: 'How the query would run: its sentences in each source, without running it'
+      params: &described
+        - { name: query, type: string, required: true, description: The query }
+        - { name: options, type: object, description: 'Options: stage, view…' }
+      example: { query: 'Entity.page(1, 10)', options: {} }
+    - { method: query.metadata, description: The metadata of a query, params: *described, example: { query: 'Entity.page(1, 10)' } }
+    - { method: query.model, description: The columns a query returns, params: *described, example: { query: 'Entity.page(1, 10)' } }
+    - { method: query.parameters, description: The variables a query needs, params: *described, example: { query: 'Entity.page(1, 10)' } }
+    - { method: query.constraints, description: The constraints a query checks, params: *described, example: { query: 'Entity.insert()' } }
+    - method: query.executeQueued
+      description: Leaves a query in a queue. This gateway doesn't do it yet (501)
+      writes: true
+      params:
+        - { name: topic, type: string, required: true, description: The topic of the queue }
+        - { name: query, type: string, required: true, description: The query }
+        - { name: data, type: object, description: The values of its variables }
+        - { name: options, type: object, description: Options of the query }
+        - { name: notify, type: boolean, description: Tells this connection when it ends }
+      example: { topic: topic, query: 'Entity.page(1, 10)', options: {} }
+    - method: procedure.call
+      description: Calls a procedure or a function the schema declares
+      writes: true
+      params:
+        - { name: name, type: string, required: true, description: Its name in the domain }
+        - { name: parameters, type: object, description: Its parameters }
+        - { name: options, type: object, description: 'Options: stage, view…' }
+      example: { name: '', parameters: {} }
+- section: queries
+  methods:
+    - { method: queries.list, description: The queries of the projects of the schema }
+    - method: queries.execute
+      description: Runs a query of a project by its name
+      params:
+        - { name: name, type: string, required: true, description: 'Its name: [<namespace>.]<query>' }
+        - { name: data, type: object, description: The values of its variables }
+        - { name: options, type: object, description: 'Options: stage, view…' }
+      example: { name: '', data: {} }
+- section: transactions
+  methods:
+    - method: transaction.begin
+      description: Opens an interactive transaction and answers its id. It needs transactions.enabled in the gateway
+      params: [{ name: options, type: object, description: 'Options: stage, view…' }]
+      example: { options: {} }
+    - method: transaction.commit
+      description: Commits an interactive transaction
+      writes: true
+      params: &transaction [{ name: id, type: string, required: true, description: The id transaction.begin gave }]
+      example: { id: '' }
+    - { method: transaction.rollback, description: Undoes an interactive transaction, params: *transaction, example: { id: '' } }
+- section: subscriptions
+  methods:
+    - method: subscribe.entity
+      description: 'Tells the writes of an entity in data.changed notifications'
+      params: [{ name: entity, type: string, required: true, description: The entity }]
+      example: { entity: Entity }
+    - method: subscribe.query
+      description: 'Answers a read, and its result again in query.changed notifications when what it reads changes'
+      params:
+        - { name: query, type: string, description: The query (or name) }
+        - { name: name, type: string, description: The name of a query of a project (or query) }
+        - { name: data, type: object, description: The values of its variables }
+      example: { query: 'Entity.page(1, 10)', data: {} }
+    - method: unsubscribe
+      description: Ends a subscription of this connection
+      params: [{ name: subscription, type: string, required: true, description: The id the subscription gave }]
+      example: { subscription: '' }
+- section: schema
+  methods:
+    - { method: schema.schema, description: The whole schema }
+    - { method: schema.version, description: The version of the schema }
+    - method: schema.domain
+      description: 'The domain: its entities and its enums'
+      params: &view [{ name: view, type: string, description: The view it is seen by }]
+      example: {}
+    - { method: schema.entities, description: The entities, params: *view, example: {} }
+    - method: schema.entity
+      description: An entity
+      params:
+        - { name: entity, type: string, required: true, description: Its name }
+        - { name: view, type: string, description: The view it is seen by }
+      example: { entity: Entity }
+    - method: schema.search
+      description: The entities, properties and relations whose name contains a text
+      params: [{ name: text, type: string, required: true, description: The text }]
+      example: { text: id }
+    - method: schema.describe
+      description: Some entities in two lines each
+      params: [{ name: entities, type: 'string[]', required: true, description: Their names }]
+      example: { entities: [Entity] }
+    - { method: schema.enums, description: The enums }
+    - method: schema.enum
+      description: An enum
+      params: [{ name: enum, type: string, required: true, description: Its name }]
+      example: { enum: '' }
+    - { method: schema.sources, description: The sources, without their connections }
+    - method: schema.source
+      description: A source, without its connection
+      params: [{ name: source, type: string, required: true, description: Its name }]
+      example: { source: Source }
+    - { method: schema.mappings, description: The mappings }
+    - method: schema.mapping
+      description: A mapping
+      params: [{ name: mapping, type: string, required: true, description: Its name }]
+      example: { mapping: Mapping }
+    - method: schema.entityMapping
+      description: How a mapping maps an entity
+      params:
+        - { name: mapping, type: string, required: true, description: The mapping }
+        - { name: entity, type: string, required: true, description: The entity }
+      example: { mapping: Mapping, entity: Entity }
+    - { method: schema.stages, description: The stages }
+    - method: schema.stage
+      description: A stage
+      params: &stage [{ name: stage, type: string, required: true, description: Its name }]
+      example: { stage: default }
+    - { method: schema.views, description: The views }
+    - { method: schema.typings, description: The domain as TypeScript declarations }
+- section: stage
+  methods:
+    - { method: stage.exists, description: Whether the tables of a stage exist, params: *stage, example: { stage: default } }
+    - { method: stage.export, description: The data of a stage (all its rows), params: *stage, example: { stage: default } }
+    - method: stage.import
+      description: Writes in a stage the data that stage.export gave
+      writes: true
+      params:
+        - { name: stage, type: string, required: true, description: The stage }
+        - { name: data, type: object, required: true, description: What stage.export answered }
+      example: { stage: default, data: { entities: [] } }
+- section: files
+  methods:
+    - { method: files.list, description: The properties of the entities that keep files }
+    - method: files.upload
+      description: A signed URL to upload the file of a property
+      writes: true
+      params:
+        - { name: entity, type: string, required: true, description: The entity }
+        - { name: property, type: string, required: true, description: Its property }
+        - { name: size, type: number, required: true, description: The bytes of the file }
+        - { name: type, type: string, description: Its MIME type }
+      example: { entity: Entity, property: '', type: image/png, size: 1024 }
+    - method: files.url
+      description: A signed URL to read a file
+      params:
+        - { name: entity, type: string, required: true, description: The entity }
+        - { name: property, type: string, required: true, description: Its property }
+        - { name: key, type: string, required: true, description: What the property keeps }
+      example: { entity: Entity, property: '', key: '' }
+- section: backups
+  methods:
+    - method: backups.list
+      description: The backups of a source and its restores
+      params: [{ name: source, type: string, required: true, description: The source }]
+      example: { source: Source }
+    - method: backups.get
+      description: How a backup or a restore goes
+      params: &backup
+        - { name: source, type: string, required: true, description: The source }
+        - { name: id, type: string, required: true, description: The id of the backup }
+        - { name: kind, type: string, description: 'backup (the default) or restore' }
+      example: { source: Source, id: '' }
+    - method: backups.start
+      description: Starts the backup of a source
+      writes: true
+      params:
+        - { name: source, type: string, required: true, description: The source }
+        - { name: objects, type: 'string[]', description: Only these tables }
+        - { name: encrypt, type: boolean, description: Encrypts it with the keys of its storage }
+        - { name: compression, type: object, description: 'Its compression: { type, level }' }
+      example: { source: Source }
+    - { method: backups.stop, description: Stops a backup keeping what it finished, writes: true, params: *backup, example: { source: Source, id: '' } }
+    - method: backups.resume
+      description: Goes on with a backup that was stopped or failed
+      writes: true
+      params:
+        - { name: source, type: string, required: true, description: The source }
+        - { name: id, type: string, required: true, description: The id of the backup }
+        - { name: identity, type: string, description: 'The private key, when it is encrypted' }
+      example: { source: Source, id: '' }
+    - { method: backups.cancel, description: Cancels a backup or a restore that runs, writes: true, params: *backup, example: { source: Source, id: '' } }
+    - { method: backups.delete, description: Deletes a backup from where it is kept, writes: true, params: *backup, example: { source: Source, id: '' } }
+    - method: backups.restore
+      description: Restores a completed backup in its source or in another one
+      writes: true
+      params:
+        - { name: source, type: string, required: true, description: The source of the backup }
+        - { name: id, type: string, required: true, description: The id of the backup }
+        - { name: target, type: string, description: Another source to restore it in }
+        - { name: replace, type: boolean, description: Replaces the tables that exist }
+        - { name: objects, type: 'string[]', description: Only these tables }
+        - { name: identity, type: string, description: 'The private key, when it is encrypted' }
+        - { name: unsigned, type: boolean, description: Accepts one without a signature }
+      example: { source: Source, id: '' }
+- section: stageBackups
+  methods:
+    - { method: stageBackups.list, description: The backups of a stage, params: *stage, example: { stage: default } }
+    - method: stageBackups.get
+      description: How the backup of a stage goes, with each of its sources
+      params: &stageBackup
+        - { name: stage, type: string, required: true, description: The stage }
+        - { name: id, type: string, required: true, description: The id of the backup }
+      example: { stage: default, id: '' }
+    - method: stageBackups.start
+      description: Starts the backup of every source of a stage
+      writes: true
+      params:
+        - { name: stage, type: string, required: true, description: The stage }
+        - { name: encrypt, type: boolean, description: Encrypts them with the keys of their storages }
+        - { name: compression, type: object, description: 'Their compression: { type, level }' }
+      example: { stage: default }
+    - { method: stageBackups.stop, description: Stops the backup of a stage keeping what it finished, writes: true, params: *stageBackup, example: { stage: default, id: '' } }
+    - method: stageBackups.resume
+      description: Goes on with the backup of a stage that was stopped or failed
+      writes: true
+      params:
+        - { name: stage, type: string, required: true, description: The stage }
+        - { name: id, type: string, required: true, description: The id of the backup }
+        - { name: identity, type: string, description: 'The private key, when it is encrypted' }
+      example: { stage: default, id: '' }
+    - { method: stageBackups.cancel, description: Cancels the backup of a stage, writes: true, params: *stageBackup, example: { stage: default, id: '' } }
+    - { method: stageBackups.delete, description: Deletes the backup of a stage, writes: true, params: *stageBackup, example: { stage: default, id: '' } }
+- section: approvals
+  methods:
+    - { method: approvals.status, description: The state of a write that waits for approval. This gateway doesn't do it yet (501), params: [{ name: id, type: string, required: true, description: Its id }], example: { id: '' } }

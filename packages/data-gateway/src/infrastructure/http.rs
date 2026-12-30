@@ -13,7 +13,9 @@ use axum::http::{HeaderValue, Method, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Map, Value, json};
 
+use super::admin_mcp_streams::{self, AdminMcpStreams};
 use super::auth::Authenticator;
+use super::endpoint_page;
 use super::events;
 use super::rows;
 use super::telemetry;
@@ -29,7 +31,7 @@ use crate::domain::auth::{Principal, qualify};
 use crate::domain::config::{AuthenticationConfig, TransportConfig};
 use crate::domain::error::{GatewayError, GatewayResult};
 
-const SESSION_HEADER: &str = "x-data-gateway-session";
+pub(super) const SESSION_HEADER: &str = "x-data-gateway-session";
 
 pub struct HttpTransport {
     /// http (the clients) or management (the data-gateway-ide)
@@ -37,6 +39,8 @@ pub struct HttpTransport {
     pub config: TransportConfig,
     pub gateway: Arc<Gateway>,
     openapi: Value,
+    /// the connections open of the MCP of management
+    admin_mcp: Arc<AdminMcpStreams>,
 }
 
 impl std::fmt::Debug for HttpTransport {
@@ -47,29 +51,61 @@ impl std::fmt::Debug for HttpTransport {
     }
 }
 
-/// The transports of this gateway as GET /transports tells them: an IDE finds there its WebSocket and MCP
+/// The transports of this gateway as GET /transports tells them: an IDE finds there its WebSocket and MCP. `page`: what
+/// a browser sees there; `publicUrl`, when it is configured: where who is outside reaches it
 pub fn transports_info(gateway: &Gateway) -> Value {
     let t = &gateway.config.transports;
     let mut out = Vec::new();
+    let mut add = |name: &str, config: &TransportConfig, rest: Value| {
+        let mut info = json!({ "name": name, "port": config.port, "basePath": config.base_path, "page": "/" });
+        if let Some(url) = public_url(name, config) {
+            info["publicUrl"] = Value::from(url);
+        }
+        if let (Some(info), Value::Object(rest)) = (info.as_object_mut(), rest) {
+            info.extend(rest);
+        }
+        out.push(info);
+    };
     if let Some(c) = &t.http {
-        out.push(json!({
-            "name": "http", "port": c.port, "basePath": c.base_path, "docs": "/openapi.json",
-            // the Server-Sent Events of its subscriptions (docs/SUBSCRIPTIONS.md §3)
-            "ssePath": "/{schema}/subscribe"
-        }));
-    }
-    if let Some(c) = &t.web_socket {
-        out.push(json!({ "name": "webSocket", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}", "docs": "/asyncapi.json" }));
-    }
-    if let Some(c) = &t.mcp_http {
-        out.push(json!({ "name": "mcpHttp", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}/mcp", "legacySse": c.legacy_sse }));
-    }
-    if let Some(c) = &t.mcp_web_socket {
-        out.push(
-            json!({ "name": "mcpWebSocket", "port": c.port, "basePath": c.base_path, "schemaPath": "/{schema}/mcp" }),
+        // ssePath: the Server-Sent Events of its subscriptions (docs/SUBSCRIPTIONS.md §3)
+        add(
+            "http",
+            c,
+            json!({ "docs": "/openapi.json", "ssePath": "/{schema}/subscribe" }),
         );
     }
+    if let Some(c) = &t.web_socket {
+        add(
+            "webSocket",
+            c,
+            json!({ "schemaPath": "/{schema}", "docs": "/asyncapi.json" }),
+        );
+    }
+    if let Some(c) = &t.mcp_http {
+        add(
+            "mcpHttp",
+            c,
+            json!({ "schemaPath": "/{schema}/mcp", "legacySse": c.legacy_sse }),
+        );
+    }
+    if let Some(c) = &t.mcp_web_socket {
+        add("mcpWebSocket", c, json!({ "schemaPath": "/{schema}/mcp" }));
+    }
     Value::Array(out)
+}
+
+/// The public URL of a transport with the scheme it is connected with (`ws(s)` in the WebSockets), whichever it was
+/// written with
+fn public_url(name: &str, config: &TransportConfig) -> Option<String> {
+    let (scheme, rest) = config.public_url.as_deref()?.split_once("://")?;
+    let secure = matches!(scheme, "https" | "wss");
+    let scheme = match (name.ends_with("ebSocket"), secure) {
+        (true, true) => "wss",
+        (true, false) => "ws",
+        (false, true) => "https",
+        (false, false) => "http",
+    };
+    Some(format!("{scheme}://{rest}"))
 }
 
 fn openapi_of(gateway: &Gateway, transport: &'static str, config: &TransportConfig) -> Value {
@@ -148,11 +184,8 @@ fn with_security(document: &mut Value, authentications: &[AuthenticationConfig])
     document["security"] = Value::Array(security);
 }
 
-const SWAGGER_UI: &str = r#"<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>λORM data-gateway</title>
-<link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css"></head>
-<body><div id="ui"></div><script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-<script>SwaggerUIBundle({ url: 'OPENAPI', dom_id: '#ui' })</script></body></html>"#;
+/// Swagger UI; with `?tag=subscriptions`, only the operations of that tag. It shows the events of a stream as they come
+const SWAGGER_UI: &str = include_str!("../../assets/swagger.html");
 
 impl HttpTransport {
     pub fn new(name: &'static str, config: TransportConfig, gateway: Arc<Gateway>) -> Arc<Self> {
@@ -162,6 +195,7 @@ impl HttpTransport {
             config,
             gateway,
             openapi,
+            admin_mcp: Arc::default(),
         })
     }
 
@@ -193,18 +227,7 @@ impl HttpTransport {
                 .await
             {
                 Ok(auth) => {
-                    let client = auth.session.client.as_ref().and_then(|c| {
-                        let app = c.get("app")?.as_str()?;
-                        Some(match c.get("version").and_then(Value::as_str) {
-                            Some(v) => format!("{app} {v}"),
-                            None => app.to_owned(),
-                        })
-                    });
-                    let principal = auth.principal.clone().with_actor(&[
-                        ("session", Some(auth.session.id.clone())),
-                        ("client", client),
-                        ("ip", auth.session.ip.clone().or_else(|| req.ip())),
-                    ]);
+                    let principal = principal_of(&auth, req.ip());
                     Ok((principal, Some(auth)))
                 }
                 Err(error) => Err(error_response(&error)),
@@ -225,27 +248,54 @@ impl HttpTransport {
     }
 }
 
+/// Who calls management with a session: its credential, and what the history says of it
+pub(super) fn principal_of(auth: &Authenticated, ip: Option<String>) -> Principal {
+    let client = auth.session.client.as_ref().and_then(|c| {
+        let app = c.get("app")?.as_str()?;
+        Some(match c.get("version").and_then(Value::as_str) {
+            Some(v) => format!("{app} {v}"),
+            None => app.to_owned(),
+        })
+    });
+    auth.principal.clone().with_actor(&[
+        ("session", Some(auth.session.id.clone())),
+        ("client", client),
+        ("ip", auth.session.ip.clone().or(ip)),
+    ])
+}
+
 async fn handle(State(t): State<Arc<HttpTransport>>, request: axum::extract::Request) -> Response {
-    // the WebSocket of events of management: before the body is read
-    if t.management()
-        && request.uri().path() == format!("{}/events", t.config.base_path)
-        && request.headers().contains_key(header::UPGRADE)
-    {
+    // the WebSockets of management, its events and its MCP: before the body is read
+    let socket = request
+        .uri()
+        .path()
+        .strip_prefix(t.config.base_path.as_str())
+        .filter(|p| t.management() && matches!(*p, "/events" | "/admin/mcp"))
+        .filter(|_| request.headers().contains_key(header::UPGRADE))
+        .map(str::to_owned);
+    if let Some(socket) = socket {
         let (mut parts, _) = request.into_parts();
-        return match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
-            Ok(ws) => {
-                events::upgrade(
-                    Arc::clone(&t.gateway),
-                    ws,
-                    &parts.headers,
-                    parts
-                        .extensions
-                        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-                        .map(|c| c.0),
-                )
-                .await
-            }
-            Err(rejection) => rejection.into_response(),
+        let ws = match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
+            Ok(ws) => ws,
+            Err(rejection) => return rejection.into_response(),
+        };
+        let peer = parts
+            .extensions
+            .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+            .map(|c| c.0);
+        let gateway = Arc::clone(&t.gateway);
+        return if socket == "/events" {
+            events::upgrade(gateway, ws, &parts.headers, peer).await
+        } else {
+            admin_mcp_streams::upgrade(
+                &t.admin_mcp,
+                gateway,
+                t.config.max_connections,
+                ws,
+                &parts.headers,
+                peer,
+            )
+            .await
         };
     }
     let req = match Req::read(request, t.gateway.config.server.request_body_size).await {
@@ -310,6 +360,22 @@ fn metrics() -> Response {
 async fn general(t: &Arc<HttpTransport>, req: &Req, relative: &str) -> Option<Response> {
     let g = &t.gateway;
     let get = req.method == Method::GET;
+    let swagger = |document: String| {
+        text_response(
+            200,
+            "text/html; charset=utf-8",
+            SWAGGER_UI.replace("OPENAPI", &document),
+        )
+    };
+    // the root in a browser; the document by a relative path: behind an ingress the base path may be another
+    if get && relative == "/" && !t.management() && endpoint_page::wants_html(&req.headers) {
+        let document = if req.path.ends_with('/') {
+            "openapi.json".to_owned()
+        } else {
+            format!("{}/openapi.json", t.config.base_path)
+        };
+        return Some(swagger(document));
+    }
     match relative {
         "/schemas" if get => {
             return Some(json_response(200, &json!(g.directory.states()), req.beautiful()));
@@ -327,12 +393,7 @@ async fn general(t: &Arc<HttpTransport>, req: &Req, relative: &str) -> Option<Re
         "/metrics" if get => return Some(metrics()),
         "/openapi.json" if get => return Some(json_response(200, &t.openapi, req.beautiful())),
         "/doc" | "/doc/" | "/api-docs" | "/api-docs/" if get => {
-            let url = format!("{}/openapi.json", t.config.base_path);
-            return Some(text_response(
-                200,
-                "text/html; charset=utf-8",
-                SWAGGER_UI.replace("OPENAPI", &url),
-            ));
+            return Some(swagger(format!("{}/openapi.json", t.config.base_path)));
         }
         _ => {}
     }
@@ -340,10 +401,26 @@ async fn general(t: &Arc<HttpTransport>, req: &Req, relative: &str) -> Option<Re
         return Some(sessions(t, req, &relative["/sessions".len()..]).await);
     }
     if t.management() && (relative == "/admin" || relative.starts_with("/admin/")) {
-        let (principal, _) = match t.authenticate(req, None).await {
+        let (principal, auth) = match t.authenticate(req, None).await {
             Ok(who) => who,
             Err(response) => return Some(response),
         };
+        // its MCP by the HTTP+SSE of 2024-11-05
+        match (relative, &auth) {
+            ("/admin/sse", Some(auth)) if get => {
+                return Some(admin_mcp_streams::open(
+                    &t.admin_mcp,
+                    g,
+                    auth,
+                    &t.config.base_path,
+                    t.config.max_connections,
+                ));
+            }
+            ("/admin/messages", Some(auth)) if req.method == Method::POST => {
+                return Some(admin_mcp_streams::message(&t.admin_mcp, g, auth, principal, req));
+            }
+            _ => {}
+        }
         return Some(admin(t, req, &principal, &relative["/admin".len()..]).await);
     }
     // several schemas (or one under a route): the general routes at the base
@@ -1118,7 +1195,11 @@ async fn admin(t: &Arc<HttpTransport>, req: &Req, who: &Principal, rest: &str) -
                 _ => json_response(200, &Value::Array(answers), false),
             }
         }
-        (Method::GET, []) => json_response(200, &json!({ "enabled": true, "can": admin.can(who, None) }), false),
+        (Method::GET, []) => json_response(
+            200,
+            &json!({ "enabled": true, "can": admin.can(who, None), "mcp": ["http", "sse", "webSocket"] }),
+            false,
+        ),
         (Method::GET, ["me"]) => json_response(200, &admin.me(who), false),
         // the users, the roles and the permissions (docs/DATA_GATEWAY_AUTHORIZATION.md §8): those of the YAML and of
         // the state

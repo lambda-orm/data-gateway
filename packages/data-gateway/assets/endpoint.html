@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>λORM data-gateway</title>
+<style nonce="NONCE">
+:root { color-scheme: light dark; --bg: #fff; --panel: #f6f7f9; --text: #1f2733; --muted: #5d6878; --border: #d5dae1; --accent: #0b63ce; --on-accent: #fff; --read: #0b63ce; --write: #b45309; --danger: #b91c1c; --ok: #15803d; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14181f; --panel: #1c222b; --text: #e3e8ef; --muted: #9aa6b6; --border: #333c49; --accent: #6cb0ff; --on-accent: #0b1220; --read: #6cb0ff; --write: #f0a94b; --danger: #ff8a8a; --ok: #5fd38a; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+main, header > div { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+header { background: var(--panel); border-bottom: 1px solid var(--border); padding: 20px 0; }
+h1 { font-size: 22px; margin: 0; } h2 { font-size: 17px; margin: 26px 0 8px; } h3 { font-size: 14px; margin: 14px 0 6px; }
+p { margin: 6px 0; } .muted { color: var(--muted); }
+code, pre, textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+.grow { flex: 1; min-width: 180px; }
+label { display: inline-flex; gap: 6px; align-items: center; }
+input, select, textarea, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
+textarea { width: 100%; min-height: 130px; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+button { cursor: pointer; } button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+[hidden] { display: none !important; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-top: 18px; }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 8px 14px; }
+.tabs button[aria-selected=true] { border-color: var(--accent); font-weight: 600; }
+details.item { border: 1px solid var(--border); border-left: 4px solid var(--read); border-radius: 6px; margin: 8px 0; background: var(--panel); }
+details.item.write { border-left-color: var(--write); } details.item.danger { border-left-color: var(--danger); }
+details.item > summary { cursor: pointer; padding: 9px 12px; display: flex; gap: 12px; align-items: baseline; list-style: none; }
+details.item > summary::-webkit-details-marker { display: none; }
+summary code { font-weight: 700; overflow-wrap: anywhere; } summary span.about { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.badge { font-size: 11px; border: 1px solid currentColor; border-radius: 99px; padding: 0 8px; color: var(--read); white-space: nowrap; }
+.write .badge { color: var(--write); } .danger .badge { color: var(--danger); }
+.more { display: none; }
+.views { display: flex; } .views button { border-radius: 0; } .views button:first-child { border-radius: 6px 0 0 6px; } .views button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.views button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+/* as cards: what an item says is seen without opening it; the open one takes the whole row */
+.cards section { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; margin-top: 12px; }
+.cards section > h2, .cards details.item[open] { grid-column: 1 / -1; }
+.cards section[hidden] { display: none; }
+.cards details.item { margin: 0; min-width: 0; border-left-width: 1px; border-top: 4px solid var(--read); }
+.cards details.item.write { border-top-color: var(--write); } .cards details.item.danger { border-top-color: var(--danger); }
+.cards details.item:not([open]) > summary { flex-wrap: wrap; gap: 6px 10px; height: 100%; align-content: flex-start; }
+.cards details.item:not([open]) > summary code { flex: 1; }
+.cards details.item:not([open]) > summary span.about { order: 1; flex: 0 0 100%; color: var(--text); font-weight: 600; white-space: normal; }
+.cards details.item:not([open]) .more { display: block; order: 2; flex: 0 0 100%; min-width: 0; }
+.more p { margin: 0 0 8px; color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.more .param { display: inline-block; font-size: 12px; border: 1px solid var(--border); border-radius: 4px; padding: 0 6px; margin: 0 4px 4px 0; background: var(--bg); }
+.body { padding: 4px 14px 14px; border-top: 1px solid var(--border); background: var(--bg); border-radius: 0 0 6px 0; }
+.about-long { white-space: pre-wrap; max-height: 260px; overflow: auto; }
+.scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 5px 10px 5px 0; border-bottom: 1px solid var(--border); }
+pre { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 10px; margin: 6px 0; overflow: auto; max-height: 460px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ok { color: var(--ok); } .bad { color: var(--danger); }
+.log pre { max-height: 180px; margin: 4px 0; }
+main { padding-bottom: 60px; }
+</style>
+</head>
+<body>
+<header><div>
+	<h1 id="title"></h1>
+	<p class="muted" id="about"></p>
+	<form class="row" id="connect">
+		<label>Schema <select id="schema"></select></label>
+		<label id="kind-label">Credential <select id="kind"></select></label>
+		<input id="user" placeholder="User" aria-label="User" autocomplete="off" hidden>
+		<input id="secret" class="grow" type="password" aria-label="Credential" autocomplete="off">
+		<button class="primary" id="go">Connect</button>
+		<span id="state" role="status" class="muted"></span>
+	</form>
+	<p><code id="url"></code></p>
+</div></header>
+<main>
+	<div class="tabs" role="tablist" id="tabs"></div>
+	<div class="row"><input type="search" id="filter" class="grow" placeholder="Filter" aria-label="Filter"><div class="views" id="views" role="group" aria-label="View" hidden></div></div>
+	<div id="list"></div>
+	<section class="log" id="log" hidden><h2>Notifications</h2><p class="muted">What the gateway tells this connection without being asked, the last ones first.</p><div class="row"><button id="clear">Clear</button></div><div id="events"></div></section>
+</main>
+<script type="application/json" id="config" nonce="NONCE">CONFIG</script>
+<script nonce="NONCE">
+'use strict'
+// Everything the gateway sends is written as text, never as HTML. The credential stays in this page's memory.
+const config = JSON.parse(document.getElementById('config').textContent)
+const $ = id => document.getElementById(id)
+const isMcp = config.page === 'mcp'
+const onSocket = config.transport !== 'mcpHttp'
+// ?transport=sse: the older HTTP+SSE of MCP, when the gateway has it (legacySse)
+const onSse = !!config.legacySse && new URLSearchParams(location.search).get('transport') === 'sse'
+const base = location.pathname.replace(/\/+$/, '')
+
+const el = (tag, props = {}, ...children) => {
+	const node = document.createElement(tag)
+	for (const [name, value] of Object.entries(props)) {
+		if (value === undefined || value === false) continue
+		if (name.startsWith('on')) node.addEventListener(name.slice(2), value)
+		else if (name in node && name !== 'list') node[name] = value
+		else node.setAttribute(name, value === true ? '' : value)
+	}
+	node.append(...children.filter(c => c !== undefined && c !== false && c !== null))
+	return node
+}
+const pretty = value => typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+// a very large answer (a whole stage) would freeze the page: only its beginning is drawn
+const MAX_SHOWN = 200000
+const cut = text => text.length > MAX_SHOWN ? `${text.slice(0, MAX_SHOWN)}\n… ${(text.length - MAX_SHOWN).toLocaleString()} more characters, not shown` : text
+
+$('title').textContent = `λORM data-gateway — ${isMcp ? onSse ? 'MCP HTTP SSE' : onSocket ? 'MCP WebSocket' : 'MCP HTTP' : 'WebSocket'}`
+document.title = $('title').textContent
+$('about').textContent = {
+	webSocket: `JSON-RPC 2.0 over WebSocket. Version ${config.version}.`,
+	mcpHttp: `Model Context Protocol over ${onSse ? 'HTTP+SSE (2024-11-05)' : 'Streamable HTTP'}: what an agent finds in a schema. Version ${config.version}.`,
+	mcpWebSocket: `Model Context Protocol over WebSocket: what an agent finds in a schema. Version ${config.version}.`
+}[config.transport]
+
+// ─── the schema and the credential ──────────────────────────────────────────
+const schemas = config.schemas
+schemas.forEach((s, i) => $('schema').append(el('option', { value: i }, s.label)))
+const schemaNow = () => schemas[Number($('schema').value)] ?? { path: '', credentials: [] }
+const path = () => `${base}${schemaNow().path ? `/${schemaNow().path}` : ''}${isMcp ? onSse ? '/sse' : '/mcp' : ''}` || '/'
+const address = () => `${onSocket ? location.protocol.replace('http', 'ws') : location.protocol}//${location.host}${path()}`
+const credentialNow = () => schemaNow().credentials[Number($('kind').value)]
+const showCredential = () => {
+	const c = credentialNow()
+	const none = !c || c.kind === 'none'
+	$('secret').hidden = none
+	$('user').hidden = c?.kind !== 'basic'
+	$('secret').placeholder = !c ? '' : c.kind === 'apikey' ? c.header : c.kind === 'bearer' ? 'Token' : 'Password'
+}
+const showSchema = () => {
+	$('kind').replaceChildren(...schemaNow().credentials.map((c, i) => el('option', { value: i }, { apikey: 'API key', bearer: 'Bearer token', basic: 'User and password', none: 'None' }[c.kind])))
+	$('url').textContent = address()
+	showCredential()
+}
+const base64 = text => btoa(String.fromCharCode(...new TextEncoder().encode(text)))
+const headers = () => {
+	const c = credentialNow()
+	const secret = $('secret').value.trim()
+	if (!c || c.kind === 'none' || !secret) return {}
+	if (c.kind === 'apikey') return { [c.header]: secret }
+	return { Authorization: c.kind === 'bearer' ? `Bearer ${secret}` : `Basic ${base64(`${$('user').value}:${secret}`)}` }
+}
+const state = (text, kind = 'muted') => { $('state').textContent = text; $('state').className = kind }
+
+// Opened from the IDE, it asks for the credential of its connection: the tab that opened it, and only it, answers
+const askCredential = given => {
+	const from = window.opener
+	window.opener = null
+	if (!from) return
+	const answer = e => {
+		if (e.source !== from || e.data?.type !== 'lambdaorm-credential' || typeof e.data.headers !== 'object') return
+		removeEventListener('message', answer)
+		const [header, value] = Object.entries(e.data.headers ?? {})[0] ?? []
+		if (typeof value !== 'string') return
+		const [, scheme, secret] = header.toLowerCase() === 'authorization' ? /^(Bearer|Basic) (.+)$/i.exec(value) ?? [] : []
+		if (scheme?.toLowerCase() === 'bearer') return given({ kind: 'bearer', secret })
+		if (!scheme) return given({ kind: 'apikey', header, secret: value })
+		const [user, ...rest] = new TextDecoder().decode(Uint8Array.from(atob(secret), c => c.charCodeAt(0))).split(':')
+		given({ kind: 'basic', user, secret: rest.join(':') })
+	}
+	addEventListener('message', answer)
+	from.postMessage({ type: 'lambdaorm-credential?' }, '*')
+}
+// ─── the calls ──────────────────────────────────────────────────────────────
+let socket, opening, stream
+let nextId = 1
+const waiting = new Map()
+const rpcError = error => Object.assign(new Error(error.message ?? 'error'), { detail: error })
+
+const close = () => {
+	const old = socket
+	socket = opening = undefined
+	stream?.abort()
+	stream = undefined
+	if (old) { old.onclose = null; old.close() }
+	for (const w of waiting.values()) w.reject(new Error('The connection was closed'))
+	waiting.clear()
+}
+const open = () => opening ??= new Promise((resolve, reject) => {
+	const asked = headers()
+	const protocols = ['lambdaorm']
+	if (Object.keys(asked).length) protocols.push(`lambdaorm.headers.${base64(JSON.stringify(asked)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`)
+	const ws = socket = new WebSocket(address(), protocols)
+	let opened = false
+	ws.onopen = () => { opened = true; state('Connected', 'ok'); resolve() }
+	ws.onmessage = e => {
+		const m = JSON.parse(e.data)
+		if (m.method) {
+			const stream = (m.method === 'query.rows' || m.method === 'query.trace') && waiting.get(m.params?.id)
+			return stream ? stream.event(m) : tell(m)
+		}
+		const w = waiting.get(m.id)
+		if (!w) return tell(m)
+		waiting.delete(m.id)
+		if (m.error) w.reject(rpcError(m.error))
+		else w.resolve(m.result)
+	}
+	ws.onclose = e => {
+		if (socket !== ws) return
+		socket = opening = undefined
+		// a browser doesn't say why an upgrade was refused
+		const why = opened ? `Closed${e.reason ? `: ${e.reason}` : ''}` : 'Refused: check the credential and that the schema is ready'
+		state(why, 'bad')
+		for (const w of waiting.values()) w.reject(new Error(why))
+		waiting.clear()
+		reject(new Error(why))
+	}
+})
+// the stream of HTTP+SSE: its first event says where to POST the messages, whose answers come in it
+let messages
+const openStream = () => opening ??= (async () => {
+	const mine = stream = new AbortController()
+	const failed = why => {
+		if (stream !== mine) return
+		stream = opening = undefined
+		state(why, 'bad')
+		for (const w of waiting.values()) w.reject(new Error(why))
+		waiting.clear()
+	}
+	let response
+	try {
+		response = await fetch(path(), { headers: { ...headers(), Accept: 'text/event-stream' }, signal: mine.signal })
+		if (!response.ok) throw new Error(`${response.status} ${(await response.json().catch(() => undefined))?.message ?? response.statusText}`)
+	} catch (e) { failed(e.message); throw e }
+	const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+	return new Promise((resolve, reject) => {
+		const read = async () => {
+			let text = ''
+			for (;;) {
+				const { done, value } = await reader.read()
+				if (done) throw new Error('The gateway closed the stream')
+				const blocks = (text + value).split('\n\n')
+				text = blocks.pop()
+				for (const block of blocks) {
+					const of = field => block.split('\n').filter(l => l.startsWith(`${field}:`)).map(l => l.slice(field.length + 1).trim()).join('\n')
+					// its query only: behind an ingress its path may be another
+					if (of('event') === 'endpoint') { messages = `${path().replace(/\/sse$/, '/messages')}?${of('data').split('?')[1] ?? ''}`; resolve() }
+					else if (of('data')) {
+						const m = JSON.parse(of('data'))
+						const w = waiting.get(m.id)
+						waiting.delete(m.id)
+						if (m.error) w?.reject(rpcError(m.error))
+						else w?.resolve(m.result)
+					}
+				}
+			}
+		}
+		read().catch(e => { reject(e); failed(e.message) })
+	})
+})()
+const call = async (method, params, event = () => {}) => {
+	const id = nextId++
+	const message = { jsonrpc: '2.0', id, method, params }
+	if (onSocket) {
+		await open()
+		return new Promise((resolve, reject) => {
+			waiting.set(id, { resolve, reject, event })
+			socket.send(JSON.stringify(message))
+		})
+	}
+	if (onSse) {
+		await openStream()
+		return new Promise((resolve, reject) => {
+			waiting.set(id, { resolve, reject })
+			fetch(messages, { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(message) }).then(async r => {
+				if (r.ok) return
+				const answer = await r.json().catch(() => undefined)
+				throw new Error(`${r.status} ${answer?.error?.message ?? answer?.message ?? r.statusText}`)
+			}).catch(e => { waiting.delete(id); reject(e) })
+		})
+	}
+	const response = await fetch(path(), { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify(message) })
+	const answer = await response.json().catch(() => undefined)
+	if (answer?.error?.message) throw rpcError(answer.error)
+	if (!response.ok) throw new Error(`${response.status} ${answer?.message ?? response.statusText}`)
+	return answer?.result
+}
+const tell = message => {
+	$('events').prepend(el('pre', {}, `${new Date().toLocaleTimeString()}  ${cut(pretty(message))}`))
+	while ($('events').childElementCount > 100) $('events').lastChild.remove()
+}
+
+// ─── an item: what it is, its request, Execute and its response ─────────────
+const table = (rows) => rows.length
+	? el('div', { className: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Name', 'Type', 'Description'].map(h => el('th', {}, h)))),
+		el('tbody', {}, ...rows.map(r => el('tr', {}, el('td', {}, el('code', {}, r.name), r.required && el('span', { className: 'bad', title: 'Required' }, ' *')), el('td', {}, el('code', {}, r.type ?? '')), el('td', { className: 'muted' }, r.description ?? ''))))))
+	: el('p', { className: 'muted' }, 'It takes no parameters.')
+
+/** @param run (params, event) → what it answers: { value, failed } */
+const item = ({ name, title, description, kind = 'read', badge, rows, examples, run, button = 'Execute' }) => {
+	const body = el('div', { className: 'body' })
+	const node = el('details', { className: `item ${kind === 'read' ? '' : kind}` },
+		el('summary', {}, el('code', {}, name), el('span', { className: 'about' }, title ?? description ?? ''), badge && el('span', { className: 'badge' }, badge),
+			isMcp && el('div', { className: 'more' }, title && description && el('p', {}, description),
+				...rows.slice(0, 6).map(x => el('span', { className: 'param', title: x.required ? 'Required' : '' }, x.name, x.required && el('span', { className: 'bad' }, ' *'))), rows.length > 6 && el('span', { className: 'muted' }, `+${rows.length - 6}`))), body)
+	node.search = `${name} ${title ?? ''} ${description ?? ''}`.toLowerCase()
+	const build = () => {
+		const text = el('textarea', { spellcheck: false, value: pretty(examples()[0]?.request ?? {}) })
+		text.setAttribute('aria-label', `Request of ${name}`)
+		text.addEventListener('input', () => { text.edited = true })
+		node.refresh = () => { if (!text.edited) text.value = pretty(examples()[0]?.request ?? {}) }
+		const status = el('span', { role: 'status' })
+		const output = el('pre', { hidden: true })
+		const go = el('button', { type: 'button', className: 'primary' }, button)
+		const execute = async () => {
+			if (go.disabled) return
+			let params
+			try { params = text.value.trim() ? JSON.parse(text.value) : {} } catch (e) {
+				status.className = 'bad'; status.textContent = `The request is not JSON: ${e.message}`
+				return
+			}
+			go.disabled = true
+			status.className = 'muted'; status.textContent = 'Running…'
+			const started = performance.now()
+			const parts = []
+			let failed = false
+			try {
+				const answer = await run(params, m => { parts.push(m); if (parts.length <= 50) { output.hidden = false; output.textContent = cut(parts.map(pretty).join('\n')) } })
+				failed = !!answer?.failed
+				const shown = parts.slice(0, 50).map(pretty)
+				if (parts.length > 50) shown.push(`… ${parts.length - 50} more notifications`)
+				output.textContent = cut([...shown, pretty(answer?.value ?? null)].join('\n'))
+			} catch (e) {
+				failed = true
+				output.textContent = e.detail ? pretty(e.detail) : e.message
+			}
+			output.hidden = false
+			status.className = failed ? 'bad' : 'ok'
+			status.textContent = `${failed ? 'Failed' : 'OK'} · ${Math.round(performance.now() - started)} ms`
+			go.disabled = false
+		}
+		go.addEventListener('click', execute)
+		text.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); execute() } })
+		const all = examples()
+		const pick = all.length > 1 && el('label', {}, 'Example', el('select', { onchange: e => { text.value = pretty(examples()[Number(e.target.value)].request); text.edited = true } }, ...all.map((x, i) => el('option', { value: i }, x.name))))
+		body.append(description ? el('p', { className: 'about-long' }, description) : '', el('h3', {}, 'Parameters'), table(rows), el('h3', {}, 'Request'), pick || '', text, el('div', { className: 'row' }, go, status), output)
+	}
+	node.addEventListener('toggle', () => { if (node.open && !body.childElementCount) build() })
+	return node
+}
+
+// ─── what is listed ─────────────────────────────────────────────────────────
+let lists = {}
+let tab = isMcp ? 'Tools' : 'Methods'
+const show = () => {
+	const all = isMcp ? ['Tools', 'Resources', 'Prompts'] : []
+	$('tabs').hidden = !all.length
+	$('tabs').replaceChildren(...all.map(n => el('button', { type: 'button', role: 'tab', 'aria-selected': String(n === tab), onclick: () => { tab = n; show() } }, `${n}${lists[n] ? ` (${lists[n].flatMap(g => g.items).length})` : ''}`)))
+	const groups = lists[tab]
+	$('list').replaceChildren(...(groups
+		? groups.map(g => { const s = el('section', {}, g.name && el('h2', {}, g.name), ...g.items); s.items = g.items; return s })
+		: [el('p', { className: 'muted' }, 'Connect to see what this schema offers to an agent.')]))
+	filter()
+}
+const filter = () => {
+	const terms = $('filter').value.toLowerCase().split(/\s+/).filter(Boolean)
+	for (const section of $('list').children) {
+		if (!section.items) continue
+		for (const i of section.items) i.hidden = !terms.every(t => i.search.includes(t))
+		section.hidden = section.items.every(i => i.hidden)
+	}
+}
+
+// how the MCP is seen, as it was last seen in this browser
+const VIEW = 'data-gateway.page.view'
+const kept = () => { try { return localStorage.getItem(VIEW) } catch { return null } }
+const see = view => {
+	$('list').className = view
+	$('views').replaceChildren(...[['list', 'List'], ['cards', 'Cards']].map(([v, label]) => el('button', { type: 'button', 'aria-pressed': String(v === view), onclick: () => { try { localStorage.setItem(VIEW, v) } catch { /* private window */ } see(v) } }, label)))
+}
+
+// ─── the WebSocket: its methods ─────────────────────────────────────────────
+// what the examples name, with what the schema has once it is connected
+const NAMES = { Entity: 'Entity', Source: 'default', Mapping: 'default' }
+let names = NAMES
+const methodsOf = () => config.methods.map(section => ({
+	name: section.section,
+	items: section.methods.filter(m => schemaNow().root ? m.root : m.root !== 'only').map(m => item({
+		name: m.method,
+		description: m.description,
+		kind: m.writes ? 'write' : 'read',
+		badge: m.writes && 'changes',
+		rows: m.params ?? [],
+		examples: () => [{ request: JSON.parse(JSON.stringify(m.example ?? {}).replace(/\b(Entity|Source|Mapping)\b/g, n => names[n])) }],
+		run: async (params, event) => ({ value: await call(m.method, params, event) })
+	}))
+})).filter(g => g.items.length)
+
+// ─── the MCP: its tools, resources and prompts ──────────────────────────────
+const typeOf = s => { const t = Array.isArray(s?.type) ? s.type.join(' | ') : s?.type ?? (s?.enum ? 'enum' : ''); return t === 'array' && s.items ? `${typeOf(s.items)}[]` : t }
+const rowsOf = schema => Object.entries(schema?.properties ?? {}).map(([name, p]) => ({ name, type: typeOf(p), required: schema.required?.includes(name), description: `${p.description ?? ''}${p.enum ? ` (${p.enum.join(', ')})` : ''}` }))
+const emptyOf = s => s?.default ?? s?.enum?.[0] ?? { object: {}, array: [], number: 0, integer: 0, boolean: false }[Array.isArray(s?.type) ? s.type[0] : s?.type] ?? ''
+const skeleton = schema => Object.fromEntries((schema?.required ?? []).map(name => [name, emptyOf(schema.properties?.[name])]))
+const parsed = text => { try { return JSON.parse(text) } catch { return text } }
+const contentOf = result => {
+	if (result?.structuredContent !== undefined) return result.structuredContent
+	const parts = (result?.content ?? []).map(c => c.type === 'text' ? parsed(c.text) : c)
+	return parts.length === 1 ? parts[0] : parts
+}
+const byName = (a, b) => a.name.localeCompare(b.name)
+const toolsOf = tools => [{ items: [...tools].sort(byName).map(t => {
+	const hints = t.annotations ?? {}
+	const kind = hints.readOnlyHint ? 'read' : hints.destructiveHint ? 'danger' : 'write'
+	const named = t.inputSchema?.['x-examples'] ?? (t.inputSchema?.examples ?? []).map((request, i) => ({ name: `Example ${i + 1}`, request }))
+	const examples = named.length ? named.map((x, i) => ({ name: x.name || `Example ${i + 1}`, request: x.request ?? {} })) : [{ request: skeleton(t.inputSchema) }]
+	return item({
+		name: t.name, title: t.title ?? hints.title, description: t.description, kind,
+		badge: { read: 'read only', danger: 'destructive', write: 'changes' }[kind],
+		rows: rowsOf(t.inputSchema), examples: () => examples,
+		run: async args => { const r = await call('tools/call', { name: t.name, arguments: args }); return { value: contentOf(r), failed: r?.isError } }
+	})
+}) }]
+const resourcesOf = (resources, templates) => {
+	const all = [...resources, ...templates.map(t => ({ ...t, uri: t.uriTemplate }))].sort((a, b) => a.uri.localeCompare(b.uri))
+	return [{ items: all.map(r => {
+		const names = [...r.uri.matchAll(/\{(\w+)\}/g)].map(m => m[1])
+		return item({
+			name: r.uri, title: r.title ?? r.name, description: r.description, badge: names.length ? 'template' : r.mimeType, button: 'Read',
+			rows: names.map(name => ({ name, type: 'string', required: true })),
+			examples: () => [{ request: Object.fromEntries(names.map(n => [n, ''])) }],
+			run: async values => {
+				const uri = names.reduce((u, n) => u.replace(`{${n}}`, encodeURIComponent(values[n] ?? '')), r.uri)
+				const contents = (await call('resources/read', { uri }))?.contents ?? []
+				return { value: contents.map(c => c.text === undefined ? pretty(c) : pretty(c.mimeType === 'application/json' ? parsed(c.text) : c.text)).join('\n') }
+			}
+		})
+	}) }]
+}
+const promptsOf = prompts => [{ items: [...prompts].sort(byName).map(p => item({
+	name: p.name, title: p.title, description: p.description, button: 'Get',
+	rows: (p.arguments ?? []).map(a => ({ ...a, type: 'string' })),
+	examples: () => [{ request: Object.fromEntries((p.arguments ?? []).map(a => [a.name, ''])) }],
+	run: async values => {
+		const args = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''))
+		const messages = (await call('prompts/get', { name: p.name, arguments: args }))?.messages ?? []
+		return { value: messages.map(m => `[${m.role}]\n${m.content?.text ?? pretty(m.content)}`).join('\n\n') }
+	}
+})) }]
+
+// ─── connecting ─────────────────────────────────────────────────────────────
+let attempt = 0
+const connect = async () => {
+	const mine = ++attempt
+	close()
+	state('Connecting…')
+	try {
+		if (isMcp) {
+			await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'data-gateway-page', version: config.version } })
+			const [tools, resources, templates, prompts] = await Promise.all([
+				call('tools/list', {}), call('resources/list', {}), call('resources/templates/list', {}).catch(() => undefined), call('prompts/list', {})
+			])
+			if (mine !== attempt) return
+			lists = { Tools: toolsOf(tools?.tools ?? []), Resources: resourcesOf(resources?.resources ?? [], templates?.resourceTemplates ?? []), Prompts: promptsOf(prompts?.prompts ?? []) }
+			show()
+		} else {
+			await open()
+			if (!schemaNow().root) {
+				// who can't read the schema keeps the names to replace
+				const [entities, sources] = await Promise.all(['schema.entities', 'schema.sources'].map(m => call(m, {}).catch(() => [])))
+				if (mine !== attempt) return
+				const entity = entities.find(e => !e.abstract)
+				names = { Entity: entity?.name ?? NAMES.Entity, Source: sources[0]?.name ?? NAMES.Source, Mapping: sources[0]?.mapping ?? NAMES.Mapping }
+				for (const g of lists.Methods) for (const i of g.items) i.refresh?.()
+			}
+		}
+		if (mine === attempt) state('Connected', 'ok')
+	} catch (e) {
+		if (mine === attempt) state(e.message, 'bad')
+	}
+}
+const reset = () => {
+	attempt++
+	close()
+	names = NAMES
+	lists = isMcp ? {} : { Methods: methodsOf() }
+	showSchema()
+	state('Not connected')
+	show()
+}
+$('connect').addEventListener('submit', e => { e.preventDefault(); connect() })
+$('schema').addEventListener('change', reset)
+$('kind').addEventListener('change', showCredential)
+$('filter').addEventListener('input', filter)
+$('clear').addEventListener('click', () => $('events').replaceChildren())
+$('views').hidden = !isMcp
+if (isMcp) see(kept() === 'cards' ? 'cards' : 'list')
+$('log').hidden = config.transport !== 'webSocket'
+reset()
+if (!schemas.length) state('This transport serves no schema', 'bad')
+else if (schemaNow().credentials[0]?.kind === 'none') connect()
+askCredential(c => {
+	const index = schemaNow().credentials.findIndex(x => x.kind === c.kind && (c.kind !== 'apikey' || x.header.toLowerCase() === c.header.toLowerCase()))
+	// what the person has already written stays
+	if (index < 0 || $('secret').value) return
+	$('kind').value = index
+	showCredential()
+	$('user').value = c.user ?? ''
+	$('secret').value = c.secret
+	connect()
+})
+</script>
+</body>
+</html>

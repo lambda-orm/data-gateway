@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>λORM data-gateway</title>
+<link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+<style>
+#events { position: sticky; bottom: 0; z-index: 2; background: #fff; color: #1f2733; border-top: 3px solid #61affe; box-shadow: 0 -4px 16px rgba(0, 0, 0, .15); padding: 10px 24px 14px; font: 14px/1.5 sans-serif; }
+#events header { display: flex; gap: 12px; align-items: center; }
+#events code { overflow-wrap: anywhere; flex: 1; }
+#events button { font: inherit; padding: 4px 14px; cursor: pointer; }
+#events ol { list-style: none; margin: 8px 0 0; padding: 0; max-height: 40vh; overflow: auto; }
+#events li { border-top: 1px solid #d5dae1; padding: 6px 0; }
+#events pre { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-height: 240px; overflow: auto; }
+</style></head>
+<body><div id="ui"></div>
+<section id="events" hidden aria-label="Events"><header><strong>Events</strong><code></code><span role="status"></span><button type="button"></button></header><ol></ol></section>
+<script>
+// Opened from the IDE, it asks for the credential of its connection: the tab that opened it, and only it, answers
+const askCredential = given => {
+	const from = window.opener
+	window.opener = null
+	if (!from) return
+	const answer = e => {
+		if (e.source !== from || e.data?.type !== 'lambdaorm-credential' || typeof e.data.headers !== 'object') return
+		removeEventListener('message', answer)
+		const [header, value] = Object.entries(e.data.headers ?? {})[0] ?? []
+		if (typeof value !== 'string') return
+		const [, scheme, secret] = header.toLowerCase() === 'authorization' ? /^(Bearer|Basic) (.+)$/i.exec(value) ?? [] : []
+		if (scheme?.toLowerCase() === 'bearer') return given({ kind: 'bearer', secret })
+		if (!scheme) return given({ kind: 'apikey', header, secret: value })
+		const [user, ...rest] = new TextDecoder().decode(Uint8Array.from(atob(secret), c => c.charCodeAt(0))).split(':')
+		given({ kind: 'basic', user, secret: rest.join(':') })
+	}
+	addEventListener('message', answer)
+	from.postMessage({ type: 'lambdaorm-credential?' }, '*')
+}
+let credential, ui, ready = false
+const authorize = () => {
+	if (!ready || !credential) return
+	const { kind, header, user, secret } = credential
+	const schemes = Object.entries(ui.specSelectors.specJson().toJS().components?.securitySchemes ?? {})
+	const [name] = schemes.find(([, s]) => kind === 'apikey' ? s.type === 'apiKey' && s.name.toLowerCase() === header.toLowerCase() : s.type === 'http' && s.scheme === kind) ?? []
+	if (!name) return
+	if (kind === 'basic') ui.preauthorizeBasic(name, user, secret)
+	else ui.preauthorizeApiKey(name, secret)
+}
+askCredential(c => { credential = c; authorize() })
+</script>
+<script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>
+const DOCUMENT = 'OPENAPI'
+// Swagger shows an answer when it ends, and a stream of Server-Sent Events doesn't: its events are shown here as they come
+const panel = document.getElementById('events')
+const [list, status, button] = ['ol', '[role=status]', 'button'].map(s => panel.querySelector(s))
+let stream
+const stop = () => { stream?.abort(); stream = undefined }
+button.onclick = () => { if (stream) stop(); else panel.hidden = true }
+const ended = text => { stream = undefined; status.textContent = text; button.textContent = 'Hide' }
+const show = block => {
+	const lines = block.split('\n')
+	const of = field => lines.filter(l => l.startsWith(`${field}:`)).map(l => l.slice(field.length + 1).trim()).join('\n')
+	const data = of('data')
+	if (!data) return // the keep-alive
+	let text = data
+	try { text = JSON.stringify(JSON.parse(data), null, 2) } catch { /* as it is */ }
+	const item = document.createElement('li')
+	const name = document.createElement('strong')
+	name.textContent = `${of('event') || 'message'}  ${new Date().toLocaleTimeString()}`
+	const body = document.createElement('pre')
+	body.textContent = text.length > 100000 ? `${text.slice(0, 100000)}\n…` : text
+	item.append(name, body)
+	list.prepend(item)
+	while (list.childElementCount > 100) list.lastChild.remove()
+}
+const listen = async (body, mine) => {
+	const reader = body.pipeThrough(new TextDecoderStream()).getReader()
+	let text = ''
+	try {
+		for (;;) {
+			const { done, value } = await reader.read()
+			if (done) break
+			const blocks = (text + value).split('\n\n')
+			text = blocks.pop()
+			blocks.forEach(show)
+		}
+		if (stream === mine) ended('Closed by the gateway')
+	} catch (e) {
+		if (mine.signal.aborted) { if (!stream) ended('Closed') } else if (stream === mine) ended(`Closed: ${e.message}`)
+	}
+}
+const streaming = async (url, request) => {
+	stop()
+	const mine = new AbortController()
+	const { method, headers, body, credentials } = request
+	const response = await fetch(url, { method, headers, body, credentials, signal: mine.signal })
+	if (!response.ok || !response.headers.get('content-type')?.startsWith('text/event-stream')) return response
+	stream = mine
+	list.replaceChildren()
+	panel.hidden = false
+	panel.querySelector('code').textContent = url
+	status.textContent = 'Open'
+	button.textContent = 'Close'
+	listen(response.body, mine)
+	return new Response('The stream is open: its events are in the panel below, as they come.', { status: response.status, headers: response.headers })
+}
+const options = {
+	dom_id: '#ui',
+	deepLinking: true,
+	onComplete: () => { ready = true; authorize() },
+	requestInterceptor: request => {
+		if (/\/subscribe(\?|$)/.test(request.url)) request.userFetch = streaming
+		return request
+	}
+}
+// ?tag=subscriptions: only the operations of that tag
+const tag = new URLSearchParams(location.search).get('tag')
+if (!tag) ui = SwaggerUIBundle({ ...options, url: DOCUMENT })
+else {
+	fetch(DOCUMENT).then(r => r.json()).then(spec => {
+		const of = operations => Object.fromEntries(Object.entries(operations).filter(([, o]) => o.tags?.includes(tag)))
+		spec.paths = Object.fromEntries(Object.entries(spec.paths).map(([path, operations]) => [path, of(operations)]).filter(([, o]) => Object.keys(o).length))
+		spec.tags = spec.tags?.filter(t => t.name === tag)
+		ui = SwaggerUIBundle({ ...options, spec, docExpansion: 'full', tryItOutEnabled: true, defaultModelsExpandDepth: -1 })
+	}, e => { document.getElementById('ui').textContent = `The document of the API could not be read: ${e.message}` })
+}
+</script></body></html>

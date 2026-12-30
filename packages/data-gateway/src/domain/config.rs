@@ -303,6 +303,8 @@ pub struct TransportConfig {
     pub port: u16,
     pub host: String,
     pub base_path: String,
+    /// where who is outside reaches it, its base path included (`https://api.example.com/data`): `/transports` tells it
+    pub public_url: Option<String>,
     pub authentication: Option<AuthenticationConfig>,
     pub max_connections: usize,
     /// mcpHttp: Streamable HTTP with sessions
@@ -631,6 +633,13 @@ impl Reader {
         } else {
             format!("/{base_path}")
         };
+        let public_url = text("publicUrl", "").trim().trim_end_matches('/').to_owned();
+        let public_url = (!public_url.is_empty()).then_some(public_url);
+        if public_url.as_deref().is_some_and(|url| !is_public_url(url)) {
+            self.issues.push(format!(
+                "transports.{key}.publicUrl must be a URL (http, https, ws or wss) without a user, a query or a fragment"
+            ));
+        }
         let authentication = section
             .get("authentication")
             .map(|a| self.parse::<AuthenticationConfig>(Some(a), &format!("transports.{key}.authentication")));
@@ -638,6 +647,7 @@ impl Reader {
             port,
             host: text("host", "0.0.0.0"),
             base_path,
+            public_url,
             authentication,
             max_connections: section
                 .get("maxConnections")
@@ -647,6 +657,17 @@ impl Reader {
             legacy_sse: section.get("legacySse").and_then(Value::as_bool).unwrap_or(false),
         })
     }
+}
+
+fn is_public_url(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|u| {
+        matches!(u.scheme(), "http" | "https" | "ws" | "wss")
+            && u.has_host()
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.query().is_none()
+            && u.fragment().is_none()
+    })
 }
 
 /// Reads the configuration from its YAML text, with `$VAR` / `${VAR}` taken from `env`.
@@ -994,6 +1015,29 @@ mod tests {
             .unwrap()
             .config;
         assert_eq!(config.authentication.adapter, "none");
+    }
+
+    #[test]
+    fn the_public_url_of_a_transport() {
+        let read = |url: &str| {
+            let yaml = format!("transports: {{ http: {{ port: 1, publicUrl: '{url}' }} }}\n");
+            read_config(&yaml, &|_| None).unwrap()
+        };
+        let public = |url: &str| read(url).config.transports.http.unwrap().public_url;
+        assert_eq!(
+            public("https://api.example.com/data/").as_deref(),
+            Some("https://api.example.com/data")
+        );
+        assert_eq!(public(""), None);
+        assert!(read("https://api.example.com").issues.is_empty());
+        for wrong in [
+            "api.example.com",
+            "javascript:alert(1)",
+            "http://user:pass@host",
+            "http://host/?a=1",
+        ] {
+            assert_eq!(read(wrong).issues.len(), 1, "{wrong}");
+        }
     }
 
     #[test]
