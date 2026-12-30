@@ -16,7 +16,6 @@ workspaces of its schemas, and the tools to work with it.
 | [`packages/client-csharp`](packages/client-csharp/README.md) | NuGet [`LambdaOrm.DataGateway.Client`](https://www.nuget.org/packages/LambdaOrm.DataGateway.Client) | The C# client (.NET 8, no dependencies): the same API |
 | [`packages/client-java`](packages/client-java/README.md) | Maven Central [`io.github.lambda-orm:data-gateway-client`](https://central.sonatype.com/artifact/io.github.lambda-orm/data-gateway-client) | The Java client (Java 17, Jackson): the same API |
 | [`packages/conformance`](packages/conformance/README.md) | — | The conformance suite every client passes, on the five transports |
-| [`lab/ilusor`](lab/ilusor/README.md) | — | The ilusor-cloud lab: λORM and the gateway as Ilusor's Cloud uses them, on Postgres and FerretDB |
 
 **λORM is used through this gateway.** `packages/data-gateway` runs on λORM in Rust
 ([lambda-orm/lambdaorm-rust](https://github.com/lambda-orm/lambdaorm-rust)); its command line is
@@ -34,7 +33,6 @@ pnpm lint
 pnpm test           # also Go, Rust, C# and Java: go, cargo, and dotnet / mvn (or Docker without them)
 scripts/ci-local.sh check     # what the CI does, in a clean checkout of HEAD
 scripts/ci-local.sh clients   # the conformance suite against the gateway from source, with every client (Docker)
-scripts/ci-local.sh lab       # the ilusor-cloud lab (Docker)
 ```
 
 Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Releases: [DEPLOY.md](DEPLOY.md).

@@ -41,7 +41,7 @@ de publicarlo, contra la versión de npm en la misma máquina y la misma hora.
 
 ## El gateway, el IDE y la observabilidad
 
-Para mirar los datos del lab con la Data Gateway y su IDE (desde el fuente de este repositorio, como `lab/ilusor`). Hay
+Para mirar los datos del lab con la Data Gateway y su IDE (desde el fuente de este repositorio). Hay
 dos gateways sobre la misma configuración, cada una con sus puertos: la de Node y `data-gateway` (λORM en Rust,
 con las crates de crates.io; compila la primera vez). Todos los accesos (direcciones, puertos, la base, Grafana) están en [DEPLOY.md](DEPLOY.md):
 
@@ -63,7 +63,7 @@ npm run down             # baja todo (los datos quedan en los volúmenes)
 Todos los transportes piden credenciales (API key, Bearer o Basic) y cada usuario llega solo a lo que le dan sus roles: `lab` (`tpch-lab-key`, o `lab` / `tpch-lab`) tiene todo; los demás usuarios, uno por rol de las vistas `default` y `products`, están en [DEPLOY.md](DEPLOY.md#usuarios). Es un lab local en 127.0.0.1. El schema `tpch` tiene `server.maxStreams: 5`
 (la mitad del pool): una lectura de pedidos con sus líneas son millones de filas, va en streaming
 (`Accept: application/x-ndjson`). La configuración está en `data-gateway.config.yaml` y la observabilidad en
-`observability/` (la de `lab/ilusor` con otros puertos). No correr `npm run stress` con el gateway en uso: las medidas
+`observability/`. No correr `npm run stress` con el gateway en uso: las medidas
 comparan corridas con la máquina quieta.
 
 ## Qué mide
