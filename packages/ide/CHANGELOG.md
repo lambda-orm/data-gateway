@@ -1,5 +1,23 @@
 # Changelog
 
+### 1.51.0 (2026-12-31)
+
+- **The diagram of a performance test shows live what is running**: every step that runs, all of them at once, in green, with how
+  many calls each one has. Run from the diagram, it stays there, with how it ended over it.
+- **Dashboards**, a button of the general bar. The **Overview** draws each connection with its schemas, their stages and the sources
+  of each one; **Roles**, the views and the roles of each schema: what a role reads and writes, its permissions in the gateway and
+  the users that have it. What is chosen has its summary in a panel on the right.
+- **A new connection step by step**, in a tab: the gateway, the access (tested), its vault, the repository of its configuration, its
+  variables and a summary.
+- **A new schema step by step**, in a tab: its route, what it starts from, its source (connection, entities) and a summary.
+- **Config repository and vault** in the settings of a gateway: a form for each one with the fields of its type, and what to give to
+  a gateway that starts for the first time. What the deployment or the vault define is only seen. They need a gateway after 9.52.2.
+- View, Import and Export are with the other buttons on the left of the bar over the tabs.
+- **Fixed: the tools of a schema went to the port the gateway listens on**, also in a container that publishes another: the public
+  URL is used when it is on the host of the connection.
+- **Fixed: the form of a listener wrote an empty expression**, which failed in every write. It shows that a listener is transactional
+  unless it says no.
+
 ### 1.50.1 (2026-12-30)
 
 - The image and the desktop app have the licenses of what they carry of others: `LICENSE.txt`, `THIRD_PARTY_NOTICES.md` and
