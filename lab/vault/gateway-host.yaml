@@ -1,0 +1,7 @@
+# As gateway.yaml, for a lab whose gateway is on the network of the host (tpch, rnacentral)
+services:
+  data-gateway:
+    env_file:
+      - "${LAB_VAULT_DIR:-${HOME}/.config/data-gateway-lab}/${LAB:?the name of the lab}.vault.env"
+    environment:
+      DATA_GATEWAY_VAULT_URL: http://127.0.0.1:${VAULT_PORT:-18201}
