@@ -1346,13 +1346,16 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						onPerformanceTest={createRt?.runner ? createIn(openers.newPerformanceTest) : undefined} />
 				</span>
 				<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
-				<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
-				{/* on the right, always in the same place: how it is seen, what is imported and exported; the search of what the tab shows,
-				which puts its own box here (its text, its rows, its diagram); its help */}
-				<span className="lw-bar-end">
+				{/* how it is seen, what is imported and exported: always there, before the tools that change with the tab */}
+				<span className="lw-tool-group lw-bar-io">
 					<ViewButton views={activeTab ? viewsOf(activeTab) : []} locale={workbench.locale} />
 					<ImportButton items={activeTab ? importsOf(activeTab) : []} locale={workbench.locale} />
 					<ExportButton items={activeTab ? exportsOf(activeTab) : []} locale={workbench.locale} />
+				</span>
+				<span className={`lw-bar-tools lw-workbench lw-${theme}`} ref={setBarTools} />
+				{/* on the right, always in the same place: the search of what the tab shows, which puts its own box here (its text, its
+				rows, its diagram); its help */}
+				<span className="lw-bar-end">
 					<span className="lw-bar-search">
 						<Icons.search size={16} />
 						<span className={`lw-bar-search-of lw-workbench lw-${theme}`} ref={setBarSearch} />

@@ -29,9 +29,12 @@ describe('the Help of the bar', () => {
 	test('the last of the bar, after the search; a page of the application says its own', () => {
 		const pages = { mcp: { title: 'MCP', render: () => <p>mcp</p>, help: ['ai/Connect' as const] } }
 		const { rerender } = render(<Workspace locale="en" history={false} connections={[]} pages={pages} />)
-		const names = [...document.querySelectorAll('.lw-bar-end input, .lw-bar-end button')].map(e => e.getAttribute('aria-label'))
-		expect([...names.slice(0, 3), names.at(-1)]).toEqual(['View', 'Import', 'export', 'Help'])
-		expect(names).toHaveLength(5)
+		const namesIn = (place: string) => [...document.querySelectorAll(`${place} input, ${place} button`)].map(e => e.getAttribute('aria-label'))
+		// how it is seen, what is imported and exported, with the other buttons of the left
+		expect(namesIn('.lw-bar-io')).toEqual(['View', 'Import', 'export'])
+		const names = namesIn('.lw-bar-end')
+		expect(names.at(-1)).toBe('Help')
+		expect(names).toHaveLength(2)
 		const items = () => {
 			fireEvent.click(screen.getByRole('button', { name: 'Help' }))
 			const found = within(screen.getByRole('menu', { name: 'Help' })).getAllByRole('menuitem').map(i => i.textContent)
