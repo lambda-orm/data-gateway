@@ -335,7 +335,14 @@ export const planOf = (test: PerfTest, schema: string, targets: PerfTarget[]): P
 // ─── the reports ───
 export interface PerfSummary { count: number, errors: number, bytes: number, perSecond: number, min: number, mean: number, p50: number, p95: number, p99: number, max: number }
 export interface PerfStepSummary extends PerfSummary { id: string, level?: number }
-export interface PerfProgress { ms: number, warmups: number, totals: PerfSummary, steps: PerfStepSummary[] }
+export interface PerfProgress {
+	ms: number
+	warmups: number
+	totals: PerfSummary
+	steps: PerfStepSummary[]
+	/** the steps that ran since the progress before, by their id, with the most each had at once; not said by a runner of before */
+	running?: Record<string, number>
+}
 export interface PerfReport {
 	startedAt: string
 	ms: number

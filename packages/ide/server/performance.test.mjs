@@ -83,6 +83,19 @@ test('a ramp goes up to the level that does not keep the limits: the last good o
 	assert.equal(none.ramps[0].best, undefined)
 })
 
+test('the progress says what runs: each step while it does, with how many at once, and the short ones too', async () => {
+	const said = []
+	const plan = { steps: [call('w', { warmup: true, concurrency: [3], times: 3 }), { id: 's', kind: 'sleep', minMs: 60, maxMs: 60 }, group('g', 'sequence', [call('a'), call('b')])] }
+	await runPlan(plan, { ...fake(60), onProgress: p => said.push(p.running), progressMs: 15 })
+	assert.deepEqual(said[0], { w: 3 })
+	const order = said.flatMap(r => Object.keys(r)).filter((id, i, all) => all.indexOf(id) === i)
+	assert.deepEqual(order, ['w', 's', 'g', 'a', 'b'])
+	assert.ok(said.some(r => r.g === 1 && r.b === 1 && !r.a && !r.w && !r.s), JSON.stringify(said))
+	const short = []
+	await runPlan({ steps: [group('c', 'cycle', [call('x'), call('y')], { durationMs: 200 })] }, { ...fake(1), onProgress: p => short.push(p.running), progressMs: 60 })
+	assert.deepEqual(short[0], { c: 1, x: 1, y: 1 })
+})
+
 test('stopped: it ends at once, with what it measured', async () => {
 	const stop = new AbortController()
 	setTimeout(() => stop.abort(), 60)

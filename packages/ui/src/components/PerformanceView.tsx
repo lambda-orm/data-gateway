@@ -9,7 +9,7 @@ import { CodeEditor } from './CodeEditor'
 import { ConfirmDialog, Icons } from './dialogs'
 import { saveText, useBarExports } from './Exports'
 import { PerformanceDiagram } from './PerformanceDiagram'
-import { PerformanceResults } from './PerformanceResults'
+import { PerformanceResults, statusClass } from './PerformanceResults'
 import { PerformanceTree } from './PerformanceTree'
 import { useTabActions } from './TabActionsContext'
 
@@ -23,7 +23,7 @@ export interface PerformanceViewProps {
 	definition: string
 	schema: string
 	part: PerformancePart
-	/** it started or ended a run: its results are shown */
+	/** it started a run: its results are shown, unless it is followed on the diagram */
 	onPart: (part: PerformancePart) => void
 	api: QueryApiPort
 	/** what is saved in the workbench: its queries and scripts */
@@ -112,7 +112,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ id, name, defi
 		const startedAt = new Date().toISOString()
 		setProgress(undefined)
 		setStop(controller)
-		onPart('results')
+		if (part !== 'diagram') onPart('results')
 		try {
 			const plan = planOf(test, schema, targets)
 			// a session that ended begins again here, not in each call
@@ -192,6 +192,9 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ id, name, defi
 						{m.running}{progress && ` · ${formatDuration(progress.ms)} · ${progress.totals.count} ${m.calls} · ${progress.totals.perSecond}/s · p95 ${progress.totals.p95} ms · ${progress.totals.errors} ${m.errors}`}
 					</span>
 				)}
+				{!running && part === 'diagram' && report?.definition === text && (
+					<span role="status"><span className={statusClass(report.report.status)}>{m[report.report.status]}</span>{` · ${formatDuration(report.report.ms)} · ${report.report.totals.count} ${m.calls} · p95 ${report.report.totals.p95} ms · ${report.report.totals.errors} ${m.errors}`}</span>
+				)}
 			</div>
 			{error && <div className="lw-notice lw-error-text" role="alert">{error}</div>}
 			{part === 'config' && (
@@ -202,7 +205,7 @@ export const PerformanceView: React.FC<PerformanceViewProps> = ({ id, name, defi
 			)}
 			{part !== 'config' && part !== 'results' && !test && <div className="lw-notice" role="alert">{m.fixFirst}: {problems[0]?.message}</div>}
 			{part === 'tree' && test && <PerformanceTree {...{ test, selected, targets, problems, stages, views, locale }} onChange={setTest} onSelect={setSelected} />}
-			{part === 'diagram' && test && (test.steps.length ? <PerformanceDiagram steps={test.steps} measured={measured} selected={selected} onSelect={setSelected} theme={theme} label={name} /> : <p className="lw-muted">{m.noSteps}</p>)}
+			{part === 'diagram' && test && (test.steps.length ? <PerformanceDiagram steps={test.steps} measured={measured} running={running ? progress?.running : undefined} runningLabel={m.running} selected={selected} onSelect={setSelected} theme={theme} label={name} /> : <p className="lw-muted">{m.noSteps}</p>)}
 			{part === 'results' && (!running || stored.length > 0) && (
 				<PerformanceResults reports={stored} shown={shown} against={against} onShow={setShown} onCompare={setAgainst} locale={locale} culture={culture}
 					onRemove={gone => { store.remove([gone]).then(readReports, said) }} />

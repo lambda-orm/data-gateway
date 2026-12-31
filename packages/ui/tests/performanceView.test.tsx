@@ -59,8 +59,11 @@ test('created, written in its tree and saved as YAML; run twice, and the two rep
 	tab('Diagram')
 	expect(within(panel()).getByRole('button', { name: 'Sales' })).toBeTruthy()
 
+	// run from the diagram, it is followed there; its results are in their tab
 	fireEvent.click(within(panel()).getByRole('button', { name: 'Run' }))
-	await waitFor(() => expect(within(panel()).getAllByText('Passed').length).toBeGreaterThan(0))
+	await waitFor(() => expect(within(panel()).getByRole('status').textContent).toMatch(/^Passed · .* · 8 Calls · p95 30 ms/))
+	expect(within(panel()).getByRole('tab', { name: 'Diagram' }).getAttribute('aria-selected')).toBe('true')
+	tab('Results')
 	expect(plans[0].steps[0]).toMatchObject({ kind: 'call', concurrency: [1, 10], request: { path: `/${SCHEMA}/execute` } })
 	expect(panel().textContent).toContain('Sales: held 10 at once · Sales: did not keep the limits with 40 at once')
 	expect(within(panel()).getByRole('table', { name: 'Errors' }).textContent).toContain('too many')
@@ -87,6 +90,30 @@ test('what writes is asked before; stopped, what was measured is its report', as
 	fireEvent.click(within(dialog).getByRole('button', { name: 'Run' }))
 	fireEvent.click(await within(panel()).findByRole('button', { name: 'Stop' }))
 	await waitFor(() => expect(within(panel()).getAllByText('Stopped').length).toBeGreaterThan(0))
+})
+
+test('on the diagram, what runs is marked while it does', async () => {
+	let say: (running?: Record<string, number>) => void = () => undefined
+	let end: () => void = () => undefined
+	await open((_plan, onProgress) => new Promise(resolve => {
+		say = running => onProgress({ ms: 7, warmups: 0, totals: totals(3), steps: [], running })
+		end = () => resolve(reportOf(30, 1))
+	}), [item('Sales', 'Products'), item('Stock', 'Products'), { ...item('Load', ''), id: 'p', kind: 'performanceTest', definition: 'steps: [{ saved: Sales }, { name: Both, steps: [{ saved: Stock, concurrency: 4 }] }]' }])
+	fireEvent.click(await waitFor(() => { for (const r of screen.queryAllByRole('treeitem', { expanded: false })) fireEvent.click(r.querySelector('.lw-chevron-button') ?? r); return screen.getByText('Load') }))
+	await waitFor(() => expect(within(panel()).getByRole('tab', { name: 'Diagram' })).toBeTruthy())
+	tab('Diagram')
+	fireEvent.click(await waitFor(() => { const b = within(panel()).getByRole('button', { name: 'Run' }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b }))
+	await within(panel()).findByRole('button', { name: 'Stop' })
+	const marked = () => within(panel()).queryAllByRole('button', { name: / · Running$/ }).map(b => b.textContent)
+	await waitFor(() => { say({ 0: 1 }); expect(marked()).toEqual([expect.stringContaining('▶ 1')]) })
+	expect(panel().querySelectorAll('.lw-perf-running').length).toBe(1)
+	await waitFor(() => { say({ 1: 1, '1.0': 4 }); expect(marked()).toEqual([expect.stringContaining('Both'), expect.stringContaining('▶ 4')]) })
+	// a backend of before doesn't say it
+	await waitFor(() => { say(); expect(marked()).toEqual([]) })
+	say({ 0: 1 })
+	end()
+	await waitFor(() => expect(within(panel()).getByRole('button', { name: 'Run' })).toBeTruthy())
+	expect(panel().querySelector('.lw-perf-running')).toBeNull()
 })
 
 test('without who runs them, they are not offered', async () => {
