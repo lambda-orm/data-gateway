@@ -204,3 +204,14 @@ El mismo lab con `docker compose`, sin Prometheus ni Grafana. **Mismas credencia
 | **MCP WebSocket** | ws://127.0.0.1:19695/employees/mcp | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
 | **WebSocket** | ws://127.0.0.1:19694/employees | `admin` / `reader` | `neon-lab-admin-key` / `neon-lab-reader-key` |
 | **Postgres** | `docker exec -it neondatabase-lab-postgres-1 psql -U neon -d neon` | `neon` | `neon-lab-postgres` |
+
+### Junto al lab TPC-H, con la gateway de la rama
+
+`make branch-up` levanta esta gateway con la imagen que hace `../tpch/vault.sh build`, para verla en el IDE del lab
+TPC-H (http://127.0.0.1:18398) al lado de la otra. En el IDE, **+** › Nueva conexión: `http`, `127.0.0.1:19692`,
+API key `X-Api-Key` y la key de `admin`.
+
+- No tiene vault ni repositorio de configuración: se pueden configurar desde el IDE.
+- Su configuración y su workspace se copian a volúmenes la primera vez: lo que se cambia desde el IDE no toca los
+  archivos de esta carpeta.
+- `make branch-stop` la detiene y conserva todo. `make local-down` borra la base.

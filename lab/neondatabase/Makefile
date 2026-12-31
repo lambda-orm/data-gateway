@@ -19,7 +19,7 @@ export LAB_WS_PORT ?= 19694
 export LAB_MCP_WS_PORT ?= 19695
 export LAB_IDE_PORT ?= 19698
 
-.PHONY: local-up local-down local-logs local-test local-keys \
+.PHONY: local-up local-down branch-up branch-stop local-logs local-test local-keys \
 	tools infra deploy deploy-lab seed status test keys urls k9s destroy
 
 # ---------------------------------------------------------------------------------------------------- Docker (F1)
@@ -34,6 +34,18 @@ local-logs:
 
 local-test:
 	$(LAB_KEYS) node scripts/smoke.mjs http://127.0.0.1:$(LAB_HTTP_PORT)
+
+# the gateway of this branch, in the IDE of the lab TPC-H (../tpch/vault.sh build makes its image): 127.0.0.1:19692
+BRANCH = docker compose -f compose.yaml -f compose.branch.yaml
+branch-up:
+	$(BRANCH) up -d --wait postgres
+	$(BRANCH) run --rm --no-deps seed-download
+	$(BRANCH) run --rm --no-deps seed
+	$(BRANCH) up -d --no-deps --wait data-gateway
+
+# what it has stays (branch-up starts it again)
+branch-stop:
+	$(BRANCH) stop data-gateway postgres
 
 # the keys, to paste in the IDE (http://127.0.0.1:$(LAB_IDE_PORT), connection data-gateway:9292)
 local-keys:

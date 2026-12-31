@@ -1,0 +1,22 @@
+# The gateway of the northwind lab (README.md). Its variables are in the vault of the labs (northwind.vault.yaml)
+orm:
+  workspacePath: /workspace
+  schemas:
+    - path: northwind
+      env: { CNN_ORACLE: $CNN_ORACLE, CNN_MARIADB: $CNN_MARIADB, CNN_MONGODB: $CNN_MONGODB, CNN_INSIGHTS: $CNN_INSIGHTS }
+      authorization:
+        roles:
+          default.reader: { stages: ['*'] }
+authentication:
+  methods: [{ adapter: local, type: apikey, header: X-Api-Key }]
+authorization:
+  roles: { admin: { actions: ['*'] } }
+  users:
+    admin: { roles: [admin, northwind.default], keys: [{ name: admin, value: $LAB_ADMIN_KEY }] }
+logger: { level: info }
+scripts: { enabled: true }
+transports:
+  http: { port: 9291, publicUrl: http://127.0.0.1:19791 }
+  mcpHttp: { port: 9293, publicUrl: http://127.0.0.1:19793 }
+  webSocket: { port: 9294, publicUrl: ws://127.0.0.1:19794 }
+  management: { port: 9292 }

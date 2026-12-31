@@ -30,7 +30,7 @@ services:
     depends_on: !override
       data-gateway: { condition: service_healthy }
     environment:
-      DATA_GATEWAY_IDE_TARGETS: http://127.0.0.1:19896
+      DATA_GATEWAY_IDE_TARGETS: ${LAB_IDE_TARGETS:-http://127.0.0.1:19896,http://127.0.0.1:19692,http://127.0.0.1:19792}
 volumes:
   config-repository-config:
   config-repository-workspace:
