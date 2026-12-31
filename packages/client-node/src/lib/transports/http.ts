@@ -2,9 +2,10 @@ import http from 'node:http'
 import https from 'node:https'
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
+import { ROWS_TYPE } from './rows'
 
-/** An answer of HTTP, whole */
-export interface Answer { status: number, statusText: string, contentType: string, text: string }
+/** An answer of HTTP, whole: its text, or its bytes when they are rows in binary */
+export interface Answer { status: number, statusText: string, contentType: string, text: string, rows?: Buffer }
 
 export interface HttpRequest { method: string, url: string, headers: Record<string, string>, body?: string, timeout: number }
 
@@ -46,7 +47,11 @@ const timedOut = (): Error => new DOMException('The operation was aborted due to
 
 const byFetch = async ({ method, url, headers, body, timeout }: HttpRequest): Promise<Answer> => {
 	const response = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeout) })
-	return { status: response.status, statusText: response.statusText, contentType: response.headers.get('content-type') ?? '', text: await response.text() }
+	const contentType = response.headers.get('content-type') ?? ''
+	const answer = { status: response.status, statusText: response.statusText, contentType }
+	return contentType.startsWith(ROWS_TYPE)
+		? { ...answer, text: '', rows: Buffer.from(await response.arrayBuffer()) }
+		: { ...answer, text: await response.text() }
 }
 
 const byNode = ({ method, url, headers, body, timeout }: HttpRequest): Promise<Answer & { redirect: boolean }> => new Promise((resolve, reject) => {
@@ -75,12 +80,15 @@ const byNode = ({ method, url, headers, body, timeout }: HttpRequest): Promise<A
 			clearTimeout(timer)
 			const answer = (bytes: Buffer): void => {
 				const status = response.statusCode ?? 0
+				const contentType = response.headers['content-type'] ?? ''
+				const rows = contentType.startsWith(ROWS_TYPE) ? bytes : undefined
 				resolve({
 					status,
 					statusText: response.statusMessage ?? '',
-					contentType: response.headers['content-type'] ?? '',
+					contentType,
+					rows,
 					// as fetch: without the mark of the order of the bytes
-					text: bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.toString('utf8', 3) : bytes.toString('utf8'),
+					text: rows ? '' : bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.toString('utf8', 3) : bytes.toString('utf8'),
 					redirect: [301, 302, 303, 307, 308].includes(status) && response.headers.location !== undefined
 				})
 			}

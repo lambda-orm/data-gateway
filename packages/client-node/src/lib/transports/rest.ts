@@ -2,7 +2,12 @@ import { ConnectionTarget, headersOf } from '../connection'
 import { gatewayError, GatewayError, transportError, unsupported } from '../errors'
 import { Args, Operation, REST, TRANSACTION_HEADER, WHERE } from '../operations'
 import { Answer, send } from './http'
+import { readRows, ROWS_TYPE, RowsError } from './rows'
 import { Transport } from './transport'
+
+// what answers rows: a gateway that has them in binary sends them so, and an older one as JSON
+const WITH_ROWS: Operation[] = ['execute', 'query']
+const ACCEPT_ROWS = `${ROWS_TYPE}, application/json;q=0.9`
 
 /** The REST API: each operation a request under the route of the schema */
 export class RestTransport implements Transport {
@@ -86,6 +91,7 @@ export class RestTransport implements Transport {
 				headers: {
 					...await headersOf(this.target),
 					...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+					...(WITH_ROWS.includes(operation) ? { Accept: ACCEPT_ROWS } : {}),
 					...(typeof args.transaction === 'string' ? { [TRANSACTION_HEADER]: args.transaction } : {})
 				},
 				body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -96,6 +102,15 @@ export class RestTransport implements Transport {
 			throw transportError(this.name, `${method} ${this.target.url + path}: ${error?.cause?.message ?? error?.message ?? error}`)
 		}
 		if (response.status === 204) return null
+		if (response.rows) {
+			try {
+				return readRows(response.rows)
+			} catch (error: any) {
+				if (!(error instanceof RowsError)) throw transportError(this.name, `${method} ${path}: ${error?.message ?? error}`)
+				const { fault } = error
+				throw gatewayError(this.name, { status: fault?.status ?? 500, errorName: fault?.error, dbCode: fault?.code, fault, suggestions: fault?.suggestions, message: fault?.message })
+			}
+		}
 		const { text } = response
 		const ok = response.status >= 200 && response.status < 300
 		// typings: the declarations of TypeScript, a text

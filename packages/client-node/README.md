@@ -67,6 +67,9 @@ credential goes in the options, or in the environment:
 | `on(event, listener)` | `queue.completed`, `queue.failed`, `schema.statusChanged` (WebSocket) |
 | `close()` | closes the connection |
 
+Over `http(s)://`, with a gateway that has [the rows in binary](https://github.com/lambda-orm/data-gateway/blob/main/docs/ROWS_FORMAT.md),
+`execute` and the named queries ask for them by themselves: the same values as in JSON, in less time. The dates are texts, as in JSON.
+
 A query is the text of a λORM expression, with its variables in `data`; it can also be a function whose text is one:
 `gateway.execute(() => Products.filter(p => p.price > 10))`.
 
