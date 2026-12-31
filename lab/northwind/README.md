@@ -45,7 +45,11 @@ vault y las carga de `~/.config/data-gateway-lab/northwind.vault.yaml`, que la p
 [`northwind.vault.yaml`](northwind.vault.yaml). Un valor cambiado en el vault se toma en unos 30 segundos, sin reiniciar,
 pero el próximo `up` vuelve a poner el del archivo: cambiarlo en los dos.
 
-En el IDE, el vault solo se ve: lo da el despliegue.
+También dice ahí dónde está su configuración: en la carpeta `northwind` de
+[data-gateway-lab-config](https://github.com/lambda-orm/data-gateway-lab-config), como el lab TPC-H. Mientras esa carpeta
+no exista, arranca con la copia de su volumen; la crea el primer push (Administration › Settings › Config repository).
+
+En el IDE, el vault y el repositorio solo se ven: los da el despliegue.
 
 ## Los archivos
 

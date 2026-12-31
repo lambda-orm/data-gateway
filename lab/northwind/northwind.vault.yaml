@@ -5,3 +5,8 @@ CNN_MARIADB: { host: mariadb, port: 3306, user: northwind, password: northwind, 
 CNN_MONGODB: { url: "mongodb://mongodb:27017/?directConnection=true", database: northwind }
 CNN_INSIGHTS: { host: insights, port: 5432, user: northwind, password: northwind, database: insights }
 LAB_ADMIN_KEY: northwind-lab-admin-key
+# the repository of its configuration: the one of the labs, in its own folder. To push there, in the copy of this file:
+# DATA_GATEWAY_REPOSITORY_USERNAME: x-access-token, DATA_GATEWAY_REPOSITORY_PASSWORD: $LAB_GIT_TOKEN, and LAB_GIT_TOKEN
+DATA_GATEWAY_REPOSITORY_TYPE: git
+DATA_GATEWAY_REPOSITORY_URL: https://github.com/lambda-orm/data-gateway-lab-config
+DATA_GATEWAY_REPOSITORY_FOLDER: northwind
