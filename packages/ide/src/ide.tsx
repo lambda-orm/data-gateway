@@ -9,6 +9,8 @@ import { AppMenu } from './appMenu'
 import { apiOf, credentialOf, IdeConnection, problemOf, urlOf } from './connections'
 import { ConnectionWizard } from './connectionWizard'
 import { PageTools, useItemActions } from './pageBar'
+import { DashboardConnection, dashboardKey, DASHBOARDS, DashboardsMenu } from './dashboards'
+import { dashboardsTextsOf } from './dashboardsTexts'
 import { withHelp } from './pageHelp'
 import { ManagementClient, ManagementState, testConnection, missingIn } from './management'
 import { SessionsPanel } from './sessions'
@@ -506,7 +508,14 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			onOpen: () => openOf(`connection:${c.id}`)
 		}
 	}), [connections, states, problems, whos, explores, missing, security, t, availableBy, locale, storagesBy])
+	// the connections as the dashboards see them
+	const dashboardConnections = useMemo(() => connections.map((c): DashboardConnection => ({
+		id: c.id, name: c.name, url: urlOf(c), client: clients.current.get(c.id)?.client, who: whos[c.id], problem: problems[c.id],
+		settings: !!whos[c.id]?.permissions.includes('settings') && !!missing[c.id] && !missing[c.id].includes('settings'),
+		onOpen: () => openOf(`connection:${c.id}`), onSettings: () => openOf(`admin:settings:${c.id}`)
+	})), [connections, whos, problems, missing])
 	const pages = useMemo(() => withHelp({
+		...Object.fromEntries(DASHBOARDS.map(({ key, title, icon, Page }) => [dashboardKey(key), { title: title(dashboardsTextsOf(locale)), icon, render: () => <Page connections={dashboardConnections} theme={dark ? 'dark' : 'light'} /> }])),
 		preferences: { title: t.preferences, icon: <Settings size={14} aria-hidden="true" />, render: () => <PreferencesPage /> },
 		// closed when it ends: the next one is another page
 		[newKey]: { title: t.newConnection, icon: <Plus size={14} aria-hidden="true" />, render: () => <ConnectionWizard dark={dark} onCancel={endWizard} onDone={(connection, secret, tokens) => { save(undefined)(connection, secret, tokens); endWizard() }} /> },
@@ -590,7 +599,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				signal('traces', t.obsTraces, <Waypoints size={14} aria-hidden="true" />)
 			]
 		})),
-	}), [connections, secrets, whos, problems, t, dark, oidcTokens, missing, security, adminRefresh, availableBy, toolTabs, resourceTabs, promptTabs, locale, storagesBy, newKey])
+	}), [connections, secrets, whos, problems, t, dark, oidcTokens, missing, security, adminRefresh, availableBy, toolTabs, resourceTabs, promptTabs, locale, storagesBy, newKey, dashboardConnections])
 	// where the IDE was (its tabs across the connections): in this browser; its active tab, told to the gateways as what
 	// the person is looking at (session.activity)
 	const session = useMemo(() => {
@@ -610,7 +619,8 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 			<Workspace connections={specs} theme={dark ? 'dark' : 'light'} locale={locale} culture={culture} pages={pages} openPage={openPage} session={session} files={files}
 				connectionsHeading={{
 					title: t.connections,
-					lead: <AppMenu onPreferences={() => openOf('preferences')} />
+					lead: <AppMenu onPreferences={() => openOf('preferences')} />,
+					actions: <DashboardsMenu onOpen={openOf} />
 				}}
 				newItems={[{ label: t.newConnection, icon: <Plug size={16} aria-hidden="true" />, onClick: () => openOf(newKey) }]} />
 		</div>

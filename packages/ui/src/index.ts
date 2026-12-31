@@ -127,3 +127,7 @@ export { performanceRunner, IndexedDbPerformanceReports, MemoryPerformanceReport
 export type { PerformanceReports, PerformanceRunner } from './application/ports'
 export { Steps } from './components/Steps'
 export type { StepsProps } from './components/Steps'
+export { MapDiagram } from './components/MapDiagram'
+export type { MapDiagramProps, MapNode, MapStatus } from './components/MapDiagram'
+export { mapLayout, lineageOf } from './domain/mapLayout'
+export type { MapEdge } from './domain/mapLayout'

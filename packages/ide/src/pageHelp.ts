@@ -3,6 +3,7 @@ import type { HelpTopic } from '@lambdaorm/ui'
 /** What the Help of the bar offers of the wiki in each page of the IDE: the start of its key (without admin:) */
 const HELP: [string, HelpTopic[]][] = [
 	['preferences', ['ide/', 'ide/Explorer', 'ide/Connections']],
+	['dashboard:', ['ide/', 'ide/Connections', 'ide/Explorer']],
 	['connection:', ['ide/Connections', 'ide/Connections#administration', 'data-gateway/Transports', 'data-gateway/Security#authentication']],
 	['user', ['ide/Connections#users', 'ide/Connections#roles', 'data-gateway/Security#users', 'data-gateway/Security#authentication']],
 	['access:', ['ide/Connections#access', 'data-gateway/Security#authentication', 'data-gateway/Security']],

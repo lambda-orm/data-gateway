@@ -7,6 +7,12 @@ Like a database IDE: the schemas, workspaces (`src/`, `data/`, `workbench/`) and
 IDE only connects. Each connection has the URL of the gateway's `management` port (`http`/`https`, host, port and base
 path) and its credential; what the credential may do (its roles) is shown in the page of the connection.
 
+## Dashboards
+
+**Dashboards**, in the bar, has the ones there are; each one opens in a tab. The first is the **Overview**: a diagram with the
+connections, the schemas of each one, their stages and the sources of each stage. The one chosen in it has its summary in a
+panel on the right, which is closed or made wider by its left border. A new one is added to `DASHBOARDS`, in `src/dashboards.tsx`.
+
 ## How it reaches the gateways
 
 The browser talks only to the backend of the IDE (`server/server.mjs`, Node without dependencies): it serves the app
