@@ -1041,7 +1041,7 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-known-head > div { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .lw-workbench .lw-known-head > div > button[type=button] { justify-content: flex-start; height: auto; min-height: 0; max-width: 100%; padding: 0 !important; border: 0; background: none; box-shadow: none; color: inherit; font-weight: 600; font-size: 14px; line-height: 1.3; text-align: left; white-space: normal; }
 /* the button of a card takes all of it */
-.lw-known-head button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.lw-known-cards .lw-known-head button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .lw-known-category { font-size: var(--lw-text-xs); color: var(--lw-muted); }
 .lw-known-category::first-letter { text-transform: uppercase; }
 .lw-known-category { display: inline-block; }
