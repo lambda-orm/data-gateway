@@ -15,7 +15,7 @@ JSON. A binary answer has no `ETag`, and `?format=beautiful` does nothing in it.
 With `options.stream`, or with `application/x-ndjson` also in the `Accept`, it is a read in streaming: its batches come as
 the gateway reads them (`options.trace` keeps the lines of NDJSON).
 
-The clients of Java, Go, C# and Rust ask for it by themselves.
+The clients of Java, Go, C#, Rust and Node ask for it by themselves (the one of Node, not in its reads in streaming).
 
 ## The bytes
 
