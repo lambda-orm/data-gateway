@@ -35,6 +35,11 @@ export interface SourceWizardProps {
 	onByHand?: () => void
 	/** application.write: the project of a known schema can be added */
 	canProject?: boolean
+	/** as a part of another wizard (a new schema): its title, its steps before and after these, and what leaving it is */
+	title?: string
+	before?: string[]
+	after?: string[]
+	closeLabel?: string
 }
 
 type Step = 'origin' | 'dialect' | 'version' | 'take' | 'project' | 'connection' | 'source' | 'entities' | 'properties' | 'review'
@@ -54,7 +59,7 @@ const errorOf = (e: any): string => e?.message ?? String(e)
  * database: its engine, its connection, its tables and the columns of each one; of a REST API, the same from its OpenAPI document. With `source`, more tables of one of the schema.
  * Nothing is written until the last step (what changes in the lambdaORM.yaml), and a database is only read.
  */
-export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, source: initial, theme = 'light', locale, onClose, onDone, onByHand, canProject = true }) => {
+export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, source: initial, theme = 'light', locale, onClose, onDone, onByHand, canProject = true, title, before = [], after = [], closeLabel }) => {
 	const w = sourceWizardMessagesOf(locale)
 	const m = sourceMessagesOf(locale)
 	const [step, setStep] = useState<Step>(initial === undefined ? 'origin' : 'source')
@@ -347,12 +352,16 @@ export const SourceWizard: React.FC<SourceWizardProps> = ({ admin, schema, sourc
 
 	return (
 		<div className={`lw-source-wizard lw-workbench lw-${theme}`}>
-			<h3>{initial === undefined ? w.newTitle : w.title}{isKnown && product && step !== 'origin' ? ` · ${product.title} ${version}` : ''} <code>/{schema}</code></h3>
+			<h3>{title ?? (initial === undefined ? w.newTitle : w.title)}{isKnown && product && step !== 'origin' ? ` · ${product.title} ${version}` : ''} <code>/{schema}</code></h3>
 			<div className="lw-wizard-head">
-				<Steps steps={(origin || initial !== undefined ? steps : (['origin'] as Step[])).map(s => ({ id: s, label: labels[s] }))} current={step} open={!origin && initial === undefined}
+				<Steps steps={[
+					...before.map((label, i) => ({ id: `before:${i}`, label, fixed: true })),
+					...(origin || initial !== undefined ? steps : (['origin'] as Step[])).map(s => ({ id: s, label: labels[s] })),
+					...(origin || initial !== undefined ? after : []).map((label, i) => ({ id: `after:${i}`, label }))
+				]} current={step} open={!origin && initial === undefined}
 					disabled={busy} onBack={id => go(id as Step)()} />
 				<div className="lw-form-actions">
-					<button type="button" onClick={onClose}>{m.cancel}</button>
+					<button type="button" onClick={onClose}>{closeLabel ?? m.cancel}</button>
 					<button type="button" disabled={busy || at <= 0} onClick={() => go(steps[at - 1])()}>{m.back}</button>
 					<button type="button" className="lw-primary" disabled={busy || !ready[step]} onClick={next[step]}>{step !== 'review' ? m.next : w.apply}</button>
 				</div>

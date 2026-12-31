@@ -125,3 +125,5 @@ export { readTest, writeTest, planOf, compareReports } from './domain/performanc
 export type { PerfTest, PerfStep, PerfPlan, PerfReport, PerfProgress, StoredReport } from './domain/performanceTest'
 export { performanceRunner, IndexedDbPerformanceReports, MemoryPerformanceReports } from './infrastructure/performanceStores'
 export type { PerformanceReports, PerformanceRunner } from './application/ports'
+export { Steps } from './components/Steps'
+export type { StepsProps } from './components/Steps'

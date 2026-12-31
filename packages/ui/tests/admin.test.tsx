@@ -452,33 +452,76 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 })
 
 describe('new and removed schemas', () => {
-	test('a new schema: its route and what it starts from; a refused route says why', async () => {
+	const openWizard = async () => {
+		await waitFor(() => expect(within(addMenu()).getByRole('menuitem', { name: 'New schema' })).toBeTruthy())
+		fireEvent.click(screen.getByRole('menuitem', { name: 'New schema' }))
+		// in a tab, not in a dialog
+		expect(await screen.findByRole('tab', { name: /New schema/ })).toBeTruthy()
+		expect(screen.queryByRole('dialog')).toBeNull()
+	}
+	const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+	const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+	test('a new schema, step by step: its route, what it starts from, and at the end what it has; a refused route says why', async () => {
 		const admin = new FakeAdmin()
 		show(admin)
-		await waitFor(() => expect(within(addMenu()).getByRole('menuitem', { name: 'New schema' })).toBeTruthy())
-		fireEvent.click(screen.getByRole('menuitem', { name: 'New schema' }))
-		const dialog = screen.getByRole('dialog')
-		fireEvent.change(within(dialog).getByLabelText('route'), { target: { value: 'admin' } })
-		fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
-		await within(dialog).findByText('segment "admin" is reserved')
-		fireEvent.change(within(dialog).getByLabelText('route'), { target: { value: 'sales/v1' } })
-		fireEvent.change(within(dialog).getByLabelText('start from'), { target: { value: 'northwind/v1' } })
-		fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Sales' } })
-		fireEvent.change(within(dialog).getByLabelText('Description'), { target: { value: 'Orders and invoices' } })
-		fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
-		await screen.findByText('Schema sales/v1 created: it starts in a moment')
+		await openWizard()
+		const next = () => screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement
+		expect(next().disabled).toBe(true)
+		// the route of another one
+		fill('route', 'northwind/v1')
+		expect(screen.getByText('There is already a schema with this route')).toBeTruthy()
+		expect(next().disabled).toBe(true)
+		fill('route', 'admin')
+		click('Next')
+		click('Empty')
+		click('Create and continue')
+		await screen.findByText('segment "admin" is reserved')
+		// nothing was created: its route can be another
+		click('Back')
+		fill('route', 'sales/v1')
+		fill('Name', 'Sales')
+		fill('Description', 'Orders and invoices')
+		click('Next')
+		click('A copy of another schema')
+		fill('start from', 'northwind/v1')
+		click('Create and continue')
+		const summary = await screen.findByRole('table', { name: 'Summary' })
 		expect(admin.calls).toContain('create sales/v1 northwind/v1 name=Sales description=Orders and invoices')
+		expect(within(summary).getByText('/sales/v1')).toBeTruthy()
+		expect(within(summary).getByText('Sales')).toBeTruthy()
+		// it is there: no way back to its route
+		expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+		expect(screen.getByRole('button', { name: 'Open the schema' })).toBeTruthy()
 	})
 
-	test('with a schema at the root, a new one is not offered to be created: the dialog says why', async () => {
+	test('a new schema from a database: created, then the steps of its source; left for later, the summary offers it', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain:\n  entities: []\ninfrastructure:\n  sources: []\n'
+		Object.assign(admin, { wizardStructure: async () => ({}) })
+		show(admin)
+		await openWizard()
+		fill('route', 'sales')
+		click('Next')
+		click('A database or a known product')
+		click('Create and continue')
+		// its steps go on in the same line
+		await screen.findByRole('button', { name: 'Unknown' })
+		expect(admin.calls).toContain('create sales')
+		expect(screen.getAllByRole('listitem').filter(x => /Schema|Origin/.test(x.textContent ?? '')).length).toBeGreaterThanOrEqual(2)
+		click('Later')
+		await screen.findByText(/It has no source yet/)
+		click('Add a source')
+		expect(await screen.findByRole('button', { name: 'Unknown' })).toBeTruthy()
+	})
+
+	test('with a schema at the root, a new one can’t be created: the wizard says why', async () => {
 		class RootApi extends FakeApi { async schemas () { return [{ path: '', status: 'ready' }] as any } }
 		render(<Workspace api={new RootApi()} admin={new FakeAdmin()} store={new MemoryWorkspaceStore([], true)} history={false} locale="en" refreshMs={0} />)
-		await waitFor(() => expect(within(addMenu()).getByRole('menuitem', { name: 'New schema' })).toBeTruthy())
-		fireEvent.click(screen.getByRole('menuitem', { name: 'New schema' }))
-		const dialog = screen.getByRole('dialog')
-		fireEvent.change(within(dialog).getByLabelText('route'), { target: { value: 'sales' } })
-		expect(within(dialog).getByText(/move it to a folder of the workspace/)).toBeTruthy()
-		expect((within(dialog).getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(true)
+		await openWizard()
+		fill('route', 'sales')
+		expect(screen.getByText(/move it to a folder of the workspace/)).toBeTruthy()
+		expect((screen.getByRole('button', { name: 'Next' }) as HTMLButtonElement).disabled).toBe(true)
 	})
 
 	test('the wizard of a source: applied in its tab, the tree shows the new source and its mapping at once', async () => {

@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { SourceWizard } from '../src/components/SourceWizard'
 import { AdminApiPort, SourceStructure } from '../src/application/ports'
 import { emptyChoice, flipTable, knownTables, newColumns, relatedTables, selectionOf, withColumns } from '../src/domain/sourceWizard'
+import { schemaWizardMessagesOf } from '../src/domain/schemaWizardI18n'
 import { sourceWizardMessagesOf } from '../src/domain/sourceWizardI18n'
 import { RestAdminApi } from '../src/infrastructure/restAdminApi'
 
@@ -48,7 +49,7 @@ describe('what is chosen', () => {
 		expect(relatedTables(structure, choice, knownTables(doc, 'rnacentral'))).toEqual([])
 	})
 	test('every text in every language', () => {
-		for (const locale of ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', 'eu']) for (const text of Object.values(sourceWizardMessagesOf(locale))) expect(text).toBeTruthy()
+		for (const locale of ['en', 'es', 'pt', 'fr', 'it', 'de', 'nl', 'ca', 'gl', 'eu']) for (const text of [...Object.values(sourceWizardMessagesOf(locale)), ...Object.values(schemaWizardMessagesOf(locale))]) expect(text).toBeTruthy()
 		expect(sourceWizardMessagesOf('es').title).toBe('Entidades desde una base de datos')
 	})
 })
