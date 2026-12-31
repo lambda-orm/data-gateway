@@ -1,0 +1,306 @@
+{
+	"jpa": "3.2",
+	"features": [
+		{ "area": "Mapping", "id": "basic-types", "title": "Basic types", "status": "partial", "cases": [
+			{ "name": "String", "works": true },
+			{ "name": "int, Long, Double", "works": true },
+			{ "name": "a Long greater than 2 147 483 647 (written as 2 147 483 647, without an error)", "works": false },
+			{ "name": "BigDecimal", "works": true },
+			{ "name": "boolean", "works": true },
+			{ "name": "LocalDate", "works": true },
+			{ "name": "LocalTime", "works": true },
+			{ "name": "LocalDateTime", "works": true },
+			{ "name": "Instant", "works": true },
+			{ "name": "UUID", "works": true },
+			{ "name": "byte[]", "works": true },
+			{ "name": "@Lob", "works": true }
+		] },
+		{ "area": "Mapping", "id": "enums", "title": "Enums (@Enumerated)", "status": "yes", "cases": [
+			{ "name": "STRING", "works": true },
+			{ "name": "ORDINAL", "works": true }
+		] },
+		{ "area": "Mapping", "id": "converters", "title": "Converters (@Convert)", "status": "yes", "cases": [
+			{ "name": "an AttributeConverter", "works": true }
+		] },
+		{ "area": "Mapping", "id": "transient", "title": "@Transient", "status": "yes", "cases": [
+			{ "name": "not written", "works": true }
+		] },
+		{ "area": "Mapping", "id": "embedded", "title": "Embedded values (@Embedded)", "status": "partial", "cases": [
+			{ "name": "@Embedded", "works": true },
+			{ "name": "@AttributeOverride", "works": true },
+			{ "name": "a relation inside an @Embeddable", "works": false }
+		] },
+		{ "area": "Mapping", "id": "generated-ids", "title": "Generated ids (@GeneratedValue)", "status": "yes", "cases": [
+			{ "name": "IDENTITY", "works": true },
+			{ "name": "SEQUENCE", "works": true },
+			{ "name": "UUID", "works": true }
+		] },
+		{ "area": "Mapping", "id": "composite-ids", "title": "Composite ids", "status": "yes", "cases": [
+			{ "name": "@EmbeddedId", "works": true },
+			{ "name": "@IdClass", "works": true }
+		] },
+		{ "area": "Mapping", "id": "maps-id", "title": "Id taken from a relation (@MapsId)", "status": "yes", "cases": [
+			{ "name": "@MapsId", "works": true }
+		] },
+		{ "area": "Mapping", "id": "relations", "title": "Relations", "status": "partial", "cases": [
+			{ "name": "@OneToOne, of both sides", "works": true },
+			{ "name": "@OneToOne: the other side of one read with its owner", "works": false },
+			{ "name": "@ManyToOne and @OneToMany(mappedBy)", "works": true },
+			{ "name": "@OneToMany with @JoinColumn", "works": true },
+			{ "name": "@OneToMany with @JoinTable", "works": true },
+			{ "name": "@ManyToMany, of both sides", "works": true }
+		] },
+		{ "area": "Mapping", "id": "element-collections", "title": "Collections of values (@ElementCollection)", "status": "partial", "cases": [
+			{ "name": "of basic values", "works": true },
+			{ "name": "of an @Embeddable", "works": true },
+			{ "name": "a Map", "works": false }
+		] },
+		{ "area": "Mapping", "id": "ordered-lists", "title": "Order of the collections", "status": "partial", "cases": [
+			{ "name": "@OrderBy", "works": true },
+			{ "name": "@OrderColumn of values", "works": true },
+			{ "name": "@OrderColumn of entities", "works": true },
+			{ "name": "@OrderColumn of a @ManyToMany", "works": false }
+		] },
+		{ "area": "Mapping", "id": "maps", "title": "Maps of entities", "status": "partial", "cases": [
+			{ "name": "@MapKey", "works": true },
+			{ "name": "@MapKeyColumn", "works": true },
+			{ "name": "@MapKeyJoinColumn (an entity as the key)", "works": false }
+		] },
+		{ "area": "Mapping", "id": "inheritance", "title": "Inheritance", "status": "partial", "cases": [
+			{ "name": "SINGLE_TABLE", "works": true },
+			{ "name": "JOINED", "works": true },
+			{ "name": "@MappedSuperclass", "works": true },
+			{ "name": "TABLE_PER_CLASS", "works": false }
+		] },
+		{ "area": "Mapping", "id": "secondary-table", "title": "@SecondaryTable", "status": "yes", "cases": [
+			{ "name": "written and read", "works": true }
+		] },
+		{ "area": "Mapping", "id": "property-access", "title": "Access by the getters (@Access)", "status": "yes", "cases": [
+			{ "name": "PROPERTY", "works": true }
+		] },
+		{ "area": "EntityManager and transactions", "id": "entity-manager", "title": "EntityManager", "status": "yes", "cases": [
+			{ "name": "persist, find, remove", "works": true },
+			{ "name": "dirty checking: a change is written at the commit", "works": true },
+			{ "name": "merge", "works": true },
+			{ "name": "refresh, detach, contains, clear", "works": true },
+			{ "name": "getReference", "works": true }
+		] },
+		{ "area": "EntityManager and transactions", "id": "cascade", "title": "cascade and orphanRemoval", "status": "yes", "cases": [
+			{ "name": "persist, orphan and remove", "works": true }
+		] },
+		{ "area": "EntityManager and transactions", "id": "lazy", "title": "LAZY and EAGER", "status": "partial", "cases": [
+			{ "name": "a collection LAZY, read when it is used", "works": true },
+			{ "name": "a relation to one LAZY, read when it is used", "works": false }
+		] },
+		{ "area": "EntityManager and transactions", "id": "entity-graphs", "title": "Entity graphs", "status": "yes", "cases": [
+			{ "name": "@NamedEntityGraph in a query and in find", "works": true },
+			{ "name": "createEntityGraph with a subgraph", "works": true }
+		] },
+		{ "area": "EntityManager and transactions", "id": "metamodel", "title": "Metamodel", "status": "yes", "cases": [
+			{ "name": "getMetamodel", "works": true }
+		] },
+		{ "area": "EntityManager and transactions", "id": "second-level-cache", "title": "Second-level cache", "status": "no", "cases": [
+			{ "name": "an entity kept between EntityManagers", "works": false }
+		] },
+		{ "area": "EntityManager and transactions", "id": "transactions", "title": "Transactions (RESOURCE_LOCAL)", "status": "yes", "cases": [
+			{ "name": "commit and rollback", "works": true },
+			{ "name": "a query sees what the transaction wrote (transactions: auto)", "works": true }
+		] },
+		{ "area": "EntityManager and transactions", "id": "jta", "title": "JTA", "status": "no", "cases": [
+			{ "name": "joinTransaction", "works": false }
+		] },
+		{ "area": "EntityManager and transactions", "id": "optimistic-locks", "title": "Optimistic locks", "status": "yes", "cases": [
+			{ "name": "@Version: a stale write fails", "works": true },
+			{ "name": "OPTIMISTIC_FORCE_INCREMENT", "works": true }
+		] },
+		{ "area": "EntityManager and transactions", "id": "pessimistic-locks", "title": "Pessimistic locks", "status": "yes", "cases": [
+			{ "name": "PESSIMISTIC_WRITE (transactions: interactive)", "works": true }
+		] },
+		{ "area": "EntityManager and transactions", "id": "callbacks", "title": "Callbacks and listeners", "status": "yes", "cases": [
+			{ "name": "@PrePersist, @PostPersist", "works": true },
+			{ "name": "@PostLoad, @PreUpdate, @PostUpdate, @PreRemove, @PostRemove", "works": true },
+			{ "name": "@EntityListeners", "works": true }
+		] },
+		{ "area": "EntityManager and transactions", "id": "validation", "title": "Bean Validation", "status": "yes", "cases": [
+			{ "name": "a value that is not valid", "works": true }
+		] },
+		{ "area": "EntityManager and transactions", "id": "errors", "title": "Exceptions of the specification", "status": "yes", "cases": [
+			{ "name": "a duplicate of the primary key: EntityExistsException", "works": true },
+			{ "name": "no result: NoResultException", "works": true },
+			{ "name": "several results: NonUniqueResultException", "works": true }
+		] },
+		{ "area": "JPQL", "id": "jpql-select", "title": "SELECT", "status": "partial", "cases": [
+			{ "name": "one value", "works": true },
+			{ "name": "several values", "works": true },
+			{ "name": "entities", "works": true },
+			{ "name": "DISTINCT", "works": true },
+			{ "name": "NEW", "works": true },
+			{ "name": "Tuple", "works": true },
+			{ "name": "a value of a relation", "works": true },
+			{ "name": "the entities of a JOIN", "works": false }
+		] },
+		{ "area": "JPQL", "id": "jpql-where", "title": "WHERE", "status": "yes", "cases": [
+			{ "name": "= <> < <= > >=", "works": true },
+			{ "name": "AND, OR, NOT", "works": true },
+			{ "name": "BETWEEN", "works": true },
+			{ "name": "LIKE, with ESCAPE", "works": true },
+			{ "name": "IN, a list and a parameter", "works": true },
+			{ "name": "IS NULL, IS NOT NULL", "works": true },
+			{ "name": "an enum", "works": true },
+			{ "name": "an enum as a parameter", "works": true },
+			{ "name": "an embedded value", "works": true },
+			{ "name": "+ - * /", "works": true }
+		] },
+		{ "area": "JPQL", "id": "jpql-join", "title": "JOIN", "status": "partial", "cases": [
+			{ "name": "JOIN of a relation and of a list", "works": true },
+			{ "name": "JOIN of a many-to-many", "works": true },
+			{ "name": "JOIN FETCH", "works": true },
+			{ "name": "INNER JOIN … ON", "works": true },
+			{ "name": "LEFT JOIN that keeps the rows without the relation, unless the schema has join: left in it", "works": false },
+			{ "name": "LEFT JOIN … ON", "works": false },
+			{ "name": "JOIN of an entity (not of a relation)", "works": false },
+			{ "name": "two entities in FROM", "works": false }
+		] },
+		{ "area": "JPQL", "id": "jpql-group", "title": "GROUP BY, HAVING and aggregates", "status": "yes", "cases": [
+			{ "name": "COUNT, SUM, MIN, MAX", "works": true },
+			{ "name": "AVG", "works": true },
+			{ "name": "COUNT(DISTINCT …)", "works": true },
+			{ "name": "GROUP BY and HAVING", "works": true }
+		] },
+		{ "area": "JPQL", "id": "jpql-order", "title": "ORDER BY and pages", "status": "yes", "cases": [
+			{ "name": "ASC, DESC, several", "works": true },
+			{ "name": "setFirstResult, setMaxResults", "works": true },
+			{ "name": "getResultStream", "works": true }
+		] },
+		{ "area": "JPQL", "id": "jpql-subqueries", "title": "Subqueries", "status": "yes", "cases": [
+			{ "name": "EXISTS, NOT EXISTS", "works": true },
+			{ "name": "IN (SELECT …)", "works": true },
+			{ "name": "ALL, ANY", "works": true },
+			{ "name": "as a value", "works": true },
+			{ "name": "IS EMPTY", "works": true },
+			{ "name": "SIZE", "works": true },
+			{ "name": "MEMBER OF", "works": true }
+		] },
+		{ "area": "JPQL", "id": "jpql-text", "title": "Functions of text", "status": "partial", "cases": [
+			{ "name": "UPPER, LOWER, CONCAT", "works": true },
+			{ "name": "LENGTH, SUBSTRING", "works": true },
+			{ "name": "TRIM", "works": true },
+			{ "name": "LOCATE", "works": true },
+			{ "name": "LOCATE from a position", "works": false }
+		] },
+		{ "area": "JPQL", "id": "jpql-math", "title": "Functions of numbers", "status": "yes", "cases": [
+			{ "name": "ABS, MOD, SQRT", "works": true },
+			{ "name": "CEILING, FLOOR, ROUND", "works": true },
+			{ "name": "EXP, LN, POWER, SIGN", "works": true }
+		] },
+		{ "area": "JPQL", "id": "jpql-dates", "title": "Functions of dates", "status": "partial", "cases": [
+			{ "name": "CURRENT_DATE, CURRENT_TIMESTAMP as values", "works": true },
+			{ "name": "a date compared with CURRENT_DATE", "works": false },
+			{ "name": "a date and time compared with CURRENT_TIMESTAMP", "works": false },
+			{ "name": "EXTRACT of a date", "works": true },
+			{ "name": "EXTRACT of a date and time", "works": true },
+			{ "name": "EXTRACT of a time", "works": false }
+		] },
+		{ "area": "JPQL", "id": "jpql-case", "title": "CASE, COALESCE, NULLIF", "status": "yes", "cases": [
+			{ "name": "CASE", "works": true },
+			{ "name": "COALESCE, NULLIF", "works": true }
+		] },
+		{ "area": "JPQL", "id": "jpql-types", "title": "TYPE and TREAT", "status": "yes", "cases": [
+			{ "name": "TYPE", "works": true },
+			{ "name": "TREAT in WHERE", "works": true }
+		] },
+		{ "area": "JPQL", "id": "jpql-cast", "title": "CAST", "status": "no", "cases": [
+			{ "name": "CAST", "works": false }
+		] },
+		{ "area": "JPQL", "id": "jpql-function", "title": "FUNCTION(…): a function of the database, declared in the schema", "status": "yes", "cases": [
+			{ "name": "FUNCTION", "works": true }
+		] },
+		{ "area": "JPQL", "id": "jpql-bulk", "title": "UPDATE and DELETE in bulk", "status": "yes", "cases": [
+			{ "name": "UPDATE, DELETE", "works": true },
+			{ "name": "with a subquery", "works": true }
+		] },
+		{ "area": "JPQL", "id": "named-queries", "title": "@NamedQuery", "status": "yes", "cases": [
+			{ "name": "createNamedQuery", "works": true }
+		] },
+		{ "area": "Criteria", "id": "criteria-where", "title": "Predicates", "status": "yes", "cases": [
+			{ "name": "equal, gt, and, or, not", "works": true },
+			{ "name": "like, in, between, isNull", "works": true }
+		] },
+		{ "area": "Criteria", "id": "criteria-select", "title": "SELECT, GROUP BY, ORDER BY", "status": "yes", "cases": [
+			{ "name": "tuple, groupBy, having, count", "works": true },
+			{ "name": "construct", "works": true }
+		] },
+		{ "area": "Criteria", "id": "criteria-join", "title": "Joins and fetches", "status": "partial", "cases": [
+			{ "name": "join of a list and of a relation", "works": true },
+			{ "name": "fetch", "works": true },
+			{ "name": "value() of a join of a Map", "works": true },
+			{ "name": "key() of a join of a Map", "works": false },
+			{ "name": "RIGHT join", "works": false }
+		] },
+		{ "area": "Criteria", "id": "criteria-subqueries", "title": "Subqueries", "status": "partial", "cases": [
+			{ "name": "exists, in a query", "works": true },
+			{ "name": "in a CriteriaDelete or CriteriaUpdate", "works": false }
+		] },
+		{ "area": "Criteria", "id": "criteria-numbers", "title": "Types of the numbers", "status": "yes", "cases": [
+			{ "name": "sum, diff, prod, mod", "works": true },
+			{ "name": "sumAsLong", "works": true },
+			{ "name": "toLong, toDouble", "works": true },
+			{ "name": "toFloat", "works": true },
+			{ "name": "toBigDecimal", "works": true },
+			{ "name": "toBigInteger", "works": true }
+		] },
+		{ "area": "Criteria", "id": "criteria-functions", "title": "Functions", "status": "yes", "cases": [
+			{ "name": "upper, concat, substring, length, locate", "works": true },
+			{ "name": "selectCase", "works": true },
+			{ "name": "function: one of the database, declared in the schema", "works": true }
+		] },
+		{ "area": "Criteria", "id": "criteria-treat", "title": "treat", "status": "no", "cases": [
+			{ "name": "treat of a root", "works": false }
+		] },
+		{ "area": "Criteria", "id": "criteria-bulk", "title": "CriteriaUpdate and CriteriaDelete", "status": "yes", "cases": [
+			{ "name": "update, delete", "works": true }
+		] },
+		{ "area": "Native queries, procedures and schema", "id": "native-queries", "title": "Native queries", "status": "partial", "cases": [
+			{ "name": "of λORM, with the entities they give", "works": true },
+			{ "name": "of SQL", "works": false },
+			{ "name": "@SqlResultSetMapping", "works": false }
+		] },
+		{ "area": "Native queries, procedures and schema", "id": "procedures", "title": "Stored procedures, declared in the schema", "status": "yes", "cases": [
+			{ "name": "a parameter OUT", "works": true },
+			{ "name": "@NamedStoredProcedureQuery", "works": true },
+			{ "name": "the rows it gives, as entities", "works": true },
+			{ "name": "getSingleResult", "works": true }
+		] },
+		{ "area": "Native queries, procedures and schema", "id": "schema-generation", "title": "Schema generation", "status": "partial", "cases": [
+			{ "name": "the lambdaORM.yaml from the annotations", "works": true },
+			{ "name": "a @OneToOne of both sides", "works": false },
+			{ "name": "the column of @OrderColumn of a list of entities", "works": false },
+			{ "name": "the column of @MapKeyColumn", "works": false },
+			{ "name": "the key of @MapsId, when its column has another name", "works": false },
+			{ "name": "a @Lob longer than 255", "works": false },
+			{ "name": "from a script of SQL", "works": false }
+		] },
+		{ "area": "New in Jakarta Persistence 3.2", "id": "v32-entity-manager", "title": "EntityManager and its factory", "status": "yes", "cases": [
+			{ "name": "getSingleResultOrNull", "works": true },
+			{ "name": "runInTransaction, callInTransaction", "works": true },
+			{ "name": "find with options and with a graph", "works": true },
+			{ "name": "getReference of an entity", "works": true },
+			{ "name": "PersistenceConfiguration", "works": true }
+		] },
+		{ "area": "New in Jakarta Persistence 3.2", "id": "v32-schema-manager", "title": "SchemaManager", "status": "no", "cases": [
+			{ "name": "validate, create, drop, truncate", "works": false }
+		] },
+		{ "area": "New in Jakarta Persistence 3.2", "id": "v32-jpql", "title": "JPQL", "status": "partial", "cases": [
+			{ "name": "a query without SELECT", "works": true },
+			{ "name": "|| of texts", "works": true },
+			{ "name": "LEFT, RIGHT, REPLACE", "works": true },
+			{ "name": "ID(), VERSION()", "works": true },
+			{ "name": "NULLS FIRST, NULLS LAST (ignored, without an error)", "works": false },
+			{ "name": "UNION, INTERSECT, EXCEPT", "works": false }
+		] },
+		{ "area": "New in Jakarta Persistence 3.2", "id": "v32-criteria", "title": "Criteria", "status": "partial", "cases": [
+			{ "name": "and(List), equalTo", "works": true },
+			{ "name": "union, intersect, except", "works": false }
+		] }
+	]
+}

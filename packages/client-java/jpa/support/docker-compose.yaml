@@ -1,0 +1,31 @@
+# PostgreSQL and the gateway of support.sh. Nothing stays: the database has no volume and the state of λORM is in memory
+name: data-gateway-jpa-support
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./procedures.sql:/docker-entrypoint-initdb.d/procedures.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  data-gateway:
+    image: ${DATA_GATEWAY_IMAGE:-flaviorita/data-gateway:latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    volumes:
+      - ./data-gateway.config.yaml:/config/data-gateway.config.yaml:ro
+      - ./workspace/lambdaORM.yaml:/workspace/support/lambdaORM.yaml:ro
+      - ./.env:/workspace/support/.env:ro
+    tmpfs:
+      - /workspace/support/orm_state:mode=1777
+    ports:
+      - 127.0.0.1:19493:9291
+      - 127.0.0.1:19494:9292

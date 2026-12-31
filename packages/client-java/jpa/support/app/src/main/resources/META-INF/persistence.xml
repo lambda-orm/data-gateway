@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.0">
+  <persistence-unit name="support">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>support.Model$MoneyConverter</class>
+    <class>support.Model$Address</class>
+    <class>support.Model$Types</class>
+    <class>support.Model$BySequence</class>
+    <class>support.Model$ByUuid</class>
+    <class>support.Model$SeatId</class>
+    <class>support.Model$Seat</class>
+    <class>support.Model$Shelf</class>
+    <class>support.Model$Passport</class>
+    <class>support.Model$Owner</class>
+    <class>support.Model$Customer</class>
+    <class>support.Model$Purchase</class>
+    <class>support.Model$Courier</class>
+    <class>support.Model$Tag</class>
+    <class>support.Model$Team</class>
+    <class>support.Model$Badge</class>
+    <class>support.Model$Player</class>
+    <class>support.Model$Coach</class>
+    <class>support.Model$Album</class>
+    <class>support.Model$Track</class>
+    <class>support.Model$Cover</class>
+    <class>support.Model$Manual</class>
+    <class>support.Model$TodoList</class>
+    <class>support.Model$Todo</class>
+    <class>support.Model$Audited</class>
+    <class>support.Model$Note</class>
+    <class>support.Model$Payment</class>
+    <class>support.Model$CardPayment</class>
+    <class>support.Model$CashPayment</class>
+    <class>support.Model$Device</class>
+    <class>support.Model$Phone</class>
+    <class>support.Model$Accessor</class>
+    <properties>
+      <property name="lambdaorm.gateway.apiKey" value="${env.SUPPORT_API_KEY}"/>
+    </properties>
+  </persistence-unit>
+  <persistence-unit name="table-per-class">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>support.Rejected$Shape</class>
+    <class>support.Rejected$Circle</class>
+    <properties>
+      <property name="lambdaorm.gateway.apiKey" value="${env.SUPPORT_API_KEY}"/>
+    </properties>
+  </persistence-unit>
+  <persistence-unit name="order-column-many">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>support.Rejected$Playlist</class>
+    <class>support.Rejected$Song</class>
+    <properties>
+      <property name="lambdaorm.gateway.apiKey" value="${env.SUPPORT_API_KEY}"/>
+    </properties>
+  </persistence-unit>
+  <persistence-unit name="map-key-join">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>support.Rejected$Stock</class>
+    <class>support.Rejected$Song</class>
+    <properties>
+      <property name="lambdaorm.gateway.apiKey" value="${env.SUPPORT_API_KEY}"/>
+    </properties>
+  </persistence-unit>
+  <persistence-unit name="map-of-values">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>support.Rejected$Labels</class>
+    <properties>
+      <property name="lambdaorm.gateway.apiKey" value="${env.SUPPORT_API_KEY}"/>
+    </properties>
+  </persistence-unit>
+  <persistence-unit name="relation-in-embeddable">
+    <provider>io.github.lambdaorm.gateway.jpa.GatewayPersistenceProvider</provider>
+    <class>support.Rejected$Holder</class>
+    <class>support.Rejected$Link</class>
+    <class>support.Rejected$Song</class>
+    <properties>
+      <property name="lambdaorm.gateway.apiKey" value="${env.SUPPORT_API_KEY}"/>
+    </properties>
+  </persistence-unit>
+</persistence>

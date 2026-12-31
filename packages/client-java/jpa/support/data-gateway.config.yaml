@@ -1,0 +1,16 @@
+# The gateway of support.sh: one schema, generated from the annotations of the program, and a user with its API key
+orm:
+  schemas:
+    - path: support
+      workspace: /workspace/support
+authorization:
+  users:
+    support: { roles: [support.default.owner], keys: [{ name: support, value: $SUPPORT_API_KEY }] }
+authentication:
+  adapter: local
+  type: apikey
+scripts: { enabled: true }
+transactions: { enabled: true }
+transports:
+  http: { port: 9291 }
+  management: { port: 9292 }

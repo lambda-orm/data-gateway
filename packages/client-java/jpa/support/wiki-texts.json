@@ -1,0 +1,1122 @@
+{
+	"code": [
+		"String",
+		"int, Long, Double",
+		"BigDecimal",
+		"boolean",
+		"LocalDate",
+		"LocalTime",
+		"LocalDateTime",
+		"Instant",
+		"UUID",
+		"byte[]",
+		"@Lob",
+		"STRING",
+		"ORDINAL",
+		"@Embedded",
+		"@AttributeOverride",
+		"IDENTITY",
+		"SEQUENCE",
+		"@EmbeddedId",
+		"@IdClass",
+		"@MapsId",
+		"@OrderBy",
+		"@MapKey",
+		"@MapKeyColumn",
+		"SINGLE_TABLE",
+		"JOINED",
+		"@MappedSuperclass",
+		"TABLE_PER_CLASS",
+		"PROPERTY",
+		"persist, find, remove",
+		"merge",
+		"refresh, detach, contains, clear",
+		"getReference",
+		"getMetamodel",
+		"joinTransaction",
+		"OPTIMISTIC_FORCE_INCREMENT",
+		"@PrePersist, @PostPersist",
+		"@PostLoad, @PreUpdate, @PostUpdate, @PreRemove, @PostRemove",
+		"@EntityListeners",
+		"DISTINCT",
+		"NEW",
+		"Tuple",
+		"= <> < <= > >=",
+		"AND, OR, NOT",
+		"BETWEEN",
+		"IS NULL, IS NOT NULL",
+		"+ - * /",
+		"JOIN FETCH",
+		"INNER JOIN … ON",
+		"LEFT JOIN … ON",
+		"COUNT, SUM, MIN, MAX",
+		"AVG",
+		"COUNT(DISTINCT …)",
+		"setFirstResult, setMaxResults",
+		"getResultStream",
+		"EXISTS, NOT EXISTS",
+		"IN (SELECT …)",
+		"ALL, ANY",
+		"IS EMPTY",
+		"SIZE",
+		"MEMBER OF",
+		"UPPER, LOWER, CONCAT",
+		"LENGTH, SUBSTRING",
+		"TRIM",
+		"LOCATE",
+		"ABS, MOD, SQRT",
+		"CEILING, FLOOR, ROUND",
+		"EXP, LN, POWER, SIGN",
+		"CASE",
+		"COALESCE, NULLIF",
+		"TYPE",
+		"CAST",
+		"FUNCTION",
+		"UPDATE, DELETE",
+		"createNamedQuery",
+		"equal, gt, and, or, not",
+		"like, in, between, isNull",
+		"tuple, groupBy, having, count",
+		"construct",
+		"fetch",
+		"sum, diff, prod, mod",
+		"sumAsLong",
+		"toLong, toDouble",
+		"toFloat",
+		"toBigDecimal",
+		"toBigInteger",
+		"upper, concat, substring, length, locate",
+		"selectCase",
+		"update, delete",
+		"@SqlResultSetMapping",
+		"@NamedStoredProcedureQuery",
+		"getSingleResult",
+		"getSingleResultOrNull",
+		"runInTransaction, callInTransaction",
+		"PersistenceConfiguration",
+		"validate, create, drop, truncate",
+		"LEFT, RIGHT, REPLACE",
+		"ID(), VERSION()",
+		"UNION, INTERSECT, EXCEPT",
+		"and(List), equalTo",
+		"union, intersect, except"
+	],
+	"cases": {
+		"a Long greater than 2 147 483 647 (written as 2 147 483 647, without an error)": [
+			"un Long mayor que 2 147 483 647 (se guarda 2 147 483 647, sin un error)",
+			"um Long maior que 2 147 483 647 (é gravado 2 147 483 647, sem um erro)",
+			"ein Long über 2 147 483 647 (gespeichert wird 2 147 483 647, ohne Fehler)"
+		],
+		"an AttributeConverter": [
+			"un AttributeConverter",
+			"um AttributeConverter",
+			"ein AttributeConverter"
+		],
+		"not written": [
+			"no se escribe",
+			"não é gravado",
+			"wird nicht geschrieben"
+		],
+		"a relation inside an @Embeddable": [
+			"una relación dentro de un @Embeddable",
+			"uma relação dentro de um @Embeddable",
+			"eine Relation in einem @Embeddable"
+		],
+		"@OneToOne, of both sides": [
+			"@OneToOne, de los dos lados",
+			"@OneToOne, dos dois lados",
+			"@OneToOne, von beiden Seiten"
+		],
+		"@OneToOne: the other side of one read with its owner": [
+			"@OneToOne: el otro lado de una que se leyó con su dueña",
+			"@OneToOne: o outro lado de uma lida com a sua dona",
+			"@OneToOne: die andere Seite einer mit ihrem Besitzer gelesenen"
+		],
+		"@ManyToOne and @OneToMany(mappedBy)": [
+			"@ManyToOne y @OneToMany(mappedBy)",
+			"@ManyToOne e @OneToMany(mappedBy)",
+			"@ManyToOne und @OneToMany(mappedBy)"
+		],
+		"@OneToMany with @JoinColumn": [
+			"@OneToMany con @JoinColumn",
+			"@OneToMany com @JoinColumn",
+			"@OneToMany mit @JoinColumn"
+		],
+		"@OneToMany with @JoinTable": [
+			"@OneToMany con @JoinTable",
+			"@OneToMany com @JoinTable",
+			"@OneToMany mit @JoinTable"
+		],
+		"@ManyToMany, of both sides": [
+			"@ManyToMany, de los dos lados",
+			"@ManyToMany, dos dois lados",
+			"@ManyToMany, von beiden Seiten"
+		],
+		"of basic values": [
+			"de valores básicos",
+			"de valores básicos",
+			"von einfachen Werten"
+		],
+		"of an @Embeddable": [
+			"de un @Embeddable",
+			"de um @Embeddable",
+			"eines @Embeddable"
+		],
+		"a Map": [
+			"un Map",
+			"um Map",
+			"eine Map"
+		],
+		"@OrderColumn of values": [
+			"@OrderColumn de valores",
+			"@OrderColumn de valores",
+			"@OrderColumn von Werten"
+		],
+		"@OrderColumn of entities": [
+			"@OrderColumn de entidades",
+			"@OrderColumn de entidades",
+			"@OrderColumn von Entitäten"
+		],
+		"@OrderColumn of a @ManyToMany": [
+			"@OrderColumn de una @ManyToMany",
+			"@OrderColumn de uma @ManyToMany",
+			"@OrderColumn einer @ManyToMany"
+		],
+		"@MapKeyJoinColumn (an entity as the key)": [
+			"@MapKeyJoinColumn (una entidad como clave)",
+			"@MapKeyJoinColumn (uma entidade como chave)",
+			"@MapKeyJoinColumn (eine Entität als Schlüssel)"
+		],
+		"written and read": [
+			"se escribe y se lee",
+			"gravada e lida",
+			"geschrieben und gelesen"
+		],
+		"dirty checking: a change is written at the commit": [
+			"los cambios de una entidad se escriben en el commit",
+			"as mudanças de uma entidade são gravadas no commit",
+			"die Änderungen einer Entität werden beim Commit geschrieben"
+		],
+		"persist, orphan and remove": [
+			"al guardar, al borrar y los huérfanos",
+			"ao gravar, ao apagar e os órfãos",
+			"beim Speichern, beim Löschen und die Waisen"
+		],
+		"a collection LAZY, read when it is used": [
+			"una colección LAZY, que se lee al usarla",
+			"uma coleção LAZY, lida quando é usada",
+			"eine Collection LAZY, gelesen bei der Benutzung"
+		],
+		"a relation to one LAZY, read when it is used": [
+			"una relación a uno LAZY, que se lea al usarla",
+			"uma relação para um LAZY, lida quando é usada",
+			"eine Relation zu einer Entität LAZY, gelesen bei der Benutzung"
+		],
+		"@NamedEntityGraph in a query and in find": [
+			"@NamedEntityGraph en una consulta y en `find`",
+			"@NamedEntityGraph numa consulta e em `find`",
+			"@NamedEntityGraph in einer Abfrage und in `find`"
+		],
+		"createEntityGraph with a subgraph": [
+			"createEntityGraph con un subgrafo",
+			"createEntityGraph com um subgrafo",
+			"createEntityGraph mit einem Teilgraphen"
+		],
+		"an entity kept between EntityManagers": [
+			"una entidad guardada entre un EntityManager y otro",
+			"uma entidade guardada entre um EntityManager e outro",
+			"eine Entität, die zwischen EntityManagern bleibt"
+		],
+		"commit and rollback": [
+			"commit y rollback",
+			"commit e rollback",
+			"Commit und Rollback"
+		],
+		"a query sees what the transaction wrote (transactions: auto)": [
+			"una consulta ve lo que escribió la transacción (con `lambdaorm.gateway.transactions=auto`)",
+			"uma consulta vê o que a transação gravou (com `lambdaorm.gateway.transactions=auto`)",
+			"eine Abfrage sieht, was die Transaktion schrieb (mit `lambdaorm.gateway.transactions=auto`)"
+		],
+		"@Version: a stale write fails": [
+			"@Version: falla una escritura sobre una versión vieja",
+			"@Version: falha uma gravação sobre uma versão antiga",
+			"@Version: ein Schreiben auf eine alte Version schlägt fehl"
+		],
+		"PESSIMISTIC_WRITE (transactions: interactive)": [
+			"PESSIMISTIC_WRITE (con `lambdaorm.gateway.transactions=interactive`)",
+			"PESSIMISTIC_WRITE (com `lambdaorm.gateway.transactions=interactive`)",
+			"PESSIMISTIC_WRITE (mit `lambdaorm.gateway.transactions=interactive`)"
+		],
+		"a value that is not valid": [
+			"un valor que no es válido",
+			"um valor que não é válido",
+			"ein ungültiger Wert"
+		],
+		"a duplicate of the primary key: EntityExistsException": [
+			"una clave primaria repetida: EntityExistsException",
+			"uma chave primária repetida: EntityExistsException",
+			"ein doppelter Primärschlüssel: EntityExistsException"
+		],
+		"no result: NoResultException": [
+			"ningún resultado: NoResultException",
+			"nenhum resultado: NoResultException",
+			"kein Ergebnis: NoResultException"
+		],
+		"several results: NonUniqueResultException": [
+			"varios resultados: NonUniqueResultException",
+			"vários resultados: NonUniqueResultException",
+			"mehrere Ergebnisse: NonUniqueResultException"
+		],
+		"one value": [
+			"un valor",
+			"um valor",
+			"ein Wert"
+		],
+		"several values": [
+			"varios valores",
+			"vários valores",
+			"mehrere Werte"
+		],
+		"entities": [
+			"entidades",
+			"entidades",
+			"Entitäten"
+		],
+		"a value of a relation": [
+			"un valor de una relación",
+			"um valor de uma relação",
+			"ein Wert einer Relation"
+		],
+		"the entities of a JOIN": [
+			"las entidades de un JOIN",
+			"as entidades de um JOIN",
+			"die Entitäten eines JOIN"
+		],
+		"LIKE, with ESCAPE": [
+			"LIKE, con ESCAPE",
+			"LIKE, com ESCAPE",
+			"LIKE, mit ESCAPE"
+		],
+		"IN, a list and a parameter": [
+			"IN, con una lista y con un parámetro",
+			"IN, com uma lista e com um parâmetro",
+			"IN, mit einer Liste und mit einem Parameter"
+		],
+		"an enum": [
+			"un enum",
+			"um enum",
+			"ein Enum"
+		],
+		"an enum as a parameter": [
+			"un enum como parámetro",
+			"um enum como parâmetro",
+			"ein Enum als Parameter"
+		],
+		"an embedded value": [
+			"un valor embebido",
+			"um valor embutido",
+			"ein eingebetteter Wert"
+		],
+		"JOIN of a relation and of a list": [
+			"JOIN de una relación y de una lista",
+			"JOIN de uma relação e de uma lista",
+			"JOIN einer Relation und einer Liste"
+		],
+		"JOIN of a many-to-many": [
+			"JOIN de una muchos a muchos",
+			"JOIN de uma muitos para muitos",
+			"JOIN einer Viele-zu-viele-Relation"
+		],
+		"LEFT JOIN that keeps the rows without the relation, unless the schema has join: left in it": [
+			"LEFT JOIN que conserva las filas sin la relación, salvo que la relación tenga `join: left` en el esquema",
+			"LEFT JOIN que mantém as linhas sem a relação, a não ser que a relação tenha `join: left` no schema",
+			"LEFT JOIN, der die Zeilen ohne die Relation behält, außer wenn die Relation im Schema `join: left` hat"
+		],
+		"JOIN of an entity (not of a relation)": [
+			"JOIN de una entidad (no de una relación)",
+			"JOIN de uma entidade (não de uma relação)",
+			"JOIN einer Entität (nicht einer Relation)"
+		],
+		"two entities in FROM": [
+			"dos entidades en FROM",
+			"duas entidades em FROM",
+			"zwei Entitäten in FROM"
+		],
+		"GROUP BY and HAVING": [
+			"`GROUP BY` y HAVING",
+			"`GROUP BY` e HAVING",
+			"`GROUP BY` und HAVING"
+		],
+		"ASC, DESC, several": [
+			"ASC, DESC, por varios campos",
+			"ASC, DESC, por vários campos",
+			"ASC, DESC, nach mehreren Feldern"
+		],
+		"as a value": [
+			"como un valor",
+			"como um valor",
+			"als Wert"
+		],
+		"LOCATE from a position": [
+			"LOCATE desde una posición",
+			"LOCATE a partir de uma posição",
+			"LOCATE ab einer Position"
+		],
+		"CURRENT_DATE, CURRENT_TIMESTAMP as values": [
+			"CURRENT_DATE, CURRENT_TIMESTAMP como valores",
+			"CURRENT_DATE, CURRENT_TIMESTAMP como valores",
+			"CURRENT_DATE, CURRENT_TIMESTAMP als Werte"
+		],
+		"a date compared with CURRENT_DATE": [
+			"una fecha comparada con CURRENT_DATE",
+			"uma data comparada com CURRENT_DATE",
+			"ein Datum im Vergleich mit CURRENT_DATE"
+		],
+		"a date and time compared with CURRENT_TIMESTAMP": [
+			"una fecha y hora comparada con CURRENT_TIMESTAMP",
+			"uma data e hora comparada com CURRENT_TIMESTAMP",
+			"ein Zeitpunkt im Vergleich mit CURRENT_TIMESTAMP"
+		],
+		"EXTRACT of a date": [
+			"EXTRACT del año, el mes y el día",
+			"EXTRACT do ano, do mês e do dia",
+			"EXTRACT von Jahr, Monat und Tag"
+		],
+		"EXTRACT of a date and time": [
+			"EXTRACT de la hora y los minutos de una fecha y hora",
+			"EXTRACT da hora e dos minutos de uma data e hora",
+			"EXTRACT von Stunde und Minuten eines Zeitpunkts"
+		],
+		"EXTRACT of a time": [
+			"EXTRACT de una hora sin fecha (`LocalTime`)",
+			"EXTRACT de uma hora sem data (`LocalTime`)",
+			"EXTRACT einer Uhrzeit ohne Datum (`LocalTime`)"
+		],
+		"TREAT in WHERE": [
+			"TREAT en WHERE",
+			"TREAT em WHERE",
+			"TREAT in WHERE"
+		],
+		"with a subquery": [
+			"con una subconsulta",
+			"com uma subconsulta",
+			"mit einer Unterabfrage"
+		],
+		"join of a list and of a relation": [
+			"`join` de una lista y de una relación",
+			"`join` de uma lista e de uma relação",
+			"`join` einer Liste und einer Relation"
+		],
+		"value() of a join of a Map": [
+			"`value()` de un `join` de un Map",
+			"`value()` de um `join` de um Map",
+			"`value()` eines `join` einer Map"
+		],
+		"key() of a join of a Map": [
+			"`key()` de un `join` de un Map",
+			"`key()` de um `join` de um Map",
+			"`key()` eines `join` einer Map"
+		],
+		"RIGHT join": [
+			"`join` de tipo RIGHT",
+			"`join` do tipo RIGHT",
+			"`join` vom Typ RIGHT"
+		],
+		"exists, in a query": [
+			"`exists`, en una consulta",
+			"`exists`, numa consulta",
+			"`exists`, in einer Abfrage"
+		],
+		"in a CriteriaDelete or CriteriaUpdate": [
+			"en un CriteriaDelete o CriteriaUpdate",
+			"num CriteriaDelete ou CriteriaUpdate",
+			"in einem CriteriaDelete oder CriteriaUpdate"
+		],
+		"function: one of the database, declared in the schema": [
+			"`function`: una de la base de datos, declarada en el esquema",
+			"`function`: uma do banco de dados, declarada no schema",
+			"`function`: eine der Datenbank, im Schema deklariert"
+		],
+		"treat of a root": [
+			"`treat` de una raíz",
+			"`treat` de uma raiz",
+			"`treat` einer Wurzel"
+		],
+		"of λORM, with the entities they give": [
+			"de λORM, con las entidades que dan",
+			"do λORM, com as entidades que dão",
+			"von λORM, mit den Entitäten, die sie liefern"
+		],
+		"of SQL": [
+			"de SQL",
+			"de SQL",
+			"von SQL"
+		],
+		"a parameter OUT": [
+			"un parámetro OUT",
+			"um parâmetro OUT",
+			"ein Parameter OUT"
+		],
+		"the rows it gives, as entities": [
+			"las filas que da, como entidades",
+			"as linhas que dá, como entidades",
+			"die gelieferten Zeilen als Entitäten"
+		],
+		"the lambdaORM.yaml from the annotations": [
+			"el `lambdaORM.yaml` desde las anotaciones",
+			"o `lambdaORM.yaml` a partir das anotações",
+			"die `lambdaORM.yaml` aus den Annotationen"
+		],
+		"a @OneToOne of both sides": [
+			"una @OneToOne de los dos lados",
+			"uma @OneToOne dos dois lados",
+			"eine @OneToOne von beiden Seiten"
+		],
+		"the column of @OrderColumn of a list of entities": [
+			"la columna de @OrderColumn de una lista de entidades",
+			"a coluna de @OrderColumn de uma lista de entidades",
+			"die Spalte von @OrderColumn einer Liste von Entitäten"
+		],
+		"the column of @MapKeyColumn": [
+			"la columna de @MapKeyColumn",
+			"a coluna de @MapKeyColumn",
+			"die Spalte von @MapKeyColumn"
+		],
+		"the key of @MapsId, when its column has another name": [
+			"la clave de @MapsId, cuando su columna tiene otro nombre",
+			"a chave de @MapsId, quando a sua coluna tem outro nome",
+			"der Schlüssel von @MapsId, wenn seine Spalte anders heißt"
+		],
+		"a @Lob longer than 255": [
+			"un @Lob de más de 255 caracteres",
+			"um @Lob de mais de 255 caracteres",
+			"ein @Lob mit mehr als 255 Zeichen"
+		],
+		"from a script of SQL": [
+			"desde un script de SQL",
+			"a partir de um script de SQL",
+			"aus einem SQL-Skript"
+		],
+		"find with options and with a graph": [
+			"`find` con opciones y con un grafo",
+			"`find` com opções e com um grafo",
+			"`find` mit Optionen und mit einem Graphen"
+		],
+		"getReference of an entity": [
+			"getReference de una entidad",
+			"getReference de uma entidade",
+			"getReference einer Entität"
+		],
+		"a query without SELECT": [
+			"una consulta sin SELECT",
+			"uma consulta sem SELECT",
+			"eine Abfrage ohne SELECT"
+		],
+		"|| of texts": [
+			"|| de textos",
+			"|| de textos",
+			"|| von Texten"
+		],
+		"NULLS FIRST, NULLS LAST (ignored, without an error)": [
+			"`NULLS FIRST`, `NULLS LAST` (se ignoran, sin un error)",
+			"`NULLS FIRST`, `NULLS LAST` (ignorados, sem um erro)",
+			"`NULLS FIRST`, `NULLS LAST` (werden ohne Fehler ignoriert)"
+		]
+	},
+	"features": {
+		"Basic types": [
+			"Basic types",
+			"Tipos básicos",
+			"Tipos básicos",
+			"Einfache Typen"
+		],
+		"Enums (@Enumerated)": [
+			"Enums (@Enumerated)",
+			"Enums (@Enumerated)",
+			"Enums (@Enumerated)",
+			"Enums (@Enumerated)"
+		],
+		"Converters (@Convert)": [
+			"Converters (@Convert)",
+			"Conversores (@Convert)",
+			"Conversores (@Convert)",
+			"Konverter (@Convert)"
+		],
+		"@Transient": [
+			"@Transient",
+			"@Transient",
+			"@Transient",
+			"@Transient"
+		],
+		"Embedded values (@Embedded)": [
+			"Embedded values (@Embedded)",
+			"Valores embebidos (@Embedded)",
+			"Valores embutidos (@Embedded)",
+			"Eingebettete Werte (@Embedded)"
+		],
+		"Generated ids (@GeneratedValue)": [
+			"Generated ids (@GeneratedValue)",
+			"Ids generados (@GeneratedValue)",
+			"Ids gerados (@GeneratedValue)",
+			"Generierte IDs (@GeneratedValue)"
+		],
+		"Composite ids": [
+			"Composite ids",
+			"Ids compuestos",
+			"Ids compostos",
+			"Zusammengesetzte IDs"
+		],
+		"Id taken from a relation (@MapsId)": [
+			"Id taken from a relation (@MapsId)",
+			"Id tomado de una relación (@MapsId)",
+			"Id tomado de uma relação (@MapsId)",
+			"ID aus einer Relation (@MapsId)"
+		],
+		"Relations": [
+			"Relations",
+			"Relaciones",
+			"Relações",
+			"Relationen"
+		],
+		"Collections of values (@ElementCollection)": [
+			"Collections of values (@ElementCollection)",
+			"Colecciones de valores (@ElementCollection)",
+			"Coleções de valores (@ElementCollection)",
+			"Collections von Werten (@ElementCollection)"
+		],
+		"Order of the collections": [
+			"Order of the collections",
+			"Orden de las colecciones",
+			"Ordem das coleções",
+			"Reihenfolge der Collections"
+		],
+		"Maps of entities": [
+			"Maps of entities",
+			"Mapas de entidades",
+			"Mapas de entidades",
+			"Maps von Entitäten"
+		],
+		"Inheritance": [
+			"Inheritance",
+			"Herencia",
+			"Herança",
+			"Vererbung"
+		],
+		"@SecondaryTable": [
+			"@SecondaryTable",
+			"@SecondaryTable",
+			"@SecondaryTable",
+			"@SecondaryTable"
+		],
+		"Access by the getters (@Access)": [
+			"Access by the getters (@Access)",
+			"Acceso por los getters (@Access)",
+			"Acesso pelos getters (@Access)",
+			"Zugriff über die Getter (@Access)"
+		],
+		"EntityManager": [
+			"EntityManager",
+			"EntityManager",
+			"EntityManager",
+			"EntityManager"
+		],
+		"cascade and orphanRemoval": [
+			"cascade and orphanRemoval",
+			"`cascade` y orphanRemoval",
+			"`cascade` e orphanRemoval",
+			"`cascade` und orphanRemoval"
+		],
+		"LAZY and EAGER": [
+			"LAZY and EAGER",
+			"LAZY y EAGER",
+			"LAZY e EAGER",
+			"LAZY und EAGER"
+		],
+		"Entity graphs": [
+			"Entity graphs",
+			"Grafos de entidades",
+			"Grafos de entidades",
+			"Entity Graphs"
+		],
+		"Metamodel": [
+			"Metamodel",
+			"Metamodelo",
+			"Metamodelo",
+			"Metamodell"
+		],
+		"Second-level cache": [
+			"Second-level cache",
+			"Caché de segundo nivel",
+			"Cache de segundo nível",
+			"Second-Level-Cache"
+		],
+		"Transactions (RESOURCE_LOCAL)": [
+			"Transactions (RESOURCE_LOCAL)",
+			"Transacciones (RESOURCE_LOCAL)",
+			"Transações (RESOURCE_LOCAL)",
+			"Transaktionen (RESOURCE_LOCAL)"
+		],
+		"JTA": [
+			"JTA",
+			"JTA",
+			"JTA",
+			"JTA"
+		],
+		"Optimistic locks": [
+			"Optimistic locks",
+			"Bloqueos optimistas",
+			"Bloqueios otimistas",
+			"Optimistische Sperren"
+		],
+		"Pessimistic locks": [
+			"Pessimistic locks",
+			"Bloqueos pesimistas",
+			"Bloqueios pessimistas",
+			"Pessimistische Sperren"
+		],
+		"Callbacks and listeners": [
+			"Callbacks and listeners",
+			"Callbacks y listeners",
+			"Callbacks e listeners",
+			"Callbacks und Listener"
+		],
+		"Bean Validation": [
+			"Bean Validation",
+			"Bean Validation",
+			"Bean Validation",
+			"Bean Validation"
+		],
+		"Exceptions of the specification": [
+			"Exceptions of the specification",
+			"Excepciones de la especificación",
+			"Exceções da especificação",
+			"Ausnahmen der Spezifikation"
+		],
+		"SELECT": [
+			"SELECT",
+			"SELECT",
+			"SELECT",
+			"SELECT"
+		],
+		"WHERE": [
+			"WHERE",
+			"WHERE",
+			"WHERE",
+			"WHERE"
+		],
+		"JOIN": [
+			"JOIN",
+			"JOIN",
+			"JOIN",
+			"JOIN"
+		],
+		"GROUP BY, HAVING and aggregates": [
+			"GROUP BY, HAVING and aggregates",
+			"`GROUP BY`, HAVING y totales",
+			"`GROUP BY`, HAVING e totais",
+			"`GROUP BY`, HAVING und Aggregate"
+		],
+		"ORDER BY and pages": [
+			"ORDER BY and pages",
+			"`ORDER BY` y páginas",
+			"`ORDER BY` e páginas",
+			"`ORDER BY` und Seiten"
+		],
+		"Subqueries": [
+			"Subqueries",
+			"Subconsultas",
+			"Subconsultas",
+			"Unterabfragen"
+		],
+		"Functions of text": [
+			"Functions of text",
+			"Funciones de texto",
+			"Funções de texto",
+			"Textfunktionen"
+		],
+		"Functions of numbers": [
+			"Functions of numbers",
+			"Funciones de números",
+			"Funções de números",
+			"Zahlenfunktionen"
+		],
+		"Functions of dates": [
+			"Functions of dates",
+			"Funciones de fechas",
+			"Funções de datas",
+			"Datumsfunktionen"
+		],
+		"CASE, COALESCE, NULLIF": [
+			"CASE, COALESCE, NULLIF",
+			"CASE, COALESCE, NULLIF",
+			"CASE, COALESCE, NULLIF",
+			"CASE, COALESCE, NULLIF"
+		],
+		"TYPE and TREAT": [
+			"TYPE and TREAT",
+			"TYPE y TREAT",
+			"TYPE e TREAT",
+			"TYPE und TREAT"
+		],
+		"CAST": [
+			"CAST",
+			"CAST",
+			"CAST",
+			"CAST"
+		],
+		"FUNCTION(…): a function of the database, declared in the schema": [
+			"FUNCTION(…): a function of the database, declared in the schema",
+			"`FUNCTION(…)`: una función de la base, declarada en el esquema",
+			"`FUNCTION(…)`: uma função do banco, declarada no schema",
+			"`FUNCTION(…)`: eine Funktion der Datenbank, im Schema deklariert"
+		],
+		"UPDATE and DELETE in bulk": [
+			"UPDATE and DELETE in bulk",
+			"UPDATE y DELETE masivos",
+			"UPDATE e DELETE em massa",
+			"UPDATE und DELETE in Masse"
+		],
+		"@NamedQuery": [
+			"@NamedQuery",
+			"@NamedQuery",
+			"@NamedQuery",
+			"@NamedQuery"
+		],
+		"Predicates": [
+			"Predicates",
+			"Predicados",
+			"Predicados",
+			"Prädikate"
+		],
+		"SELECT, GROUP BY, ORDER BY": [
+			"SELECT, GROUP BY, ORDER BY",
+			"SELECT, `GROUP BY`, `ORDER BY`",
+			"SELECT, `GROUP BY`, `ORDER BY`",
+			"SELECT, `GROUP BY`, `ORDER BY`"
+		],
+		"Joins and fetches": [
+			"Joins and fetches",
+			"`join` y `fetch`",
+			"`join` e `fetch`",
+			"`join` und `fetch`"
+		],
+		"Types of the numbers": [
+			"Types of the numbers",
+			"Tipos de los números",
+			"Tipos dos números",
+			"Typen der Zahlen"
+		],
+		"Functions": [
+			"Functions",
+			"Funciones",
+			"Funções",
+			"Funktionen"
+		],
+		"treat": [
+			"treat",
+			"`treat`",
+			"`treat`",
+			"`treat`"
+		],
+		"CriteriaUpdate and CriteriaDelete": [
+			"CriteriaUpdate and CriteriaDelete",
+			"CriteriaUpdate y CriteriaDelete",
+			"CriteriaUpdate e CriteriaDelete",
+			"CriteriaUpdate und CriteriaDelete"
+		],
+		"Native queries": [
+			"Native queries",
+			"Consultas nativas",
+			"Consultas nativas",
+			"Native Abfragen"
+		],
+		"Stored procedures, declared in the schema": [
+			"Stored procedures, declared in the schema",
+			"Procedimientos, declarados en el esquema",
+			"Procedimentos, declarados no schema",
+			"Prozeduren, im Schema deklariert"
+		],
+		"Schema generation": [
+			"Schema generation",
+			"Generación del esquema",
+			"Geração do schema",
+			"Schemagenerierung"
+		],
+		"EntityManager and its factory": [
+			"EntityManager and its factory",
+			"EntityManager y su fábrica",
+			"EntityManager e a sua fábrica",
+			"EntityManager und seine Factory"
+		],
+		"SchemaManager": [
+			"SchemaManager",
+			"SchemaManager",
+			"SchemaManager",
+			"SchemaManager"
+		],
+		"JPQL": [
+			"JPQL",
+			"JPQL",
+			"JPQL",
+			"JPQL"
+		],
+		"Criteria": [
+			"Criteria",
+			"Criteria",
+			"Criteria",
+			"Criteria"
+		]
+	},
+	"notes": {
+		"basic-types": [
+			"For greater ones, give the column the type `bigint` (`dbType` in the mapping): up to 9 007 199 254 740 991.",
+			"Para mayores, da a la columna el tipo `bigint` (`dbType` en el mapping): hasta 9 007 199 254 740 991.",
+			"Para maiores, dê à coluna o tipo `bigint` (`dbType` no mapping): até 9 007 199 254 740 991.",
+			"Für größere gib der Spalte den Typ `bigint` (`dbType` im Mapping): bis 9 007 199 254 740 991."
+		],
+		"embedded": [
+			"Put the relation in the entity.",
+			"Pon la relación en la entidad.",
+			"Ponha a relação na entidade.",
+			"Setze die Relation in die Entität."
+		],
+		"relations": [
+			"It is null: set it, or read it by its own query in another `EntityManager`.",
+			"Queda en null: asígnala, o léela con su propia consulta en otro `EntityManager`.",
+			"Fica em null: atribua-a, ou leia-a com a sua própria consulta em outro `EntityManager`.",
+			"Sie ist null: setze sie, oder lies sie mit einer eigenen Abfrage in einem anderen `EntityManager`."
+		],
+		"element-collections": [
+			"Use a `List` or a `Set` of an embeddable with the key and the value.",
+			"Usa una `List` o un `Set` de un embebido con la clave y el valor.",
+			"Use uma `List` ou um `Set` de um embutido com a chave e o valor.",
+			"Nimm eine `List` oder ein `Set` eines Embeddable mit Schlüssel und Wert."
+		],
+		"ordered-lists": [
+			"Use `@OrderBy`, or an entity for the link with its position.",
+			"Usa `@OrderBy`, o una entidad para el vínculo con su posición.",
+			"Use `@OrderBy`, ou uma entidade para o vínculo com a sua posição.",
+			"Nimm `@OrderBy` oder eine Entität für die Verknüpfung mit ihrer Position."
+		],
+		"maps": [
+			"Use `@MapKey` or `@MapKeyColumn`.",
+			"Usa `@MapKey` o `@MapKeyColumn`.",
+			"Use `@MapKey` ou `@MapKeyColumn`.",
+			"Nimm `@MapKey` oder `@MapKeyColumn`."
+		],
+		"inheritance": [
+			"It is optional in the specification: use `SINGLE_TABLE` or `JOINED`.",
+			"Es opcional en la especificación: usa `SINGLE_TABLE` o `JOINED`.",
+			"É opcional na especificação: use `SINGLE_TABLE` ou `JOINED`.",
+			"Sie ist in der Spezifikation optional: nimm `SINGLE_TABLE` oder `JOINED`."
+		],
+		"lazy": [
+			"It is read with its entity. With `lambdaorm.gateway.lazyToOne=true` it is not, and it is `null` until a `JOIN FETCH` or a graph reads it.",
+			"Se lee con su entidad. Con `lambdaorm.gateway.lazyToOne=true` no, y es `null` hasta que la lee un `JOIN FETCH` o un grafo.",
+			"É lida com a sua entidade. Com `lambdaorm.gateway.lazyToOne=true` não, e é `null` até que um `JOIN FETCH` ou um grafo a leia.",
+			"Sie wird mit ihrer Entität gelesen. Mit `lambdaorm.gateway.lazyToOne=true` nicht, und sie ist `null`, bis ein `JOIN FETCH` oder ein Graph sie liest."
+		],
+		"second-level-cache": [
+			"Each `EntityManager` reads its own.",
+			"Cada `EntityManager` lee las suyas.",
+			"Cada `EntityManager` lê as suas.",
+			"Jeder `EntityManager` liest seine eigenen."
+		],
+		"jta": [
+			"Use `getTransaction()`, or the `JpaTransactionManager` of Spring.",
+			"Usa `getTransaction()`, o el `JpaTransactionManager` de Spring.",
+			"Use `getTransaction()`, ou o `JpaTransactionManager` do Spring.",
+			"Nimm `getTransaction()` oder den `JpaTransactionManager` von Spring."
+		],
+		"jpql-select": [
+			"Select the entities of `FROM` with a `JOIN FETCH`.",
+			"Pide las entidades de `FROM` con un `JOIN FETCH`.",
+			"Peça as entidades de `FROM` com um `JOIN FETCH`.",
+			"Wähle die Entitäten von `FROM` mit einem `JOIN FETCH`."
+		],
+		"jpql-join": [
+			"Join by the relations of the entity.",
+			"Haz los `JOIN` por las relaciones de la entidad.",
+			"Faça os `JOIN` pelas relações da entidade.",
+			"Verbinde über die Relationen der Entität."
+		],
+		"jpql-text": [
+			"It fails in PostgreSQL.",
+			"Falla en PostgreSQL.",
+			"Falha no PostgreSQL.",
+			"Schlägt in PostgreSQL fehl."
+		],
+		"jpql-dates": [
+			"They fail in PostgreSQL: give today or now as a parameter.",
+			"Fallan en PostgreSQL: pasa la fecha de hoy o la hora actual como parámetro.",
+			"Falham no PostgreSQL: passe a data de hoje ou a hora atual como parâmetro.",
+			"Sie schlagen in PostgreSQL fehl: übergib das heutige Datum oder die aktuelle Zeit als Parameter."
+		],
+		"jpql-cast": [
+			"Convert the value in Java.",
+			"Convierte el valor en Java.",
+			"Converta o valor em Java.",
+			"Wandle den Wert in Java um."
+		],
+		"criteria-join": [
+			"",
+			"",
+			"",
+			""
+		],
+		"criteria-subqueries": [
+			"In JPQL they work.",
+			"En JPQL funcionan.",
+			"Em JPQL funcionam.",
+			"In JPQL funktionieren sie."
+		],
+		"criteria-treat": [
+			"In JPQL it works, in `WHERE`.",
+			"En JPQL funciona, en `WHERE`.",
+			"Em JPQL funciona, em `WHERE`.",
+			"In JPQL funktioniert es, in `WHERE`."
+		],
+		"native-queries": [
+			"The gateway runs no SQL from a client, on purpose.",
+			"El gateway no ejecuta SQL de un cliente, a propósito.",
+			"O gateway não executa SQL de um cliente, de propósito.",
+			"Das Gateway führt absichtlich kein SQL eines Clients aus."
+		],
+		"schema-generation": [
+			"Correct the generated `lambdaORM.yaml` before the push. The scripts of SQL are left out on purpose.",
+			"Corrige el `lambdaORM.yaml` generado antes del push. Los scripts de SQL quedan afuera a propósito.",
+			"Corrija o `lambdaORM.yaml` gerado antes do push. Os scripts de SQL ficam de fora de propósito.",
+			"Korrigiere die erzeugte `lambdaORM.yaml` vor dem Push. SQL-Skripte sind absichtlich ausgelassen."
+		],
+		"v32-schema-manager": [
+			"The schema is the one of the gateway: `dgw push`, `dgw fetch`, `dgw drop`.",
+			"El esquema es el del gateway: `dgw push`, `dgw fetch`, `dgw drop`.",
+			"O schema é o do gateway: `dgw push`, `dgw fetch`, `dgw drop`.",
+			"Das Schema ist das des Gateways: `dgw push`, `dgw fetch`, `dgw drop`."
+		],
+		"v32-jpql": [
+			"",
+			"",
+			"",
+			""
+		],
+		"v32-criteria": [
+			"",
+			"",
+			"",
+			""
+		]
+	},
+	"areas": {
+		"Mapping": [
+			"Mapping",
+			"Mapeo",
+			"Mapeamento",
+			"Mapping",
+			"mapping"
+		],
+		"EntityManager and transactions": [
+			"EntityManager and transactions",
+			"EntityManager y transacciones",
+			"EntityManager e transações",
+			"EntityManager und Transaktionen",
+			"entity-manager"
+		],
+		"JPQL": [
+			"JPQL",
+			"JPQL",
+			"JPQL",
+			"JPQL",
+			"jpql"
+		],
+		"Criteria": [
+			"Criteria",
+			"Criteria",
+			"Criteria",
+			"Criteria",
+			"criteria"
+		],
+		"Native queries, procedures and schema": [
+			"Native queries, procedures and schema",
+			"Consultas nativas, procedimientos y esquema",
+			"Consultas nativas, procedimentos e schema",
+			"Native Abfragen, Prozeduren und Schema",
+			"native-and-schema"
+		],
+		"New in Jakarta Persistence 3.2": [
+			"New in Jakarta Persistence 3.2",
+			"Lo nuevo de Jakarta Persistence 3.2",
+			"O novo do Jakarta Persistence 3.2",
+			"Neu in Jakarta Persistence 3.2",
+			"jpa-32"
+		]
+	},
+	"page": {
+		"title": [
+			"# JPA: what is supported {#jpa-support}",
+			"# JPA: qué está soportado {#jpa-support}",
+			"# JPA: o que é suportado {#jpa-support}",
+			"# JPA: was unterstützt wird {#jpa-support}"
+		],
+		"intro": [
+			"What works and what does not with the [JPA provider](Jpa.md) of λORM, with what to do instead.",
+			"Qué funciona y qué no con el [proveedor de JPA](Jpa.md) de λORM, y qué hacer en cada caso que no funciona.",
+			"O que funciona e o que não com o [provedor JPA](Jpa.md) do λORM, e o que fazer em cada caso que não funciona.",
+			"Was mit dem [JPA-Provider](Jpa.md) von λORM funktioniert und was nicht, und was man stattdessen tun kann."
+		],
+		"measured": [
+			"Each row is a test that runs on a real gateway: {cases} cases with JPA 3.2 and {cases31} with JPA 3.1, with the same result in what both have. Versions: provider {provider}, gateway {gateway}, PostgreSQL 16. Other databases were not tested here.",
+			"Cada fila es una prueba que corre contra un gateway real: {cases} casos con JPA 3.2 y {cases31} con JPA 3.1, con el mismo resultado en lo que tienen en común. Versiones: proveedor {provider}, gateway {gateway}, PostgreSQL 16. Aquí no se probaron otras bases de datos.",
+			"Cada linha é um teste que roda contra um gateway real: {cases} casos com JPA 3.2 e {cases31} com JPA 3.1, com o mesmo resultado no que têm em comum. Versões: provedor {provider}, gateway {gateway}, PostgreSQL 16. Aqui não foram testados outros bancos de dados.",
+			"Jede Zeile ist ein Test gegen ein echtes Gateway: {cases} Fälle mit JPA 3.2 und {cases31} mit JPA 3.1, mit demselben Ergebnis in dem, was beide haben. Versionen: Provider {provider}, Gateway {gateway}, PostgreSQL 16. Andere Datenbanken wurden hier nicht getestet."
+		],
+		"legend": [
+			"**{yes}** features work whole, **{partial}** in part and **{no}** are not there.",
+			"**{yes}** características funcionan completas, **{partial}** en parte y **{no}** no están.",
+			"**{yes}** características funcionam por completo, **{partial}** em parte e **{no}** não estão.",
+			"**{yes}** Funktionen gehen vollständig, **{partial}** teilweise und **{no}** fehlen."
+		],
+		"silent": [
+			"!!! warning \"Two cases that give no error\"\n\n    - A `Long` greater than 2 147 483 647 is written as 2 147 483 647 when its column is `integer`, the default.\n    - `NULLS FIRST` and `NULLS LAST` are ignored: the order is the one of the database.\n\n    Most of the others fail with an error that says what is missing.",
+			"!!! warning \"Dos casos que no dan error\"\n\n    - Un `Long` mayor que 2 147 483 647 se guarda como 2 147 483 647 cuando su columna es `integer`, que es lo predeterminado.\n    - `NULLS FIRST` y `NULLS LAST` se ignoran: el orden es el de la base de datos.\n\n    Casi todos los demás fallan con un error que dice qué falta.",
+			"!!! warning \"Dois casos que não dão erro\"\n\n    - Um `Long` maior que 2 147 483 647 é gravado como 2 147 483 647 quando a sua coluna é `integer`, o padrão.\n    - `NULLS FIRST` e `NULLS LAST` são ignorados: a ordem é a do banco de dados.\n\n    Quase todos os outros falham com um erro que diz o que falta.",
+			"!!! warning \"Zwei Fälle ohne Fehlermeldung\"\n\n    - Ein `Long` über 2 147 483 647 wird als 2 147 483 647 gespeichert, wenn seine Spalte `integer` ist, die Vorgabe.\n    - `NULLS FIRST` und `NULLS LAST` werden ignoriert: die Reihenfolge ist die der Datenbank.\n\n    Fast alle anderen schlagen mit einem Fehler fehl, der sagt, was fehlt."
+		],
+		"times": [
+			"How long it takes, next to Hibernate: [Comparison](Comparison.md).",
+			"Cuánto tarda, al lado de Hibernate: [Comparación](Comparison.md).",
+			"Quanto demora, ao lado do Hibernate: [Comparação](Comparison.md).",
+			"Wie lange es dauert, neben Hibernate: [Vergleich](Comparison.md)."
+		],
+		"head": [
+			"Feature|Supported|What works|What does not",
+			"Característica|Soportado|Qué funciona|Qué no",
+			"Característica|Suportado|O que funciona|O que não",
+			"Funktion|Unterstützt|Was geht|Was nicht"
+		],
+		"yes": [
+			"Yes",
+			"Sí",
+			"Sim",
+			"Ja"
+		],
+		"partial": [
+			"In part",
+			"En parte",
+			"Em parte",
+			"Teilweise"
+		],
+		"no": [
+			"No",
+			"No",
+			"Não",
+			"Nein"
+		],
+		"own": [
+			"The tests are ours, written from the specification, and are in [`jpa/support`](https://github.com/lambda-orm/data-gateway/tree/main/packages/client-java/jpa/support). They are not a certification, and the provider makes no claim of compatibility with Jakarta Persistence.",
+			"Las pruebas son nuestras, escritas a partir de la especificación, y están en [`jpa/support`](https://github.com/lambda-orm/data-gateway/tree/main/packages/client-java/jpa/support). No son una certificación, y el proveedor no se declara compatible con Jakarta Persistence.",
+			"Os testes são nossos, escritos a partir da especificação, e estão em [`jpa/support`](https://github.com/lambda-orm/data-gateway/tree/main/packages/client-java/jpa/support). Não são uma certificação, e o provedor não se declara compatível com o Jakarta Persistence.",
+			"Die Tests sind unsere eigenen, aus der Spezifikation geschrieben, und liegen in [`jpa/support`](https://github.com/lambda-orm/data-gateway/tree/main/packages/client-java/jpa/support). Sie sind keine Zertifizierung, und der Provider erhebt keinen Anspruch auf Kompatibilität mit Jakarta Persistence."
+		]
+	}
+}
