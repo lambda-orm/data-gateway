@@ -483,3 +483,10 @@ details.dg-card summary { cursor: pointer; font-weight: 600; }
 .dg-overview-panel ul + .dg-overview-actions, .dg-overview-panel ol + .dg-overview-actions { margin-top: 12px; }
 .dg-overview-ok { color: var(--ok); }
 .dg-overview-warning { color: #b45309; } .dark .dg-overview-warning { color: #f0b45a; }
+.dg-access { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dg-overview-panel li > div + div, .dg-overview-panel li > .dg-chips + .dg-chips { margin-top: 5px; }
+.dg-overview-panel li .dg-chips { display: flex; }
+.dg-overview-panel .dg-access-read { color: #1d4ed8; background: color-mix(in srgb, #2563eb 14%, transparent); } .dark .dg-overview-panel .dg-access-read { color: #8fb4ff; }
+.dg-overview-panel .dg-access-write { color: #b45309; background: color-mix(in srgb, #d97706 16%, transparent); } .dark .dg-overview-panel .dg-access-write { color: #f0b45a; }
+.dg-app .dg-overview-panel button.dg-chip { cursor: pointer; min-height: 0; padding: 0 8px; font-size: 12px; line-height: inherit; border-radius: 10px; }
+.dg-app .dg-overview-panel button.dg-chip:hover { border-color: var(--accent, #2563eb); }

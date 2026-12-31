@@ -9,7 +9,8 @@ import { AppMenu } from './appMenu'
 import { apiOf, credentialOf, IdeConnection, problemOf, urlOf } from './connections'
 import { ConnectionWizard } from './connectionWizard'
 import { PageTools, useItemActions } from './pageBar'
-import { DashboardConnection, dashboardKey, DASHBOARDS, DashboardsMenu } from './dashboards'
+import type { DashboardConnection } from './dashboardParts'
+import { dashboardKey, DASHBOARDS, DashboardsMenu } from './dashboards'
 import { dashboardsTextsOf } from './dashboardsTexts'
 import { withHelp } from './pageHelp'
 import { ManagementClient, ManagementState, testConnection, missingIn } from './management'
@@ -512,8 +513,9 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 	const dashboardConnections = useMemo(() => connections.map((c): DashboardConnection => ({
 		id: c.id, name: c.name, url: urlOf(c), client: clients.current.get(c.id)?.client, who: whos[c.id], problem: problems[c.id],
 		settings: !!whos[c.id]?.permissions.includes('settings') && !!missing[c.id] && !missing[c.id].includes('settings'),
-		onOpen: () => openOf(`connection:${c.id}`), onSettings: () => openOf(`admin:settings:${c.id}`)
-	})), [connections, whos, problems, missing])
+		onOpen: () => openOf(`connection:${c.id}`), onSettings: () => openOf(`admin:settings:${c.id}`),
+		onOpenUser: security[c.id] ? name => openOf(`admin:user:${c.id}:${name}`) : undefined
+	})), [connections, whos, problems, missing, security])
 	const pages = useMemo(() => withHelp({
 		...Object.fromEntries(DASHBOARDS.map(({ key, title, icon, Page }) => [dashboardKey(key), { title: title(dashboardsTextsOf(locale)), icon, render: () => <Page connections={dashboardConnections} theme={dark ? 'dark' : 'light'} /> }])),
 		preferences: { title: t.preferences, icon: <Settings size={14} aria-hidden="true" />, render: () => <PreferencesPage /> },

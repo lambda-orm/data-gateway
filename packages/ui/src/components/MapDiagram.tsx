@@ -48,6 +48,8 @@ const PALETTES = {
 }
 const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 const MARGIN = 28
+/** the smallest it opens at */
+const READABLE = 0.75
 /** the names of the columns, over them */
 const HEAD = 34
 const TEXT_WIDTH = MAP_BOX.width - 68
@@ -88,25 +90,31 @@ export const MapDiagram: React.FC<MapDiagramProps> = ({ nodes, edges, columns, s
 		const all = canvas.current?.clientWidth ?? 0
 		return all - (canvas.current?.querySelector('.lw-diagram-panel')?.clientWidth ?? 0)
 	}
-	const fit = () => {
+	const chosen = selected ? layout.at.get(selected) : undefined
+	/** the chosen one in what is seen: not under its panel, nor out by any side */
+	const revealed = (v: { k: number, x: number, y: number }) => {
+		const height = canvas.current?.clientHeight ?? 0
+		if (!chosen || !height) return v
+		const within = (start: number, size: number, room: number) => Math.max(MARGIN - start, Math.min(0, room - MARGIN - start - size))
+		return { ...v, x: v.x + within(chosen.x * v.k + v.x, MAP_BOX.width * v.k, free()), y: v.y + within(chosen.y * v.k + v.y, MAP_BOX.height * v.k, height) }
+	}
+	/** the whole of it; as it opens, never so small that it can't be read: a long one goes on below */
+	const fit = (whole = false) => {
 		const width = free()
 		const height = canvas.current?.clientHeight ?? 0
 		if (!width || !height || !shown.length) return
-		const k = Math.min(1.15, Math.max(0.1, Math.min((width - 2 * MARGIN) / box.width, (height - 2 * MARGIN) / box.height)))
-		setView({ k, x: (width - box.width * k) / 2 - box.x * k, y: Math.max(MARGIN, (height - box.height * k) / 2) - box.y * k })
+		const wide = (width - 2 * MARGIN) / box.width
+		const all = Math.min(1.15, wide, (height - 2 * MARGIN) / box.height)
+		const k = Math.max(0.1, whole ? all : Math.max(all, Math.min(READABLE, wide)))
+		const x = (width - box.width * k) / 2 - box.x * k
+		const over = box.height * k + 2 * MARGIN > height + 1
+		setView(v => revealed({ k, x, y: !over ? (height - box.height * k) / 2 - box.y * k : chosen ? v.y + chosen.y * (v.k - k) : MARGIN - box.y * k }))
 	}
-	// shown whole when it is first seen, and while it is being read; once moved by hand, as it was left
+	// as it opens and while it is being read; once moved by hand, as it was left
 	const touched = useRef(false)
 	// (its panel takes room from it)
 	useEffect(() => { if (!touched.current) fit() }, [room, layout, !!panel])
-	// moved by hand: the chosen one is not left under its panel
-	useEffect(() => {
-		if (!touched.current) return
-		const p = selected ? layout.at.get(selected) : undefined
-		if (!p) return
-		const over = (p.x + MAP_BOX.width) * view.k + view.x + MARGIN - free()
-		if (over > 0) setView(v => ({ ...v, x: v.x - over }))
-	}, [selected, !!panel])
+	useEffect(() => { if (chosen) setView(revealed) }, [selected, !!panel])
 
 	const zoomBy = (factor: number, around?: MapPoint) => {
 		touched.current = true
@@ -189,7 +197,7 @@ export const MapDiagram: React.FC<MapDiagramProps> = ({ nodes, edges, columns, s
 			<button type="button" className="lw-tool" aria-label={d.zoomOut} title={d.zoomOut} onClick={() => zoomBy(1 / 1.25)}><Icons.zoomOut size={18} /></button>
 			<span className="lw-zoom" aria-live="polite">{Math.round(view.k * 100)}%</span>
 			<button type="button" className="lw-tool" aria-label={d.zoomIn} title={d.zoomIn} onClick={() => zoomBy(1.25)}><Icons.zoomIn size={18} /></button>
-			<button type="button" className="lw-tool" aria-label={d.fit} title={d.fit} onClick={() => { touched.current = false; fit() }}><Icons.fit size={18} /></button>
+			<button type="button" className="lw-tool" aria-label={d.fit} title={d.fit} onClick={() => { touched.current = true; fit(true) }}><Icons.fit size={18} /></button>
 			<button type="button" className="lw-tool" aria-label={d.outline} title={d.outline} aria-pressed={outline} onClick={() => setOutline(o => !o)}><Icons.outline size={18} /></button>
 			{tools}
 		</span>

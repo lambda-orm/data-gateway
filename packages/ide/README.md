@@ -11,7 +11,9 @@ path) and its credential; what the credential may do (its roles) is shown in the
 
 **Dashboards**, a button of the bar next to the +, has the ones there are; each one opens in a tab. The first is the **Overview**: a diagram with the
 connections, the schemas of each one, their stages and the sources of each stage. The one chosen in it has its summary in a
-panel on the right, which is closed or made wider by its left border. A new one is added to `DASHBOARDS`, in `src/dashboards.tsx`.
+panel on the right, which is closed or made wider by its left border. **Roles** draws the views of each schema and the roles
+of each view: a role says what it reads and writes (with what it extends, its rows and its properties), its permissions in
+the gateway and the users that have it. A new one is added to `DASHBOARDS`, in `src/dashboards.tsx`.
 
 ## How it reaches the gateways
 
