@@ -97,8 +97,8 @@ export interface WorkspaceProps extends Omit<QueryWorkbenchProps, 'initial' | 'o
 	 */
 	connections?: WorkspaceConnection[]
 	/**
-	 * its title and its actions, over the connections; with lead (the menu of the app), they have no root: lead and the
-	 * actions start the bar over the workspace
+	 * its title and its actions, over the connections; with lead (the menu of the app), they have no root: lead
+	 * starts the bar over the workspace, and the actions are with its buttons, after the one that creates
 	 */
 	connectionsHeading?: { title: string, lead?: React.ReactNode, actions?: React.ReactNode }
 	/** what the application can create too, in the + of the bar (an IDE: a new connection) */
@@ -1332,7 +1332,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		<div className={`lw-space lw-${theme}`}>
 			{/* over all: the menu of the app, what is created, what is done with the active tab, its search and its export */}
 			<div className="lw-header lw-general-bar" role="toolbar" aria-label={x.toolbar}>
-				{connectionsHeading?.lead && <span className="lw-bar-lead">{connectionsHeading.lead}{connectionsHeading.actions}</span>}
+				{connectionsHeading?.lead && <span className="lw-bar-lead">{connectionsHeading.lead}</span>}
 				{/* the explorer, and what is created: whatever the tab */}
 				<span className="lw-save lw-save-tools">
 					<button type="button" className="lw-tool" aria-label={collapsed ? x.showExplorer : x.hideExplorer} title={collapsed ? x.showExplorer : x.hideExplorer}
@@ -1352,6 +1352,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 						onQuery={createIn(openers.newQuery)} onScript={scripts ? createIn(openers.newScript) : undefined}
 						onDiagram={createIn(openers.newDiagram)} onPanel={createIn(openers.newPanel)}
 						onPerformanceTest={createRt?.runner ? createIn(openers.newPerformanceTest) : undefined} />
+					{connectionsHeading?.lead && connectionsHeading.actions}
 				</span>
 				<ActionBar fixed actions={activeTab ? actionsOf(activeTab) : {}} saveAll={{ count: unsaved.length, busy: savingAll, run: saveAll }} locale={workbench.locale} />
 				{/* how it is seen, what is imported and exported: always there, before the tools that change with the tab */}

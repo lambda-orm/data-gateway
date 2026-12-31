@@ -459,10 +459,7 @@ details.dg-card summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 720px) { .dg-wizard .dg-form label:not(.dg-check) { grid-template-columns: 1fr; } }
 .lw-page:has(> .dg-wizard) { background: var(--bg); }
 .dg-wizard .dg-advanced > summary { display: list-item; cursor: pointer; }
-/* the dashboards: their button in the bar, and the panel of the overview */
-.dg-dashboards-menu .dg-menu { left: 0; right: auto; }
-.dg-app .lw-general-bar .dg-dashboards-menu .dg-account-button { height: 28px; padding: 2px 8px; border: 0; border-radius: 6px; background: none; }
-.dg-app .lw-general-bar .dg-dashboards-menu .dg-account-button:hover, .dg-app .lw-general-bar .dg-dashboards-menu .dg-account-button[aria-expanded="true"] { background: var(--lw-hover, var(--panel)); }
+/* the panel of the overview (dashboards.tsx) */
 .dg-overview-panel { flex: 1; min-width: 0; box-sizing: border-box; overflow: auto; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 16px; background: var(--bg); color: var(--fg); border-left: 1px solid var(--border); box-shadow: -6px 0 18px rgba(15, 23, 42, .08); font-size: 13px; }
 .dg-overview-panel > * { flex-shrink: 0; }
 .dg-overview-panel > header { display: flex; align-items: center; gap: 10px; }

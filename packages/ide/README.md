@@ -9,7 +9,7 @@ path) and its credential; what the credential may do (its roles) is shown in the
 
 ## Dashboards
 
-**Dashboards**, in the bar, has the ones there are; each one opens in a tab. The first is the **Overview**: a diagram with the
+**Dashboards**, a button of the bar next to the +, has the ones there are; each one opens in a tab. The first is the **Overview**: a diagram with the
 connections, the schemas of each one, their stages and the sources of each stage. The one chosen in it has its summary in a
 panel on the right, which is closed or made wider by its left border. A new one is added to `DASHBOARDS`, in `src/dashboards.tsx`.
 

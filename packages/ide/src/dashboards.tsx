@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Cable, Database, Layers, LayoutDashboard, RefreshCw, Server, X } from 'lucide-react'
-import { MapDiagram, MapNode, MapStatus } from '@lambdaorm/ui'
+import { BarMenu, MapDiagram, MapNode, MapStatus } from '@lambdaorm/ui'
 import { DashboardsTexts, dashboardsTextsOf } from './dashboardsTexts'
 import type { ManagementClient } from './management'
 import { ConnectionInfo, durationOf, idOf, KINDS, overviewOf, Ref, SchemaInfo } from './overview'
 import { settingsTextsOf } from './settingsTexts'
-import { HeaderMenu, usePrefs, Who } from './shared'
+import { usePrefs, Who } from './shared'
 
 /** A connection as the dashboards see it */
 export interface DashboardConnection {
@@ -36,10 +36,9 @@ export const DashboardsMenu: React.FC<{ onOpen: (key: string) => void }> = ({ on
 	const { locale } = usePrefs()
 	const x = dashboardsTextsOf(locale)
 	return (
-		<span className="dg-dashboards-menu">
-			<HeaderMenu label={x.dashboards} name={x.dashboards} icon={<LayoutDashboard size={16} aria-hidden="true" />}
-				items={DASHBOARDS.map(d => ({ label: d.title(x), icon: d.icon, onClick: () => onOpen(dashboardKey(d.key)) }))} />
-		</span>
+		<BarMenu label={x.dashboards} icon={<LayoutDashboard size={18} aria-hidden="true" />} empty={false}>{close =>
+			DASHBOARDS.map(d => <button key={d.key} type="button" role="menuitem" onClick={() => { close(); onOpen(dashboardKey(d.key)) }}>{d.icon} {d.title(x)}</button>)}
+		</BarMenu>
 	)
 }
 
