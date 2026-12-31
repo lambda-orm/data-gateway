@@ -127,6 +127,8 @@ closes the tab; the schema reloads with the new source. If the project can't be 
 
 ### Engine {#unknown-engine}
 
+![The engines](images/ide-source-wizard-engine.png)
+
 The engines λORM was tested with, in cards by pages of 20, 40 or 60. Each one says what it is (relational, documents,
 key-value, search, time series, observability…), its **license** and the type of it (open source; source available, with
 limits; commercial; an open standard), and what is taken from it. The search looks in all of that.

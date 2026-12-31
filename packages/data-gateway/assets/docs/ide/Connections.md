@@ -8,9 +8,26 @@ credential may administer of the gateway) and its **Schemas**, with their tabs s
 Add one connection per gateway and credential you use: a local one, the one of a test environment, the same gateway
 with a credential that only reads and another one that administers.
 
-## A new connection
+## A new connection {#a-new-connection}
 
-The **+** of the [bar](index.md#the-bar) → **New connection**:
+The **+** of the [bar](index.md#the-bar) → **New connection** opens a tab with its steps. Each one can be come back to, and the connection is kept in the last one:
+
+| Step | What it asks |
+| --- | --- |
+| **Gateway** | its name and the address of its `management` |
+| **Access** | the credential. **Test** says who it is: `Connected as admin · data-gateway 9.52.2`, or why it couldn't enter |
+| **Vault** | where the gateway [looks for the values of its variables](../data-gateway/Configuration.md#vault) |
+| **Config repository** | where its [configuration is kept](../data-gateway/Configuration.md#repository) |
+| **Variables** | the ones the configuration and the schemas use, where each one has its value, and the ones that have none |
+| **Summary** | all of it, with the state of its schemas. **Add the connection** keeps it and opens its page |
+
+**Vault**, **Config repository** and **Variables** are the settings of the gateway, not of the connection: what is saved in them stays in it. They are for a
+credential with the action [`settings`](Administration.md#settings); without it, the wizard goes from the access to the summary and says so.
+
+!!! note "Not available yet"
+    The vault and the types of repository other than git need a gateway later than 9.52.2, which isn't published yet.
+
+The first two steps ask:
 
 | Field | What it is |
 | --- | --- |
@@ -28,10 +45,17 @@ needs a public client with PKCE whose redirect URIs take the IDE (`…/oidc-call
 `http://127.0.0.1:*` for the desktop app); the server of the IDE reaches it, so its origin goes in
 `DATA_GATEWAY_IDE_TARGETS` ([Deploying](Deploying.md)).
 
-**Show** shows the key that was typed. **Test** opens a session and closes it at once: `Connected as admin ·
-data-gateway 9.51.0`, or why it couldn't. **Connect** adds the connection and opens its page.
+**Show** shows the key that was typed. A credential that can't enter can be added anyway (**Add it without testing it**), for a gateway that isn't up yet.
 
 ![New connection](images/ide-new-connection.png)
+
+![The access of a new connection](images/ide-connection-access.png)
+
+![The vault of a gateway](images/ide-connection-vault.png)
+
+![The variables](images/ide-connection-variables.png)
+
+![The summary](images/ide-connection-summary.png)
 
 The connection stays in the browser (in the desktop app, in its data); its schemas, workspaces and what is saved in
 them are in the gateway.
@@ -172,9 +196,9 @@ required and whether it can be read now.
 
 ### The tools of its MCP {#mcp}
 
-**Interfaces › AI › MCP** shows what an [AI agent](../ai/index.md) gets from the gateway, in three pages. A combo at the top chooses the
-MCP: the one of the administration or the one of a schema. Each page is a list, as a grid or as cards (**View**), that the
-search box filters.
+**Interfaces › AI › MCP** shows what an [AI agent](../ai/index.md) gets from the gateway. It has a node for each MCP: **Administration**, the one of the
+`management`, and one for each schema. Each one unfolds into its **Connection** (its URLs and the configuration of a client), **Tools**, **Resources** and **Prompts**. These are lists, as a
+grid or as cards (**View**), that the search box filters.
 
 ![The tools of an MCP](images/ide-mcp-tools.png)
 
@@ -190,21 +214,24 @@ search box filters.
 
 ### The endpoints {#tools}
 
-**Interfaces › Endpoints**: where a client reaches the gateway, a page for each transport (**HTTP**, **HTTP SSE**, **WebSocket**, **MCP
-HTTP**). The IDE learns them from the gateway (`GET /transports` of its `management`), or from **Other URLs of its
+**Interfaces › Endpoints**: where a client reaches the gateway, a page for each transport (**HTTP**, **HTTP SSE**, **WebSocket**, **MCP HTTP**, **MCP HTTP SSE**). The IDE learns them from the gateway (`GET /transports` of its `management`), or from **Other URLs of its
 transports**; one that isn't exposed says so.
 
 ![The endpoint of HTTP](images/ide-endpoint-http.png)
 
-![The definition of the WebSocket](images/ide-endpoint-websocket.png)
+![The WebSocket, open in a tab](images/ide-endpoint-websocket.png)
+
+![The MCP of a schema, open in a tab](images/ide-endpoint-mcp.png)
 
 - **Connection:** its URL, how one authenticates, the schemas this credential may use, and an example to copy. For MCP,
   the configuration of a client.
 - **Definition:** the OpenAPI document of **HTTP** and **HTTP SSE**, every method with **Try it out**; the AsyncAPI document of
   **WebSocket**: its servers, its operations and their messages.
-- **Try it** (▶ of the bar), in **WebSocket** and **MCP HTTP**: a **Schema** and **Connect**, then the request (JSON-RPC) with
-  **Send** (Ctrl+Enter) and the messages sent and received (the last 200); in MCP, one of its tools, its arguments and
-  **Call**.
+- **Open in the IDE** opens it in a tab to try it, with the credential of the connection: Swagger of **HTTP** and **HTTP SSE**, the methods of the
+  **WebSocket**, and the tools, resources and prompts of **MCP HTTP** and **MCP HTTP SSE**, each one over its own transport. The filter, **View**, **Execute** and
+  **Clear** are those of the bar.
+- **Open in the browser** opens the same page [that the gateway serves](../data-gateway/Transports.md#pages) in a tab of the browser. It needs a gateway ≥ 9.52.0, and
+  its [`publicUrl`](../data-gateway/Transports.md#pages) when the browser doesn't reach it at the host of the connection.
 
 ### Observability {#observability}
 

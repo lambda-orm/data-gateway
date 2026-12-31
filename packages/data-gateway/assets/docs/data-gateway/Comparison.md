@@ -259,7 +259,7 @@ See [Performance](../Performance.md).
 
 ## Not available yet {#not-yet}
 
-What the Data Gateway (9.51.0) doesn't do yet. A section of the configuration it doesn't support is warned about in its
+What the Data Gateway (9.52.2) doesn't do yet. A section of the configuration it doesn't support is warned about in its
 log when it starts, never silently ignored.
 
 | Area | Not available yet |
@@ -282,3 +282,5 @@ available yet. The [subscriptions](Changes.md#subscriptions) work: each replica 
 
 The Data Gateway fits when several applications, in several languages, and AI agents share one domain over one or
 several databases, with one query language and one set of roles.
+
+How the work splits between the gateway and the services that consume it, and its limits: [Gateway or ORM](GatewayOrOrm.md).

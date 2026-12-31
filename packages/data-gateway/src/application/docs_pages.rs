@@ -431,6 +431,12 @@ pub const PAGES: &[Page] = &[
         text: include_str!("../../assets/docs/data-gateway/Configuration.md"),
     },
     Page {
+        name: "data-gateway/GatewayOrOrm",
+        title: "Gateway or ORM",
+        description: "Two ways for a set of services to reach their data:",
+        text: include_str!("../../assets/docs/data-gateway/GatewayOrOrm.md"),
+    },
+    Page {
         name: "data-gateway/GettingStarted",
         title: "Getting started",
         description: "This guide goes from an empty folder to the northwind database published by a Data Gateway:",
@@ -515,6 +521,12 @@ pub const PAGES: &[Page] = &[
         text: include_str!("../../assets/docs/ide/Connections.md"),
     },
     Page {
+        name: "ide/Dashboards",
+        title: "Dashboards",
+        description: "The connections of the IDE seen as a whole:",
+        text: include_str!("../../assets/docs/ide/Dashboards.md"),
+    },
+    Page {
         name: "ide/Deploying",
         title: "Deploying",
         description: "The gateway serves no UI and answers no CORS.",
@@ -549,6 +561,12 @@ pub const PAGES: &[Page] = &[
         title: "Getting started",
         description: "From nothing to a query, a query written by the wizard and a diagram, on Northwind.",
         text: include_str!("../../assets/docs/ide/GettingStarted.md"),
+    },
+    Page {
+        name: "ide/PerformanceTests",
+        title: "Performance tests",
+        description: "A performance test runs queries and scripts that already exist, many at once, and says how long they take, how many go through per second and whether they keep the limits you set.",
+        text: include_str!("../../assets/docs/ide/PerformanceTests.md"),
     },
     Page {
         name: "ide/Plan",

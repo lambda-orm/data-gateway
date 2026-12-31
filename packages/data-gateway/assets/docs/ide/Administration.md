@@ -280,12 +280,14 @@ one opens read only, with the colours of its type.
 
 ## Settings of the gateway {#settings}
 
-**Administration → Settings**, with the action `settings` (the gateway 9.47.0), in five tabs:
+**Administration → Settings**, with the action `settings` (the gateway 9.47.0), in six tabs:
 
 - **Information:** its version, where its configuration is, its schemas, and what waits for the next start.
 - **Config:** the `data-gateway.config.yaml`, with the folder of each schema. It is checked before it is written. It needs `roles` too.
-- **Repository:** the git repository where the configuration is kept: its address, branch and folder, and the variable with its
-  token. **Test** says whether it answers.
+- **Config repository:** where the [configuration is kept](../data-gateway/Configuration.md#repository): its type, how it is reached, and whether each file is kept compressed
+  and encrypted. **Test** says whether it answers, and whether the configuration is there.
+- **Vault:** where the [values of the variables](../data-gateway/Configuration.md#vault) are looked for first: its type, its address and how the gateway enters. **Test** says the names of its
+  variables, never their values.
 - **Persist:** [where the administration is kept](Connections.md#persist); it needs `roles` or `persist`, not `settings`.
 - **Actions**, over all the files, those of the administration and those of each schema. They need `roles` too:
 
@@ -298,6 +300,18 @@ one opens read only, with the colours of its type.
 
 Pull, push and upload show first which files change; nothing is written until it is confirmed. What is and isn't in these files, in
 [the settings of the gateway](../data-gateway/Admin.md#settings).
+
+The credentials of the repository and of the vault are written as a variable (`$GIT_TOKEN`), never their value. What the deployment gives (`DATA_GATEWAY_REPOSITORY_*`,
+`DATA_GATEWAY_VAULT_*`) is only seen here: each tab says which of the two is the case. **First start of a gateway**, at the end of both, has those variables written
+from what is filled in, to copy them to the deployment of a [gateway without files](../data-gateway/Configuration.md#start-from-the-repository).
+
+!!! note "Not available yet"
+    The tab **Vault**, the types of repository other than git, their compression and encryption, and the start from the repository need a gateway later than
+    9.52.2, which isn't published yet.
+
+![The repository of the configuration](images/ide-settings-repository.png)
+
+![The vault](images/ide-settings-vault.png)
 
 ## Storages {#storages}
 
@@ -339,12 +353,21 @@ written by hand too).
 
 ## New schema, remove a schema {#new-schema-remove-a-schema}
 
-With `schema.admin`, the **+** of the bar → **New schema**: its **Route** (`sales/v1`), **Name** and
-**Description**, starting from **an empty schema** or **a copy of** another one: `Schema sales/v1 created: it starts in
-a moment`. A gateway whose schema is at the root (`/`) serves only that one.
+With `schema.admin`, the **+** of the bar → **New schema** opens a tab with its steps:
 
-An empty schema gets its sources and entities with the [wizard of a new source](SourceWizard.md): from a product λORM
-knows, from a database that already exists or from a REST API.
+| Step | What it asks |
+| --- | --- |
+| **Schema** | its **Route** (`sales/v1`), its **Name** and its **Description** |
+| **Start from** | **A database or a known product**, **A copy of another schema** or **Empty** |
+| **Source** | only for the first one: the steps of the [wizard of a new source](SourceWizard.md), to its review |
+| **Summary** | what was created: its state, entities, sources, stages, views and variables. **Open the schema** opens its tab |
+
+The schema is created with **Create and continue**, before its source: **Later** leaves the source for another time, and the summary offers to add it.
+A gateway whose schema is at the root (`/`) serves only that one.
+
+![A new schema: what it starts from](images/ide-schema-wizard.png)
+
+![The summary of the new schema](images/ide-schema-wizard-summary.png)
 
 **Delete**, in the bar, of a schema (or the 🗑 of a schema that didn't start) removes it, after typing its route:
 its workspace goes to `.trash` of the volume, nothing is deleted, and its tabs close.

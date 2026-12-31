@@ -15,7 +15,7 @@ It comes in two ways, the same app and the same version:
 - **The web IDE**, the image [`flaviorita/data-gateway-ide`](https://hub.docker.com/r/flaviorita/data-gateway-ide),
   deployed next to the gateways and used from the browser ([In a container](#in-a-container)).
 
-The current version is **1.49.0** ([Download](Download.md), [what is new](https://github.com/lambda-orm/data-gateway/blob/main/packages/ide/CHANGELOG.md)). It works with the Data Gateway
+The current version is **1.51.0** ([Download](Download.md), [what is new](https://github.com/lambda-orm/data-gateway/blob/main/packages/ide/CHANGELOG.md)). It works with the Data Gateway
 (image `flaviorita/data-gateway`); the [wizard of a new source](SourceWizard.md) and the diagram of a stage need
 data-gateway ≥ 9.38.0.
 
@@ -29,6 +29,7 @@ data-gateway ≥ 9.38.0.
 | [Getting started](GettingStarted.md) | from the first connection to a query, a query of the wizard and a diagram, on Northwind |
 | [Connections](Connections.md) | a connection to a gateway, its credential, and its administration: users, roles, sessions, where the state is kept, the tools of its MCP and its endpoints |
 | [Explorer](Explorer.md) | the tree of the connections and their schemas, its filter, the tabs |
+| [Dashboards](Dashboards.md) | the connections in a diagram: their schemas, stages and sources, and who may do what: their views, roles and users |
 | [Entities](Entities.md) | the view of an entity: properties, relations, keys, constraints, its rows, its diagram and its history |
 | [Sources](Sources.md) | the view of a source: its connection (a form by dialect, a variable or JSON) and **Test**, its tables, the diagram of its database compared with the model, push, pull and drop on it alone |
 | [New source](SourceWizard.md) | the wizard that adds a source: from a known product, any other database or a REST API, choosing its entities and properties |
@@ -37,6 +38,7 @@ data-gateway ≥ 9.38.0.
 | [Diagrams](Diagrams.md) | the diagrams of the domain: saved, edited, undone, filtered, the fields and relations of each box, the descriptions, exported |
 | [Application](Application.md) | the projects of the application: their queries, scripts, listeners, tasks and functions, their forms, tests and names, the help of the editors |
 | [Workbench](Projects.md) | projects, folders, saved queries, scripts, diagrams and panels; where they are kept, export and import |
+| [Performance tests](PerformanceTests.md) | tests that run saved queries and scripts, many at once, with their limits, live and with their reports |
 | [Administration](Administration.md) | the schemas edited from the IDE: their tabs, YAML and forms, stages and their commands, mappings, views and roles, variables, code, history, new schemas |
 | [Deploying](Deploying.md) | the web IDE in a container, its targets, where it runs and how it reaches a gateway |
 | [In your own application](Embedding.md) | the components of `@lambdaorm/ui` in a React application |
@@ -65,12 +67,13 @@ don't apply to it are disabled. When they don't fit, it takes a second line.
 | **λORM Data Gateway ▾** | the menu of the app: **Preferences**, **Wiki** (this documentation, in the language of the IDE), **Update** and **About** |
 | ◫ | shows or hides the explorer |
 | **+** | creates: a connection, a schema and, in the schema of the active tab, anything of its administration, application, domain, infrastructure and workbench. Only what the credential may write is there |
+| **Dashboards** | the [dashboards](Dashboards.md) of the connections: **Overview** and **Roles** |
 | edit, save (Ctrl+S), save as…, save all, cancel, rename, delete | of what the tab shows: a query, a diagram, an element of the schema, a user… |
 | undo, redo | of what is being edited |
 | copy, format, wizard | with a query |
-| the tools of a diagram | select, move, zoom, filter… ([Diagrams](Diagrams.md#in-a-diagram)) |
 | **View** (the eye) | how what the tab shows is seen: a list as a grid or as cards, the detail and the arrangement of a diagram, the form of a result |
 | **Import**, **Export** | what the tab can take in or be saved as: the YAML of an element, a text, a diagram as an image, a result, the rows of an entity, the workbench of the schemas |
+| the tools of a diagram | select, move, zoom, filter… ([Diagrams](Diagrams.md#in-a-diagram)) |
 | **the search box** | looks in what the tab shows: the entities of a diagram, the rows of a list, or the text of a query, a script or a YAML (Enter and Shift+Enter go through the matches) |
 | **Help** (?) | the pages of this wiki about what the tab shows: how it is done in the IDE, and what it is in λORM |
 

@@ -30,7 +30,8 @@ connection**:
 | **Authentication** | **API key**, **Header** `X-Api-Key`, **Key** `reader-demo-key` |
 | **Remember the key in this browser** | ticked, so it is not asked again |
 
-**Test** says who the key is and the version of the gateway; **Connect** adds the connection.
+The address is the first step, **Gateway**, and the key the second, **Access**: **Test** says who the key is and the version of the gateway. **Next** goes on to the summary, where
+**Add the connection** keeps it. A key that administers the gateway has [more steps](Connections.md#a-new-connection).
 
 ![New connection](images/ide-new-connection.png)
 

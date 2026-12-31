@@ -213,16 +213,16 @@ which of them may write.
 
 Besides the MCP of each schema, the transport `management` (the API of the IDE) has its own, `POST /admin/mcp`, with
 the `admin_*` tools over every workspace. It needs **a session** of management (`POST /sessions` with the key, then the
-header `X-Data-Gateway-Session`; a browser's WebSocket, the subprotocol `lambdaorm.session.<token>`), which a client configured with a fixed header can't open: for an agent, the tools of
+header `X-Data-Gateway-Session`), which a client configured with a fixed header can't open: for an agent, the tools of
 work of the schema do the same over the key. Those that write need `mcp.adminWrites: true`.
 
-It is reached by three transports, all on the port of `management` and always on:
+It is reached by three transports, all on the port of `management` and always on (the last two since 9.52.0):
 
 | Transport | Route |
 | --- | --- |
 | Streamable HTTP | `POST /admin/mcp` |
 | HTTP+SSE (MCP 2024-11-05) | `GET /admin/sse`, whose first event names where to POST the messages (`/admin/messages?sessionId=…`) |
-| WebSocket | `ws://…/admin/mcp` |
+| WebSocket | `ws://…/admin/mcp`; a browser sends its session in the subprotocol `lambdaorm.session.<token>` |
 
 A connection that stays open lives as long as its session: each message renews it, and when it ends (its logout, its
 revocation, its inactivity) the stream ends and the WebSocket closes with the code 4401. Those open at once are limited by
