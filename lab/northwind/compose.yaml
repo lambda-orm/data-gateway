@@ -1,0 +1,66 @@
+# Northwind with CQRS (README.md): written in Oracle, MariaDB and MongoDB, read from PostgreSQL. ./lab.sh up
+# It is seen in the IDE of the lab TPC-H (../tpch/vault.sh).
+name: lambdaorm-northwind
+services:
+  oracle:
+    image: gvenzl/oracle-free:23-slim-faststart
+    environment: { ORACLE_PASSWORD: northwind, APP_USER: northwind, APP_USER_PASSWORD: northwind }
+    volumes: ["oracle:/opt/oracle/oradata"]
+    healthcheck: { test: ["CMD", "healthcheck.sh"], interval: 3s, timeout: 10s, retries: 60 }
+  mariadb:
+    image: mariadb:11.8
+    environment: { MARIADB_DATABASE: northwind, MARIADB_USER: northwind, MARIADB_PASSWORD: northwind, MARIADB_ROOT_PASSWORD: northwind }
+    volumes: ["mariadb:/var/lib/mysql"]
+    healthcheck: { test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"], interval: 2s, retries: 45 }
+  insights:
+    image: postgres:17
+    environment: { POSTGRES_DB: insights, POSTGRES_USER: northwind, POSTGRES_PASSWORD: northwind }
+    volumes: ["insights:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "northwind", "-d", "insights"], interval: 2s, retries: 45 }
+  # a replica set of one: its transactions need it
+  mongodb:
+    image: mongo:7.0
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    volumes: ["mongodb:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongodb:27017' }] }) }; if (!db.hello().isWritablePrimary) quit(1)"]
+      interval: 3s
+      timeout: 10s
+      retries: 40
+  data-gateway:
+    # the one of `../tpch/vault.sh build` and the client of Oracle: ./lab.sh makes it
+    image: lambdaorm-lab/data-gateway:oracle
+    build: { context: ., dockerfile: gateway.Dockerfile }
+    # its configuration and its workspace are copied the first time: what is changed from the IDE isn't written here
+    command:
+      - sh
+      - -c
+      - |
+        [ -e /config/data-gateway.config.yaml ] || cp /lab/data-gateway.config.yaml /config/
+        [ -e /workspace/northwind ] || cp -r /lab/workspace/northwind /workspace/
+        exec data-gateway
+    # only where the vault of the labs is and the token that reads secret/northwind: ../vault/vault.py load northwind
+    env_file: ["${LAB_VAULT_DIR:-${HOME}/.config/data-gateway-lab}/northwind.vault.env"]
+    networks: [default, labs-vault]
+    volumes:
+      - ./data-gateway.config.yaml:/lab/data-gateway.config.yaml:ro
+      - ./workspace:/lab/workspace:ro
+      - config:/config
+      - workspace:/workspace
+    ports:
+      - 127.0.0.1:19791:9291
+      - 127.0.0.1:19792:9292
+      - 127.0.0.1:19793:9293
+      - 127.0.0.1:19794:9294
+    depends_on:
+      mariadb: { condition: service_healthy }
+      insights: { condition: service_healthy }
+      oracle: { condition: service_healthy }
+      mongodb: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9292'"]
+      interval: 3s
+      retries: 20
+volumes: { oracle: , mariadb: , insights: , mongodb: , config: , workspace: }
+networks:
+  labs-vault: { name: lambdaorm-labs-vault, external: true }

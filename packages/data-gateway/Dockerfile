@@ -26,6 +26,8 @@ COPY --from=build /usr/local/bin/data-gateway /usr/local/bin/data-gateway
 # the license of the gateway, and those of what the image has of others (Oracle's, in its folder too: BASIC_LICENSE)
 COPY LICENSE THIRD_PARTY_NOTICES.md THIRD_PARTY_LICENSES.txt /licenses/
 RUN cp /opt/oracle/instantclient_19_18/BASIC_LICENSE /licenses/ORACLE_INSTANT_CLIENT_LICENSE.txt
+# the volumes of who runs it: it writes there what it brings from the repository of its configuration (docs/SETTINGS.md)
+RUN mkdir -p /config /workspace && chown 1000:1000 /config /workspace
 # The configuration is mounted, never baked in; no EXPOSE: the ports exist only in it.
 ENV DATA_GATEWAY_CONFIG_PATH=/config/data-gateway.config.yaml
 VOLUME ["/workspace", "/config"]

@@ -27,5 +27,6 @@ pub mod tool_catalog;
 pub mod tool_examples;
 pub mod tool_outputs;
 pub mod transactions;
+pub mod vault;
 pub mod work_tools;
 pub mod yaml_merge;

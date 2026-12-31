@@ -369,61 +369,6 @@ export const DiagramDialog: React.FC<{
 	)
 }
 
-export interface NewSchemaTexts { title: string, route: string, routeHint: string, startFrom: string, empty: string, copyOf: string, create: string, cancel: string, name: string, description: string, rootTaken: string }
-
-/** A new schema: its route and what it starts from (empty, or a copy of another one) */
-export const NewSchemaDialog: React.FC<{
-	texts: NewSchemaTexts
-	schemas: string[]
-	theme?: 'light' | 'dark'
-	/** a text it throws is shown and the dialog stays */
-	onSubmit: (value: { path: string, copyOf?: string, name?: string, description?: string }) => Promise<void>
-	onClose: () => void
-}> = ({ texts, schemas, theme, onSubmit, onClose }) => {
-	const [path, setPath] = useState('')
-	const [copyOf, setCopyOf] = useState('')
-	const [name, setName] = useState('')
-	const [description, setDescription] = useState('')
-	// a schema at the root is the only one the gateway serves: the others would be under its routes
-	const rootTaken = schemas.includes('')
-	const [error, setError] = useState<string>()
-	const [busy, setBusy] = useState(false)
-	const send = async (e: React.FormEvent) => {
-		e.preventDefault()
-		setBusy(true)
-		try {
-			await onSubmit({ path: path.trim(), copyOf: copyOf === '' ? undefined : copyOf, name: name.trim() || undefined, description: description.trim() || undefined })
-			onClose()
-		} catch (err: any) {
-			setError(err?.message ?? String(err))
-		} finally {
-			setBusy(false)
-		}
-	}
-	return (
-		<Modal title={texts.title} onClose={onClose} theme={theme}>
-			<form className="lw-form" onSubmit={send}>
-				<label>{texts.route}<input aria-label="route" value={path} placeholder="sales/v1" onChange={e => { setPath(e.target.value); setError(undefined) }} maxLength={200} /></label>
-				<small className="lw-type">{texts.routeHint}</small>
-				<label>{texts.name}<input aria-label={texts.name} value={name} onChange={e => setName(e.target.value)} maxLength={200} /></label>
-				<label>{texts.description}<textarea aria-label={texts.description} rows={3} value={description} onChange={e => setDescription(e.target.value)} /></label>
-				<label>{texts.startFrom}
-					<select aria-label="start from" value={copyOf} onChange={e => setCopyOf(e.target.value)}>
-						<option value="">{texts.empty}</option>
-						{schemas.map(s => <option key={s} value={s}>{texts.copyOf.replace('{name}', s || '/')}</option>)}
-					</select>
-				</label>
-				{rootTaken && <div className="lw-notice" role="alert">{texts.rootTaken}</div>}
-				{error && <div className="lw-notice" role="alert">{error}</div>}
-				<div className="lw-form-actions">
-					<button type="button" onClick={onClose}>{texts.cancel}</button>
-					<button type="submit" className="lw-primary" disabled={busy || path.trim() === '' || rootTaken}>{texts.create}</button>
-				</div>
-			</form>
-		</Modal>
-	)
-}
-
 /** Removes a schema only once its route is typed again */
 export const RemoveSchemaDialog: React.FC<{
 	title: string

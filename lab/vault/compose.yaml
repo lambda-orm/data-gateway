@@ -1,0 +1,20 @@
+# The vault of the labs: HashiCorp Vault with its data on disk. `./vault.py up` starts and opens it (README.md)
+name: lambdaorm-labs-vault
+services:
+  vault:
+    image: ${VAULT_IMAGE:-hashicorp/vault:latest}
+    command: ["server"]
+    cap_add: [IPC_LOCK]
+    environment:
+      # without TLS: it is only seen from this machine and from the network of the labs
+      VAULT_LOCAL_CONFIG: >-
+        {"ui": true, "disable_mlock": true, "api_addr": "http://labs-vault:8200", "cluster_addr": "http://labs-vault:8201",
+        "storage": {"raft": {"path": "/vault/file", "node_id": "labs"}},
+        "listener": [{"tcp": {"address": "0.0.0.0:8200", "tls_disable": true}}]}
+    ports: ["127.0.0.1:${VAULT_PORT:-18201}:8200"]
+    volumes: ["data:/vault/file"]
+    networks: { labs: { aliases: [labs-vault] } }
+volumes:
+  data:
+networks:
+  labs: { name: lambdaorm-labs-vault }

@@ -12,24 +12,27 @@ use std::sync::Arc;
 use lambdaorm_data_gateway::application::access::{AccessAdmin, AccessStore, MemoryAccessStore, StateDescription};
 use lambdaorm_data_gateway::application::admin::UiStateStore;
 use lambdaorm_data_gateway::application::admin::settings::SettingsFile;
-use lambdaorm_data_gateway::application::admin::{AdminService, SchemaMaker, Workspaces};
+use lambdaorm_data_gateway::application::admin::{
+    AdminService, SchemaMaker, Workspaces, load_from_repository, open_vault,
+};
 use lambdaorm_data_gateway::application::catalog::Catalog;
 use lambdaorm_data_gateway::application::commands::CommandService;
 use lambdaorm_data_gateway::application::schemas::{Directory, ServedSchema};
 use lambdaorm_data_gateway::application::sessions::{MemorySessionStore, SessionService, SessionStore};
 use lambdaorm_data_gateway::application::settings::{Secrets, Settings, value_of};
 use lambdaorm_data_gateway::domain::config::{Config, SchemaConfig, read_config};
-use lambdaorm_data_gateway::infrastructure::git::Git;
 use lambdaorm_data_gateway::infrastructure::http::HttpTransport;
 use lambdaorm_data_gateway::infrastructure::loader::{SchemaDescriptor, environment, resolve, settings_of};
 use lambdaorm_data_gateway::infrastructure::log;
 use lambdaorm_data_gateway::infrastructure::mcp_http::McpHttpTransport;
 use lambdaorm_data_gateway::infrastructure::mcp_websocket::McpWebSocketTransport;
+use lambdaorm_data_gateway::infrastructure::repositories::Repositories;
 use lambdaorm_data_gateway::infrastructure::secret_files::SecretFiles;
 use lambdaorm_data_gateway::infrastructure::state::{
     OrmAccessStore, OrmSessionStore, OrmState, OrmUiStates, system_schema_text,
 };
 use lambdaorm_data_gateway::infrastructure::telemetry;
+use lambdaorm_data_gateway::infrastructure::vaults::KnownVaults;
 use lambdaorm_data_gateway::infrastructure::web::{Gateway, serve};
 use lambdaorm_data_gateway::infrastructure::websocket::WebSocketTransport;
 
@@ -42,6 +45,8 @@ struct Prepared {
     schemas: Vec<SchemaDescriptor>,
     settings: Arc<Settings>,
     file: PathBuf,
+    /// what the start from a repository did
+    from: Option<serde_json::Value>,
 }
 
 /// The configuration and its schemas, read before the runtime starts: the variables of the workspaces go into the
@@ -51,16 +56,32 @@ fn prepare() -> Result<Prepared, Vec<String>> {
         .ok()
         .filter(|p| !p.is_empty())
         .unwrap_or_else(|| DEFAULT_CONFIG_PATH.into());
-    let text = std::fs::read_to_string(&location).map_err(|_| {
-        vec![format!(
-            "configuration file not found: {location} (mount it, or set DATA_GATEWAY_CONFIG_PATH)"
-        )]
-    })?;
     // the secrets of the deployment, before the rest: they win over the environment, that can't change while it runs
     let secrets = SecretFiles::of_environment()
         .map_err(|e| vec![e])?
         .map(|files| Arc::new(files) as Arc<dyn Secrets>);
-    let settings = Settings::new(secrets);
+    let settings = Settings::new(secrets).with_vaults(Arc::new(KnownVaults));
+    // the configuration of the repository goes to its place before it is read; this runtime starts no thread, and ends here
+    let from = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| vec![e.to_string()])?
+        .block_on(async {
+            let file = std::path::Path::new(&location);
+            // first what the others may need: the credential of the repository is a variable
+            open_vault(file, &settings)
+                .await
+                .map_err(|e| format!("the variables: {}", e.message))?;
+            load_from_repository(file, &settings, &Repositories)
+                .await
+                .map_err(|e| format!("the configuration of the repository: {}", e.message))
+        })
+        .map_err(|e| vec![e])?;
+    let text = std::fs::read_to_string(&location).map_err(|_| {
+        vec![format!(
+            "configuration file not found: {location} (mount it, set DATA_GATEWAY_CONFIG_PATH, or start from a repository with DATA_GATEWAY_REPOSITORY_URL)"
+        )]
+    })?;
     let raw: serde_json::Value =
         serde_yaml_ng::from_str(&text).map_err(|e| vec![format!("the configuration is not YAML: {e}")])?;
     settings.apply(&raw)?;
@@ -91,6 +112,7 @@ fn prepare() -> Result<Prepared, Vec<String>> {
         schemas,
         settings: Arc::new(settings),
         file: PathBuf::from(location),
+        from,
     })
 }
 
@@ -197,9 +219,11 @@ fn admin_service(
     catalog: &Arc<Catalog>,
     settings: &Arc<Settings>,
     file: PathBuf,
+    from: Option<serde_json::Value>,
 ) -> AdminService {
-    let admin = AdminService::new(Arc::clone(directory), Arc::clone(catalog), config.admin.clone())
-        .with_settings(SettingsFile::new(file, Arc::clone(settings), Arc::new(Git)));
+    let mut own = SettingsFile::new(file, Arc::clone(settings), Arc::new(Repositories));
+    own.from = from;
+    let admin = AdminService::new(Arc::clone(directory), Arc::clone(catalog), config.admin.clone()).with_settings(own);
     let settings = Arc::clone(settings);
     let Some(root) = config.orm.workspace_path.as_deref() else {
         return admin;
@@ -267,6 +291,7 @@ async fn run(prepared: Prepared) -> ExitCode {
         schemas: descriptors,
         settings,
         file,
+        from,
     } = prepared;
     let config = Arc::new(config);
     let catalog = Arc::new(Catalog::new(
@@ -312,8 +337,16 @@ async fn run(prepared: Prepared) -> ExitCode {
         log::info(&format!(
             "the secrets of {place} are followed: a schema is loaded again when one it uses changes"
         ));
-        directory.spawn_follow_secrets(SECRETS_EVERY);
     }
+    if let Some(vault) = settings.vault() {
+        log::info(&format!(
+            "the variables of the vault {} are followed: a schema is loaded again when one it uses changes",
+            vault.place()
+        ));
+    }
+    // also without them: a vault may be set while it runs
+    directory.spawn_follow_secrets(SECRETS_EVERY);
+    settings.spawn_follow_vault();
     let mut ui_states: Option<Arc<dyn UiStateStore>> = None;
     let mut access: Option<Arc<AccessAdmin>> = None;
     let sessions = match &config.transports.management {
@@ -353,7 +386,7 @@ async fn run(prepared: Prepared) -> ExitCode {
         directory: Arc::clone(&directory),
         catalog: Arc::clone(&catalog),
         admin: Arc::new({
-            let admin = admin_service(&config, &directory, &catalog, &settings, file);
+            let admin = admin_service(&config, &directory, &catalog, &settings, file, from);
             let admin = match ui_states {
                 Some(store) => admin.with_ui_states(store),
                 None => admin,

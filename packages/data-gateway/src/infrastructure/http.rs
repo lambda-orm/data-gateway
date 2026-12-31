@@ -1106,8 +1106,19 @@ async fn settings(admin: &AdminService, req: &Req, who: &Principal, method: &Met
             Err(error) => Err(error),
         },
         (&Method::DELETE, ["repository"]) => admin.put_settings_repository(who, &Value::Null).await,
+        (&Method::POST, ["repository", "key"]) => admin.new_repository_key(who),
         (&Method::POST, ["repository", "test"]) => match body() {
             Ok(b) => admin.test_settings_repository(who, &b).await,
+            Err(error) => Err(error),
+        },
+        (&Method::GET, ["vault"]) => admin.settings_vault(who),
+        (&Method::PUT, ["vault"]) => match body() {
+            Ok(b) => admin.put_settings_vault(who, &b).await,
+            Err(error) => Err(error),
+        },
+        (&Method::DELETE, ["vault"]) => admin.put_settings_vault(who, &Value::Null).await,
+        (&Method::POST, ["vault", "test"]) => match body() {
+            Ok(b) => admin.test_settings_vault(who, &b).await,
             Err(error) => Err(error),
         },
         (&Method::GET, ["download"]) => match admin.download_config(who) {

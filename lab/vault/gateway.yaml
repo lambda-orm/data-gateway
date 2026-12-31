@@ -1,0 +1,10 @@
+# Added to the compose of a lab, its `data-gateway` takes the variables from the vault of the labs:
+#   LAB=tpch docker compose -f compose.yaml -f ../vault/gateway.yaml up -d
+services:
+  data-gateway:
+    env_file:
+      # where the vault is and the token that only reads secret/<lab>: `./vault.py load <lab>` writes it
+      - "${LAB_VAULT_DIR:-${HOME}/.config/data-gateway-lab}/${LAB:?the name of the lab}.vault.env"
+    networks: [default, labs-vault]
+networks:
+  labs-vault: { name: lambdaorm-labs-vault, external: true }

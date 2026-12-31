@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { BackupCompression, CodeEditor, CompressionSelect, compressionOf, compressionText, isCompression, StorageFields } from '@lambdaorm/ui'
 import { Download, FolderTree, GitPullRequestArrow, Info, Lock, PlugZap, Plus, RefreshCw, Trash2, Upload, UploadCloud } from 'lucide-react'
 import { PersistConnectionPage, PersistPage, StateConfigPage } from './administration'
 import { ManagementClient } from './management'
 import { PageTools, useItemActions } from './pageBar'
-import { settingsTextsOf } from './settingsTexts'
+import { call, Field, fill, Said, Tested, useRead, useTexts, useVariableNames, useWork, Variable, Variables, VaultState, Written } from './settingsShared'
+import { RepositoryTab, VaultTab } from './settingsSources'
 import { usePrefs } from './shared'
 
 /*
@@ -20,93 +21,26 @@ interface Information {
 	writable: boolean
 	workspacePath?: string | null
 	secrets?: string | null
+	vault?: VaultState | null
 	storages: number
-	repository?: { url: string, branch: string, folder?: string | null } | null
+	/** started: where the configuration came from when the gateway started, if it starts from the repository */
+	repository?: { place?: string, writable?: boolean, url: string, branch: string, folder?: string | null, started?: { from: 'repository' | 'copy', reason?: string } | null } | null
 	schemas: { path: string, status: string, file: string }[]
 	restart: string[]
 	plainSecrets: string[]
 }
 
-type Written = Record<string, unknown>
 interface StoragePath { name: string, path: string, encryption?: unknown, compression?: unknown }
 interface ListedStorage { storage: Written & { name: string, type: string, description?: string, paths?: StoragePath[] }, usedBy?: { source: string, path: string | null }[] }
-/** schema null: of the configuration of the gateway; restart: it changed, and what uses it is read when the gateway starts */
-interface Variable { name: string, schema: string | null, from: 'file' | 'environment' | '.env' | null, changed: string | null, restart: boolean }
-/** place: the folder where the deployment leaves the secrets, if it does; unused: the ones there that nothing names */
-interface Variables { variables: Variable[], unused: string[], place: string | null }
 interface FileChange { path: string, kind: 'add' | 'change' | 'remove', added?: number, removed?: number }
 interface Preview { id: string, changes: FileChange[], untouchedSchemas: string[], missingVariables: { name: string, in: string }[], problems: string[] }
-interface PushPreview { changes: FileChange[], credentials: string[], ahead: boolean, url: string, branch: string }
+/** rewrites: only how its files are kept changes (compressed, encrypted) */
+interface PushPreview { type?: string, place?: string, rewrites?: boolean, changes: FileChange[], credentials: string[], ahead: boolean, url: string, branch: string }
 interface Applied { schemas: { path: string, status: string, error?: string | null }[], restart: string[], kept: string }
-interface Tested { ok: boolean, error?: string | null, branch?: boolean, ms?: number }
-
-const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? '')
-const errorOf = (e: unknown): string => e instanceof Error ? e.message : String(e)
-
-const call = async <T, >(client: ManagementClient, method: string, path: string, body?: unknown): Promise<T> => {
-	const file = body instanceof Blob
-	const response = await client.fetch(`${client.base}/admin${path}`, {
-		method,
-		...(body !== undefined ? { headers: { 'Content-Type': file ? 'application/octet-stream' : 'application/json' }, body: file ? body : JSON.stringify(body) } : {})
-	})
-	if (!response.ok) throw new Error((await response.json().catch(() => undefined))?.message ?? `HTTP ${response.status}`)
-	return response.json()
-}
-
-/** Something of the gateway, read again when asked */
-const useRead = <T, >(client: ManagementClient, path: string | undefined, refresh = 0) => {
-	const [value, setValue] = useState<T>()
-	const [error, setError] = useState<string>()
-	const [n, setN] = useState(0)
-	useEffect(() => {
-		if (!path) return undefined
-		let alive = true
-		call<T>(client, 'GET', path).then(v => { if (alive) { setValue(v); setError(undefined) } }, e => { if (alive) setError(errorOf(e)) })
-		return () => { alive = false }
-	}, [client, path, refresh, n])
-	return { value, error, reload: useCallback(() => setN(x => x + 1), []) }
-}
-
-/** What is being done, and how it went */
-const useWork = () => {
-	const [busy, setBusy] = useState(false)
-	const [error, setError] = useState<string>()
-	const [notice, setNotice] = useState<string>()
-	const run = async (task: () => Promise<string | undefined | void>): Promise<boolean> => {
-		setBusy(true)
-		setError(undefined)
-		setNotice(undefined)
-		try { setNotice(await task() || undefined); return true } catch (e) { setError(errorOf(e)); return false } finally { setBusy(false) }
-	}
-	const clear = () => { setError(undefined); setNotice(undefined) }
-	return { busy, error, notice, run, clear }
-}
-
-const Said: React.FC<{ errors: (string | undefined)[], notice?: string }> = ({ errors, notice }) => (
-	<>
-		{errors.filter(Boolean).map(e => <div key={e} className="dg-error" role="alert">{e}</div>)}
-		{notice && <div className="dg-ok" role="status">{notice}</div>}
-	</>
-)
-
-const useTexts = () => settingsTextsOf(usePrefs().locale)
-
-/** the names of the variables that have a value for the configuration, to suggest them */
-const useVariableNames = (client: ManagementClient): string[] | undefined => {
-	const { value } = useRead<Variables>(client, '/settings/variables')
-	return value && [...new Set([...value.variables.filter(v => v.schema === null && v.from).map(v => v.name), ...value.unused])]
-}
-
-const Field: React.FC<{ label: string, value: string, placeholder?: string, disabled?: boolean, onChange: (value: string) => void }> = ({ label, value, placeholder, disabled, onChange }) => (
-	<label>
-		{label}
-		<input aria-label={label} value={value} placeholder={placeholder} disabled={disabled} spellCheck={false} autoComplete="off" onChange={e => onChange(e.target.value)} />
-	</label>
-)
 
 // ─── Settings ───────────────────────────────────────────────────────────────
 
-const TABS = ['information', 'config', 'repository', 'persist', 'actions'] as const
+const TABS = ['information', 'config', 'repository', 'vault', 'persist', 'actions'] as const
 type Tab = typeof TABS[number]
 const PERSIST_VIEWS = ['where', 'connection', 'mapping'] as const
 type PersistView = typeof PERSIST_VIEWS[number]
@@ -140,7 +74,7 @@ export const SettingsPage: React.FC<{ client: ManagementClient, theme: 'light' |
 	const [view, setView] = useState<PersistView>('where')
 	const information = useRead<Information>(client, settings ? '/settings' : undefined)
 	const changed = () => { information.reload(); onChanged() }
-	const labels: Record<Tab, string> = { information: s.information, config: t.stateConfigTitle, repository: s.repository, persist: t.persistTitle, actions: s.actions }
+	const labels: Record<Tab, string> = { information: s.information, config: t.stateConfigTitle, repository: s.repository, vault: s.vault, persist: t.persistTitle, actions: s.actions }
 	const refused = <p className="dg-muted">{s.needsRoles}</p>
 	return (
 		<div className={`dg-pane ${tab === 'config' || (tab === 'persist' && view === 'mapping') ? 'dg-pane-editor' : ''}`}>
@@ -151,11 +85,13 @@ export const SettingsPage: React.FC<{ client: ManagementClient, theme: 'light' |
 			{information.error && <div className="dg-error" role="alert">{information.error}</div>}
 			{information.value && !information.value.writable && <div className="dg-error" role="note">{s.readOnly}</div>}
 			{!!information.value?.restart.length && <p role="note">{fill(s.restart, { names: information.value.restart.join(', ') })}</p>}
+			{information.value?.repository?.started?.from === 'copy' && <p role="note">{fill(s.startedCopy, { reason: information.value.repository.started.reason ?? '' })}</p>}
 			{tab === 'information' && information.value && <InformationTab information={information.value} />}
 			{tab === 'config' && (whole ? <ConfigTab client={client} theme={theme} editable={!!information.value?.writable} onChanged={changed} /> : refused)}
 			{tab === 'repository' && <RepositoryTab client={client} onChanged={changed} />}
+			{tab === 'vault' && <VaultTab client={client} onChanged={changed} />}
 			{tab === 'persist' && <PersistTab client={client} theme={theme} view={view} canEdit={has('persist')} onView={setView} />}
-			{tab === 'actions' && (whole ? <ActionsTab client={client} repository={!!information.value?.repository} onChanged={changed} /> : refused)}
+			{tab === 'actions' && (whole ? <ActionsTab client={client} repository={!!information.value?.repository} writable={information.value?.repository?.writable !== false} onChanged={changed} /> : refused)}
 		</div>
 	)
 }
@@ -166,8 +102,9 @@ const InformationTab: React.FC<{ information: Information }> = ({ information: i
 		[s.version, i.version],
 		[s.file, <code key="f">{i.file}</code>],
 		[s.workspaces, i.workspacePath ? <code>{i.workspacePath}</code> : s.none],
-		[s.repository, i.repository ? `${i.repository.url} · ${i.repository.branch}${i.repository.folder ? ` · ${i.repository.folder}` : ''}` : s.none],
+		[s.repository, i.repository ? `${i.repository.place ?? [i.repository.url, i.repository.branch, i.repository.folder].filter(Boolean).join(' · ')}${i.repository.started?.from === 'repository' ? ` · ${s.startedRepository}` : ''}` : s.none],
 		[s.secrets, i.secrets ? <code>{i.secrets}</code> : s.noSecrets],
+		[s.vault, i.vault ? <><code>{i.vault.place}</code> · {fill(s.vaultVariables, { count: String(i.vault.variables) })}{i.vault.error && <> · <span className="dg-error">{i.vault.error}</span></>}</> : s.none],
 		[s.storages, i.storages]
 	]
 	return (
@@ -215,54 +152,6 @@ const ConfigTab: React.FC<{ client: ManagementClient, theme: 'light' | 'dark', e
 	)
 }
 
-const REPOSITORY = { url: '', branch: 'main', folder: '', username: '', password: '' }
-/** what is written: without what is empty */
-const writtenOf = (values: Record<string, string>): Written => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
-
-const RepositoryTab: React.FC<{ client: ManagementClient, onChanged: () => void }> = ({ client, onChanged }) => {
-	const s = useTexts()
-	const read = useRead<{ repository: Partial<typeof REPOSITORY> | null }>(client, '/settings/repository')
-	const saved = { ...REPOSITORY, ...read.value?.repository }
-	const [draft, setDraft] = useState<typeof REPOSITORY>()
-	const work = useWork()
-	useEffect(() => { if (read.value) setDraft({ ...REPOSITORY, ...read.value.repository }) }, [read.value])
-	const there = !!read.value?.repository
-	const write = (method: 'PUT' | 'DELETE') => work.run(async () => {
-		await call(client, method, '/settings/repository', method === 'PUT' ? writtenOf(draft!) : undefined)
-		read.reload()
-		onChanged()
-		return s.saved
-	})
-	const test = () => work.run(async () => {
-		const found = await call<Tested>(client, 'POST', '/settings/repository/test', writtenOf(draft!))
-		if (!found.ok) throw new Error(found.error ?? '')
-		return found.branch ? s.testOk : s.noBranch
-	})
-	const bar = useItemActions({
-		name: s.repository, draft, saved: read.value ? saved : draft, busy: work.busy, valid: !!draft?.url.trim(),
-		onSave: () => write('PUT'), onCancel: () => setDraft(saved), ...(there ? { onRemove: () => { void write('DELETE') } } : {})
-	})
-	const field = (key: keyof typeof REPOSITORY, label: string, placeholder?: string) =>
-		<Field label={label} value={draft![key]} placeholder={placeholder} disabled={work.busy} onChange={value => setDraft({ ...draft!, [key]: value })} />
-	return (
-		<>
-			{bar}
-			<PageTools tools={[{ label: s.test, icon: PlugZap, run: () => { void test() }, disabled: work.busy || !draft?.url.trim() }]} />
-			<p className="dg-muted">{s.repositoryNote}</p>
-			<Said errors={[read.error, work.error]} notice={work.notice} />
-			{draft && (
-				<form className="dg-form" aria-label={s.repository} onSubmit={e => e.preventDefault()}>
-					{field('url', 'URL', 'https://github.com/acme/gateway.git')}
-					{field('branch', s.branch, 'main')}
-					{field('folder', s.folder, 'gateways/production')}
-					{field('username', s.user, 'git')}
-					{field('password', s.passwordVariable, '$GIT_TOKEN')}
-				</form>
-			)}
-		</>
-	)
-}
-
 /** The files that change, each with its lines */
 const Changes: React.FC<{ changes: FileChange[] }> = ({ changes }) => {
 	const s = useTexts()
@@ -280,7 +169,7 @@ const Changes: React.FC<{ changes: FileChange[] }> = ({ changes }) => {
 	)
 }
 
-const ActionsTab: React.FC<{ client: ManagementClient, repository: boolean, onChanged: () => void }> = ({ client, repository, onChanged }) => {
+const ActionsTab: React.FC<{ client: ManagementClient, repository: boolean, writable: boolean, onChanged: () => void }> = ({ client, repository, writable, onChanged }) => {
 	const s = useTexts()
 	const { t } = usePrefs()
 	const work = useWork()
@@ -320,12 +209,13 @@ const ActionsTab: React.FC<{ client: ManagementClient, repository: boolean, onCh
 		setMessage('')
 		return commit ? fill(s.pushed, { commit: commit.slice(0, 10) }) : s.noChanges
 	})
-	const action = (name: string, note: string, Icon: typeof Download, run: () => void, needs = false) => (
+	const action = (name: string, note: string, Icon: typeof Download, run: () => void, needs = false, refused = '') => (
 		<section className="dg-card dg-settings-action" key={name}>
 			<h3>{name}</h3>
 			<p>{note}</p>
 			{needs && !repository && <p role="note">{s.needsRepository}</p>}
-			<div className="dg-card-foot"><button type="button" disabled={work.busy || (needs && !repository)} onClick={run}><Icon size={14} aria-hidden="true" /> {name}</button></div>
+			{refused && <p role="note">{refused}</p>}
+			<div className="dg-card-foot"><button type="button" disabled={work.busy || !!refused || (needs && !repository)} onClick={run}><Icon size={14} aria-hidden="true" /> {name}</button></div>
 		</section>
 	)
 	const missing = [...new Set(preview?.missingVariables.map(v => v.name))]
@@ -333,7 +223,7 @@ const ActionsTab: React.FC<{ client: ManagementClient, repository: boolean, onCh
 		<>
 			<div className="dg-cards">
 				{action('Pull', s.pullNote, GitPullRequestArrow, () => start(async () => { setPreview(await call<Preview>(client, 'POST', '/settings/pull')) }), true)}
-				{action('Push', s.pushNote, UploadCloud, () => start(async () => { setPush(await call<PushPreview>(client, 'POST', '/settings/push/preview')) }), true)}
+				{action('Push', s.pushNote, UploadCloud, () => start(async () => { setPush(await call<PushPreview>(client, 'POST', '/settings/push/preview')) }), true, repository && !writable ? s.springNote : '')}
 				{action('Download', s.downloadNote, Download, () => start(download))}
 				{action('Upload', s.uploadNote, Upload, () => input.current?.click())}
 			</div>
@@ -360,18 +250,18 @@ const ActionsTab: React.FC<{ client: ManagementClient, repository: boolean, onCh
 			)}
 			{push && (
 				<section className="dg-card dg-settings-preview" aria-label={s.changes}>
-					<h3>{push.url} · {push.branch}</h3>
-					<Changes changes={push.changes} />
+					<h3>{push.place ?? `${push.url} · ${push.branch}`}</h3>
+					{push.rewrites ? <p role="note">{s.rewrites}</p> : <Changes changes={push.changes} />}
 					{push.credentials.length > 0 && <div className="dg-error" role="alert">{fill(s.plainSecrets, { names: push.credentials.join(', ') })}</div>}
 					{push.ahead && (
 						<div className="dg-error" role="alert">{s.ahead}
 							<label className="dg-check"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} /> {s.replaceThem}</label>
 						</div>
 					)}
-					{push.changes.length > 0 && <div className="dg-form"><Field label={s.message} value={message} disabled={work.busy} onChange={setMessage} /></div>}
+					{(push.changes.length > 0 || push.rewrites) && (push.type ?? 'git') === 'git' && <div className="dg-form"><Field label={s.message} value={message} disabled={work.busy} onChange={setMessage} /></div>}
 					<div className="dg-form-actions">
 						<button type="button" disabled={work.busy} onClick={() => setPush(undefined)}>{t.cancel}</button>
-						{push.changes.length > 0 && <button type="button" className="dg-primary" disabled={work.busy || push.credentials.length > 0 || (push.ahead && !replace)} onClick={() => { void send() }}>Push</button>}
+						{(push.changes.length > 0 || push.rewrites) && <button type="button" className="dg-primary" disabled={work.busy || push.credentials.length > 0 || (push.ahead && !replace)} onClick={() => { void send() }}>Push</button>}
 					</div>
 				</section>
 			)}
@@ -650,7 +540,7 @@ export const VariablesPage: React.FC<{ client: ManagementClient }> = ({ client }
 	const { culture } = usePrefs()
 	const { value, error, reload } = useRead<Variables>(client, '/settings/variables')
 	const when = (iso: string) => new Date(iso).toLocaleString(culture, { dateStyle: 'short', timeStyle: 'medium' })
-	const origins: Record<NonNullable<Variable['from']>, string> = { file: s.fromFile, environment: s.fromEnvironment, '.env': s.fromDotEnv }
+	const origins: Record<NonNullable<Variable['from']>, string> = { vault: s.fromVault, file: s.fromFile, environment: s.fromEnvironment, '.env': s.fromDotEnv }
 	const owners = [...new Set(value?.variables.map(v => v.schema))]
 	return (
 		<div className="dg-pane">
@@ -658,6 +548,7 @@ export const VariablesPage: React.FC<{ client: ManagementClient }> = ({ client }
 			<PageTools tools={[{ label: s.refresh, icon: RefreshCw, run: reload }]} />
 			<p className="dg-muted">{s.variablesNote}</p>
 			<Said errors={[error]} />
+			{value?.vault && <p className="dg-muted">{fill(s.vaultFollowed, { place: value.vault })}</p>}
 			{value && <p className="dg-muted">{value.place ? fill(s.secretsFollowed, { place: value.place }) : s.noSecretsFolder}</p>}
 			{owners.map(owner => {
 				const title = owner === null ? s.configuration : `Schema: ${owner || '/'}`

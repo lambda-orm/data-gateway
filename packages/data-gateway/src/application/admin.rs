@@ -7,12 +7,14 @@
 
 mod code;
 mod config_files;
+mod config_start;
 pub(crate) mod connections;
 mod elements;
 mod history;
 mod known_schemas;
 mod openapi;
 mod projects;
+mod repository;
 mod routing;
 pub mod settings;
 mod source_import;
@@ -24,8 +26,10 @@ mod workbench_reports;
 mod workspaces;
 
 pub use code::{Built, BuiltFile};
-pub use config_files::{Files as ConfigFiles, is_configuration_path, recognized};
+pub use config_files::{CONFIG_FILE, Files as ConfigFiles, INDEX_FILE, index_of, is_configuration_path, recognized};
+pub use config_start::{load_from_repository, open_vault};
 pub use history::ulid as history_id;
+pub(crate) use repository::variable_of;
 pub use workspaces::{EMPTY_SCHEMA, SchemaMaker, Workspaces};
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -1,0 +1,7 @@
+# What the vault of the labs has for this one (secret/northwind). These are public, only for the lab: ./lab.sh up copies
+# this file to ~/.config/data-gateway-lab the first time and loads that copy; change the copy, not this one
+CNN_ORACLE: { user: northwind, password: northwind, connectString: "oracle:1521/FREEPDB1" }
+CNN_MARIADB: { host: mariadb, port: 3306, user: northwind, password: northwind, database: northwind }
+CNN_MONGODB: { url: "mongodb://mongodb:27017/?directConnection=true", database: northwind }
+CNN_INSIGHTS: { host: insights, port: 5432, user: northwind, password: northwind, database: insights }
+LAB_ADMIN_KEY: northwind-lab-admin-key

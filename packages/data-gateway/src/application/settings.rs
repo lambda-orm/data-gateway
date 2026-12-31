@@ -10,8 +10,9 @@ use serde_json::Value;
 
 use super::admin::connections::solved;
 use super::admin::variables_of;
+use super::vault::{OpenVault, Vaults, vault_of_environment};
 use crate::domain::config::solve_env;
-use crate::domain::error::GatewayResult;
+use crate::domain::error::{GatewayError, GatewayResult};
 use crate::domain::settings::{destination_in, names_storage, read_storages};
 use crate::infrastructure::loader::read_dot_env;
 
@@ -44,6 +45,8 @@ pub trait Secrets: Send + Sync {
 pub struct Settings {
     storages: RwLock<Vec<Value>>,
     secrets: Option<Arc<dyn Secrets>>,
+    vaults: Option<Arc<dyn Vaults>>,
+    vault: RwLock<Option<Arc<OpenVault>>>,
 }
 
 impl std::fmt::Debug for Settings {
@@ -117,7 +120,82 @@ impl Settings {
         Settings {
             storages: RwLock::default(),
             secrets,
+            ..Settings::default()
         }
+    }
+
+    /// The vaults it knows how to open
+    #[must_use]
+    pub fn with_vaults(mut self, vaults: Arc<dyn Vaults>) -> Self {
+        self.vaults = Some(vaults);
+        self
+    }
+
+    // ─── the vault ───────────────────────────────────────────────────────────
+
+    /// The vault that is written, and whether the deployment gives it: its environment wins over the configuration
+    pub fn vault_written(&self, configuration: &Value) -> (Option<Value>, bool) {
+        match vault_of_environment(&self.given()) {
+            Some(given) => (Some(given), true),
+            None => (configuration.get("vault").filter(|v| !v.is_null()).cloned(), false),
+        }
+    }
+
+    /// The variables a vault has, to test it
+    pub async fn try_vault(&self, written: &Value) -> GatewayResult<OpenVault> {
+        let vaults = self
+            .vaults
+            .as_ref()
+            .ok_or_else(|| GatewayError::not_implemented("the vaults"))?;
+        let of_environment = vault_of_environment(&self.given()).is_some();
+        OpenVault::open(written, of_environment, &self.given(), vaults.as_ref()).await
+    }
+
+    /// Uses the vault of a configuration. The one there was, to go back to it (`use_vault`) if that configuration is not
+    /// used in the end
+    pub async fn follow_vault_of(&self, configuration: &Value) -> GatewayResult<Option<Arc<OpenVault>>> {
+        let now = self.vault();
+        let next = match self.vault_written(configuration).0 {
+            Some(written) if now.as_ref().is_some_and(|v| v.is(&written)) => return Ok(now),
+            Some(written) => Some(Arc::new(self.try_vault(&written).await?)),
+            None => None,
+        };
+        self.use_vault(next);
+        Ok(now)
+    }
+
+    pub fn use_vault(&self, vault: Option<Arc<OpenVault>>) {
+        *self.vault.write().expect("vault") = vault;
+    }
+
+    pub fn vault(&self) -> Option<Arc<OpenVault>> {
+        self.vault.read().expect("vault").clone()
+    }
+
+    /// The vault is read again every so often, as it says
+    pub fn spawn_follow_vault(self: &Arc<Self>) {
+        let settings = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut last = std::time::Instant::now();
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                let Some(settings) = settings.upgrade() else {
+                    return;
+                };
+                if let Some(vault) = settings.vault()
+                    && last.elapsed() >= vault.refresh
+                {
+                    vault.read_again().await;
+                    last = std::time::Instant::now();
+                }
+            }
+        });
+    }
+
+    /// The values the deployment leaves in its folder: the vault is opened with them
+    fn given(&self) -> BTreeMap<String, String> {
+        let read = self.secrets.as_ref().map(|s| s.read()).unwrap_or_default();
+        read.into_iter().map(|(name, s)| (name, s.value)).collect()
     }
 
     /// What the configuration says of them, as written; what is wrong keeps the ones there were
@@ -140,9 +218,13 @@ impl Settings {
         self.secrets.as_ref().map(|s| s.place())
     }
 
-    /// The secrets of the deployment as they are now
+    /// The secrets as they are now: the ones of the vault, and the ones of the deployment that it doesn't have
     pub fn secrets(&self) -> BTreeMap<String, Secret> {
-        self.secrets.as_ref().map(|s| s.read()).unwrap_or_default()
+        let mut out = self.secrets.as_ref().map(|s| s.read()).unwrap_or_default();
+        if let Some(vault) = self.vault() {
+            out.extend(vault.values());
+        }
+        out
     }
 
     /// Their values: only to use them

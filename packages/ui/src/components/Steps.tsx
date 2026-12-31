@@ -2,7 +2,8 @@ import React from 'react'
 import { Icons } from './dialogs'
 
 export interface StepsProps {
-	steps: { id: string, label: string }[]
+	/** fixed: once done, there is no way back to it */
+	steps: { id: string, label: string, fixed?: boolean }[]
 	current: string
 	/** more steps follow, not known yet */
 	open?: boolean
@@ -15,8 +16,8 @@ export interface StepsProps {
 export const Steps: React.FC<StepsProps> = ({ steps, current, open = false, onBack, disabled = false }) => {
 	const at = steps.findIndex(s => s.id === current)
 	return (
-		<ol className="lw-steps">
-			{steps.map(({ id, label }, i) => {
+		<ol className={steps.length > 7 ? 'lw-steps lw-steps-many' : 'lw-steps'}>
+			{steps.map(({ id, label, fixed }, i) => {
 				const done = i < at
 				const content = (
 					<>
@@ -26,7 +27,7 @@ export const Steps: React.FC<StepsProps> = ({ steps, current, open = false, onBa
 				)
 				return (
 					<li key={id} title={label} className={i === at ? 'lw-active' : done ? 'lw-done' : ''} aria-current={i === at ? 'step' : undefined}>
-						{done && onBack ? <button type="button" className="lw-step" disabled={disabled} onClick={() => onBack(id)}>{content}</button> : <span className="lw-step">{content}</span>}
+						{done && onBack && !fixed ? <button type="button" className="lw-step" aria-label={label} disabled={disabled} onClick={() => onBack(id)}>{content}</button> : <span className="lw-step">{content}</span>}
 					</li>
 				)
 			})}

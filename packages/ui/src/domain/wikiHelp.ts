@@ -171,6 +171,7 @@ const HELP_OF: Record<string, HelpTopic[]> = {
 	projectFile: ['ide/Application', 'ide/Administration#the-yaml', APPLICATION],
 	viewFile: [...VIEWS, 'schema/Views', 'schema/Roles', 'schema/Context'],
 	file: ['ide/Administration#source-code', 'ide/Administration#state', 'schema/SchemaSynchronization'],
+	schemaWizard: ['ide/Explorer', 'ide/Sources', 'schema/SchemaDefinition', 'schema/Engines'],
 	sourceWizard: ['ide/Sources', 'ide/Sources#the-connection', 'schema/SchemaDefinition#source', 'schema/Engines', 'schema/HttpSource', 'schema/SchemaSynchronization-Introspect'],
 	'element:about': ['ide/Administration#the-schema-tab', 'schema/SchemaDefinition#structure'],
 	'element:abstracts': ['ide/Entities#abstract', 'ide/Entities', 'schema/SchemaDefinition#abstract-and-extends-in-entity', 'schema/SchemaDefinition#property'],

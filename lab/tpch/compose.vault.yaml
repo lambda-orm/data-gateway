@@ -1,0 +1,39 @@
+# Over compose.yaml: the gateway of this branch without any file nor variable, only the access to the vault of the labs
+# (lab/vault). From the vault it takes its variables and where its configuration is (DATA_GATEWAY_REPOSITORY_*), and it
+# starts from that repository. With the IDE of this branch. `./vault.sh up` (DEPLOY.md)
+services:
+  data-gateway:
+    image: ${DATA_GATEWAY_IMAGE:-lambdaorm-lab/data-gateway:tpch}
+    user: "1000:1000"
+    command: !override ["data-gateway"]
+    network_mode: !reset null
+    networks: [default, labs-vault]
+    ports: !override
+      - "127.0.0.1:19894:9291"
+      - "127.0.0.1:19896:9292"
+      - "127.0.0.1:19897:9293"
+      - "127.0.0.1:19895:9294"
+    volumes: !override
+      - "config-repository-config:/config"
+      - "config-repository-workspace:/workspace"
+      - "config-repository-directory:/backups"
+    working_dir: !reset null
+    # `lab/vault/vault.py load tpch` writes it
+    env_file: ["${LAB_VAULT_DIR:-${HOME}/.config/data-gateway-lab}/tpch.vault.env"]
+    environment: !override {}
+    healthcheck: !override
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9292'"]
+      interval: 3s
+      retries: 20
+  data-gateway-ide:
+    command: !override ["node", "server/server.mjs"]
+    depends_on: !override
+      data-gateway: { condition: service_healthy }
+    environment:
+      DATA_GATEWAY_IDE_TARGETS: ${LAB_IDE_TARGETS:-http://127.0.0.1:19896,http://127.0.0.1:19692,http://127.0.0.1:19792}
+volumes:
+  config-repository-config:
+  config-repository-workspace:
+  config-repository-directory:
+networks:
+  labs-vault: { name: lambdaorm-labs-vault, external: true }

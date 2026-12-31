@@ -81,9 +81,10 @@
 .lw-general-bar { flex-wrap: wrap; }
 .lw-general-bar .lw-workbench { padding: 0; margin: 0; background: none; min-height: 0; border: 0; }
 .lw-bar-search { position: relative; display: inline-flex; align-items: center; flex: 0 1 240px; min-width: 160px; height: 30px; }
-/* the search and the export: on the right, in the second line too */
-.lw-bar-end { margin-left: auto; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex: 0 1 392px; min-width: 312px; }
-.lw-general-bar .lw-export-menu { left: auto; right: 0; min-width: 160px; max-height: calc(100vh - 80px); overflow: auto; }
+/* the search and the help: on the right, in the second line too */
+.lw-bar-end { margin-left: auto; display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex: 0 1 282px; min-width: 200px; }
+.lw-general-bar .lw-bar-end .lw-export-menu { left: auto; right: 0; }
+.lw-general-bar .lw-export-menu { min-width: 160px; max-height: calc(100vh - 80px); overflow: auto; }
 .lw-bar-search > svg { position: absolute; left: 8px; color: var(--lw-muted); pointer-events: none; z-index: 1; }
 .lw-general-bar .lw-bar-search-of { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 4px; }
 .lw-general-bar .lw-bar-search-of:empty { display: none; }
@@ -96,6 +97,8 @@
 .lw-general-bar .lw-bar-tools { display: contents; }
 .lw-general-bar > :has(+ .lw-bar-tools:empty) { border-right: 0; }
 .lw-bar-tools > .lw-tool-group:first-child { border-left: 0; padding-left: 0; }
+/* the group before it already draws the line between both */
+.lw-header.lw-general-bar .lw-bar-io { border-left: 0; padding-left: 0; margin-left: 0; padding-right: 8px; border-right: 1px solid var(--lw-border); }
 .lw-general-bar .lw-tool-group { align-items: center; margin-right: 8px; }
 .lw-general-bar .lw-popover, .lw-general-bar .lw-menu-list { z-index: 40; }
 /* what the search finds in a text, the one it is at */
@@ -834,6 +837,8 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-workbench .lw-steps button.lw-step:disabled { opacity: 1; }
 .lw-step-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 24px; height: 24px; border: 1.5px solid var(--lw-strong-border); border-radius: 50%; background: var(--lw-bg); font-size: var(--lw-text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .lw-step-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* many of them: the ones done are their check (their name, in its tooltip), so the others are read whole */
+.lw-steps-many .lw-done .lw-step-label { display: none; }
 .lw-steps .lw-done .lw-step-mark { border-color: var(--lw-accent); background: var(--lw-selected); color: var(--lw-accent); }
 .lw-steps .lw-active { color: var(--lw-fg); font-weight: 600; }
 .lw-steps .lw-active .lw-step-mark { border-color: var(--lw-accent); background: var(--lw-accent); color: #fff; }
@@ -1113,3 +1118,6 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-perf label.lw-inline input { width: auto; flex: none; }
 .lw-known-tags > .lw-known-mock, .lw-known-mock { font-size: var(--lw-text-xs); font-weight: 600; padding: 1px 7px; border: 1px solid var(--lw-ok); border-radius: var(--lw-pill); background: none; color: var(--lw-ok); }
 .lw-known-tags > .lw-known-public, .lw-known-public { border-color: var(--lw-accent); color: var(--lw-accent); }
+.lw-schema-form { max-width: 560px; }
+.lw-source-wizard-body .lw-table.lw-wizard-made { width: auto; min-width: min(560px, 100%); margin-bottom: var(--lw-space-3); }
+.lw-wizard-made th { width: 180px; text-align: left; font-weight: 500; color: var(--lw-muted); }

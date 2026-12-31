@@ -40,6 +40,27 @@ repositorio. Cargar las bases (una vez) está en [README.md](README.md#correrlo)
 
 ---
 
+## Con el vault y la configuración en un repositorio
+
+Otra forma de levantar el lab: una sola gateway (la Rust, de esta rama) que arranca vacía. Solo recibe el acceso al
+[vault de los labs](../vault/README.md); de ahí saca sus variables y dónde está su configuración.
+
+| Para | Comando |
+| --- | --- |
+| Construir la gateway y el IDE desde el código | `./vault.sh build` |
+| Levantar todo (abre el vault; también después de reiniciar la máquina) | `./vault.sh up` |
+| Volver a leer el vault y el repositorio | `./vault.sh restart` |
+| Ver los logs | `./vault.sh logs` |
+| Bajar la gateway y el IDE | `./vault.sh stop` |
+
+La primera vez, después de `../vault/vault.py up`, las variables se escriben en
+`~/.config/data-gateway-lab/tpch.vault.yaml` y se cargan con `../vault/vault.py load tpch`: `CNN_TPCH`, `GRAFANA_URL`,
+las `LAB_*` de los usuarios, el token del repositorio y `DATA_GATEWAY_REPOSITORY_*`
+([SETTINGS.md](../../docs/SETTINGS.md#vault)).
+El IDE queda en http://127.0.0.1:18398, con el management en `127.0.0.1:19896`.
+
+---
+
 ## Data Gateway IDE
 
 | Dato | Valor |
