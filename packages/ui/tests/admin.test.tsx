@@ -449,6 +449,25 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 		await press('Save')
 		await waitFor(() => expect(admin.created).toEqual([{ schema: 'northwind/v1', update: true, project: 'Crm', element: { name: 'warm', type: 'task', on: 'start', expression: 'console("b")' }, expected: { name: 'warm', type: 'task', on: 'start', expression: 'console("a")' } }]))
 	})
+
+	test('a listener: an expression left empty is not written, and it is transactional unless it says no', async () => {
+		const admin = new FakeAdmin()
+		admin.text = 'domain: {}\napplication:\n  projects:\n    - { name: Crm, file: projects/crm.yaml }\n'
+		admin.projectTexts['projects/crm.yaml'] = { text: 'name: Crm\ncontent:\n  - { name: sync, type: listener, on: [insert], before: "a()", after: "b()" }\n', version: 'v1' }
+		show(admin)
+		await waitFor(() => expect(row('application')).toBeTruthy())
+		unfold(row('application'))
+		unfold(await rowSoon('Crm'))
+		fireEvent.click(await rowSoon('sync'))
+		fireEvent.click(await screen.findByRole('tab', { name: 'Definition' }))
+		await press('Edit')
+		const transactional = screen.getByRole('checkbox', { name: /transaction/i }) as HTMLInputElement
+		expect(transactional.checked).toBe(true)
+		fireEvent.click(transactional)
+		fireEvent.change(screen.getByLabelText('Before', { selector: 'textarea' }), { target: { value: '' } })
+		await press('Save')
+		await waitFor(() => expect(admin.created.map((c: any) => c.element)).toEqual([{ name: 'sync', type: 'listener', on: ['insert'], after: 'b()', transactional: false }]))
+	})
 })
 
 describe('new and removed schemas', () => {

@@ -271,12 +271,15 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 		setBusy(true)
 		setError(undefined)
 		try {
-			const request = { project, ...(folders.length ? { folders } : {}), element: draft }
+			// an expression left empty isn't one: written as '', it would fail in every write
+			const element = kind === 'listener' ? Object.fromEntries(Object.entries(draft).filter(([key, value]) => !(value === '' && ['condition', 'before', 'after', 'error'].includes(key)))) : draft
+			const request = { project, ...(folders.length ? { folders } : {}), element }
 			// a function is saved only if its tests pass: their results, or what failed (in its tab Tests)
 			const saved = created ? await admin.updateProjectElement!(schema, { ...request, expected: original }) : await admin.addProjectElement!(schema, request)
 			setReports(saved?.tests)
 			setTestError(undefined)
-			setOriginal(draft)
+			setOriginal(element)
+			setDraft(element)
 			setCreated(true)
 			setEditing(false)
 			setNotice(m.saved)
@@ -312,8 +315,9 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 				{...(language === '3xpr' ? { completion: bodyCompletion, triggerCharacters: ['.', '('], expressionVariables: parseSignature(textOf(draft?.signature))?.params.map(p => p.name) ?? [] } : {})} />
 		</div>
 	)
+	// true unless it says false
 	const check = (key: string, label: string) => (
-		<label className="lw-check"><input type="checkbox" aria-label={label} disabled={readOnly} checked={draft?.[key] === true} onChange={e => set({ [key]: e.target.checked || undefined })} /> {label}</label>
+		<label className="lw-check"><input type="checkbox" aria-label={label} disabled={readOnly} checked={draft?.[key] !== false} onChange={e => set({ [key]: e.target.checked ? undefined : false })} /> {label}</label>
 	)
 	// a signature (of a function or of a query): name(param:type, …):type in Monaco, the types completed from λORM's, the
 	// entities, the abstract entities and the enums of the domain
