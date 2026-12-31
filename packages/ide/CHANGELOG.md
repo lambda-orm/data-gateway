@@ -1,5 +1,12 @@
 # Changelog
 
+### 1.51.1 (2026-12-31)
+
+- **Fixed: the step Connection of a new source, or of a new schema, over a database of one's own took no clicks**: Test, Next, Back
+  and Cancel did nothing, because "Choose another" covered the whole page.
+- **The Help of the bar has the new pages of the wiki**: the dashboards, the performance tests, the wizards of a schema and of a
+  source, the vault, the repository of the configuration and the page of each transport.
+
 ### 1.51.0 (2026-12-31)
 
 - **The diagram of a performance test shows live what is running**: every step that runs, all of them at once, in green, with how
