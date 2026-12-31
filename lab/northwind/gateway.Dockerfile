@@ -1,5 +1,5 @@
 # Only for the lab: the gateway of this branch, with the client of Oracle of a published image (its driver needs it)
-ARG PUBLISHED=flaviorita/data-gateway:9.52.1
+ARG PUBLISHED=flaviorita/data-gateway:9.52.2
 FROM ${PUBLISHED} AS published
 FROM lambdaorm-lab/data-gateway:tpch
 COPY --from=published /opt/oracle /opt/oracle

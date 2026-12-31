@@ -25,9 +25,9 @@ and notifications, `management` only where the [IDE](../ide/index.md) is used.
 - **No transport answers CORS**: a web application calls the gateway from its own backend, as the
   [IDE](../ide/index.md) does.
 
-## A page to try each one
+## A page to try each one {#pages}
 
-In a browser, the root of a transport (`{basePath}/`) is a page to try it, with the credential written in it, which stays
+Since 9.52.0. In a browser, the root of a transport (`{basePath}/`) is a page to try it, with the credential written in it, which stays
 in its memory:
 
 | Transport | Its page |
@@ -36,8 +36,12 @@ in its memory:
 | `webSocket` | every method with its parameters, an example and its answer; and the notifications |
 | `mcpHttp`, `mcpWebSocket` | the tools, the resources and the prompts of each schema, run as an agent does; with `?transport=sse`, by the HTTP+SSE of `mcpHttp` (`legacySse`) |
 
-Only for who accepts `text/html`: a client or a health check gets the same as ever. **Open in a tab** of the
-[IDE](../ide/index.md) opens it with the credential of its connection (never in the URL). Where the browser doesn't reach the gateway by the host and the port of the connection of
+![The page of the WebSocket](images/page-websocket.png)
+
+![The page of MCP](images/page-mcp.png)
+
+Only for who accepts `text/html`: a client or a health check gets the same as ever. **Open in the browser** of the
+[IDE](../ide/Connections.md#tools) opens it with the credential of its connection (never in the URL). Where the browser doesn't reach the gateway by the host and the port of the connection of
 the IDE (Docker, Kubernetes, an ingress), say where each transport is seen:
 
 ```yaml

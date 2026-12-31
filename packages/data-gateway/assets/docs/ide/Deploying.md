@@ -18,10 +18,10 @@ transports:
 # docker-compose.yml
 services:
   data-gateway:
-    image: flaviorita/data-gateway:9.51.0
+    image: flaviorita/data-gateway:9.52.2
     # 9090 is not published: only the IDE reaches it, on the network of the compose
   ide:
-    image: flaviorita/data-gateway-ide:1.49.0
+    image: flaviorita/data-gateway-ide:1.51.0
     environment:
       DATA_GATEWAY_IDE_TARGETS: "http://data-gateway:9090,http://data-gateway:8080"
     ports:

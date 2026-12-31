@@ -1,7 +1,7 @@
 # Workbench
 
 What you keep of a schema, under **workbench** in the [explorer](Explorer.md): projects, folders, queries,
-scripts, diagrams, panels and performance tests. A project is a folder at the top, kept in a file of its own; folders nest to organise what is saved. Keep there the queries you run
+scripts, diagrams, panels and [performance tests](PerformanceTests.md). A project is a folder at the top, kept in a file of its own; folders nest to organise what is saved. Keep there the queries you run
 again, the diagrams that explain the domain and the [diagrams of the stages](Administration.md#the-diagram-of-a-stage),
 each with a name and a description.
 

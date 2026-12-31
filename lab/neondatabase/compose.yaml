@@ -48,7 +48,7 @@ services:
       postgres: { condition: service_healthy }
       seed-download: { condition: service_completed_successfully }
   data-gateway:
-    image: flaviorita/data-gateway:${DATA_GATEWAY_VERSION:-9.51.0}
+    image: flaviorita/data-gateway:${DATA_GATEWAY_VERSION:-9.52.2}
     user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
     environment:
       <<: *postgres-env
@@ -76,7 +76,7 @@ services:
     depends_on:
       seed: { condition: service_completed_successfully }
   data-gateway-ide:
-    image: flaviorita/data-gateway-ide:${DATA_GATEWAY_IDE_VERSION:-1.49.0}
+    image: flaviorita/data-gateway-ide:${DATA_GATEWAY_IDE_VERSION:-1.51.0}
     environment:
       # management, and the REST, MCP and WebSocket that it tells
       DATA_GATEWAY_IDE_TARGETS: http://data-gateway:9292,http://data-gateway:9291,http://data-gateway:9293,http://data-gateway:9294,http://data-gateway:9295
