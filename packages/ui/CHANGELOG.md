@@ -1,5 +1,21 @@
 # @lambdaorm/ui
 
+## 0.22.0
+
+### Minor Changes
+
+- c13287a: View, Import and Export are with the other buttons on the left of the bar over the tabs, not next to the search.
+- 41c4fc9: `MapDiagram`: a map of a system by levels, with a panel on the right for what is chosen in it.
+  `BarMenu` is exported, and `connectionsHeading.actions` go with the buttons of the bar when it has `lead`.
+- 0068ba3: The diagram of a performance test shows live what is running: its steps in another colour, with how many calls at once
+  (`PerfProgress.running`). Run from the diagram, it stays there, with how it ended over it.
+- d69c826: A new schema is created step by step in a tab: its route, what it starts from, its source (connection, entities) and a summary.
+  `Steps` is exported.
+
+### Patch Changes
+
+- c946df8: The form of a listener doesn't write an empty expression, which failed in every write, and shows that it is transactional unless it says no.
+
 ## 0.21.1
 
 ### Patch Changes
