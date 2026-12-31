@@ -119,6 +119,8 @@ const ConnectionEditor: React.FC<{
 		...(initial ? { onSave: submit, onCancel: () => { setDraft(initial); setSecret(givenSecret); setTested(undefined) } } : {}),
 		...(onRemove ? { onRemove } : {})
 	})
+	// the problem is of what is saved: not of what is being written
+	const edited = !!initial && JSON.stringify({ draft, secret }) !== JSON.stringify({ draft: initial, secret: givenSecret })
 	const [signing, setSigning] = useState(false)
 	const [signError, setSignError] = useState<string>()
 	const { culture } = usePrefs()
@@ -172,16 +174,12 @@ const ConnectionEditor: React.FC<{
 				</details>
 				<span className="dg-muted">{t.connectionNote}</span>
 				{tested && <div className={tested.ok ? 'dg-ok' : 'dg-error'} role="status">{tested.text}</div>}
-				{!tested && problem && <div className="dg-error" role="alert">{problem}</div>}
-				{initial
-					? <button type="submit" hidden disabled={!valid} />
-					: (
-						<span className="dg-form-actions">
-							<span className="dg-spacer" />
-							<button type="button" onClick={test} disabled={busy || !valid}>{busy ? t.checking : t.test}</button>
-							<button type="submit" className="dg-primary" disabled={!valid}>{t.addConnection}</button>
-						</span>
-						)}
+				{!tested && !edited && problem && <div className="dg-error" role="alert">{problem}</div>}
+				<span className="dg-form-actions">
+					<span className="dg-spacer" />
+					<button type="button" onClick={test} disabled={busy || !valid}>{busy ? t.checking : t.test}</button>
+					{initial ? <button type="submit" hidden disabled={!valid} /> : <button type="submit" className="dg-primary" disabled={!valid}>{t.addConnection}</button>}
+				</span>
 			</form>
 		</section>
 	)

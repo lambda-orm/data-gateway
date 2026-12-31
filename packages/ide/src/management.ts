@@ -155,6 +155,7 @@ export class ManagementClient {
 		}
 		if (!response.ok) {
 			const error = await failure(response)
+			if (response.status === 401 || response.status === 403) this.refused = JSON.stringify(credential)
 			this.set({ who: undefined, problem: this.problemOf(error) })
 			throw error
 		}
@@ -169,7 +170,7 @@ export class ManagementClient {
 
 	/** The fetch of the workspace: the session in every request; an ended one, a new login (once) when it may */
 	public readonly fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
-		if (!this.token && this.credential() && !this.revoked) await this.login().catch(() => undefined)
+		if (!this.token && this.credential() && !this.revoked && !this.isRefused()) await this.login().catch(() => undefined)
 		const send = () => {
 			const headers = new Headers(init.headers)
 			if (this.token) headers.set(SESSION_HEADER, this.token)
@@ -182,7 +183,7 @@ export class ManagementClient {
 		const error = await failure(response)
 		if (!ENDED.includes(error.error ?? '')) return response
 		this.ended(error)
-		if (this.revoked) return response
+		if (this.revoked || this.isRefused()) return response
 		if (!this.credential()) {
 			// no key to log in again (not remembered, or the gateway restarted): the connection asks for it, and what
 			// asked says so instead of the gateway's "management needs a session"
@@ -196,6 +197,13 @@ export class ManagementClient {
 	/** Revoked by someone: no new login by itself (that would undo the revocation) until the person connects again */
 	private revoked = false
 
+	/** The credential the gateway refused: it isn't sent again by itself with each request, until it is another or the person connects again */
+	private refused?: string
+
+	private isRefused (): boolean {
+		return this.refused !== undefined && this.refused === JSON.stringify(this.credential())
+	}
+
 	private ended (error: { error?: string, message: string }): void {
 		this.setToken(undefined)
 		this.closeEvents()
@@ -206,6 +214,7 @@ export class ManagementClient {
 	/** Connect again by hand (after a revocation, or a key given) */
 	public async reconnect (): Promise<Who> {
 		this.revoked = false
+		this.refused = undefined
 		this.setToken(undefined)
 		return this.login()
 	}
