@@ -442,3 +442,20 @@ details.dg-card summary { cursor: pointer; font-weight: 600; }
 .dg-source-where > li > svg { flex: none; margin-top: 2px; }
 .dg-source-where > li.dg-own { color: var(--fg); border-left-color: var(--accent); }
 .dg-source-where > li.dg-own > svg, .dg-source-where b { color: var(--accent); }
+
+/* the wizard of a connection: the steps of the other wizards, the cards of the settings; each label beside its field */
+.dg-wizard .dg-source, .dg-wizard .dg-source-body.dg-form { max-width: 820px; }
+.dg-wizard .lw-origins { max-width: 820px; }
+.dg-wizard .lw-source-wizard-body > div > .dg-muted:first-child { margin-top: 0; }
+.dg-wizard .dg-source-body.dg-form { box-sizing: border-box; }
+.dg-wizard .dg-form label:not(.dg-check) { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 4px 18px; align-items: center; color: inherit; font-size: 13px; font-weight: 500; }
+.dg-wizard .dg-form label > input:not([type="checkbox"]), .dg-wizard .dg-form label > select, .dg-wizard .dg-form .dg-secret { width: 100%; box-sizing: border-box; height: 34px; }
+.dg-wizard .dg-form .dg-secret > * { height: 100%; box-sizing: border-box; }
+.dg-wizard .dg-form details label { margin-top: 10px; }
+.dg-wizard .dg-wizard-warning, .dg-source-body > p.dg-wizard-warning { color: var(--warn); }
+.dg-wizard .dg-wizard-warning > svg { vertical-align: -2px; }
+.dg-wizard .dg-source-body > p.dg-ok { color: var(--ok); }
+.dg-wizard > .dg-error { margin-bottom: 12px; }
+@media (max-width: 720px) { .dg-wizard .dg-form label:not(.dg-check) { grid-template-columns: 1fr; } }
+.lw-page:has(> .dg-wizard) { background: var(--bg); }
+.dg-wizard .dg-advanced > summary { display: list-item; cursor: pointer; }

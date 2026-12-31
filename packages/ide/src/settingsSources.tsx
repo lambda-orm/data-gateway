@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { Check, ChevronRight, Copy, FolderCog, Info, KeyRound, Link2, Lock, Pencil, PlugZap, Rocket, ShieldCheck } from 'lucide-react'
 import { ManagementClient } from './management'
 import { PageTools, useItemActions } from './pageBar'
@@ -33,7 +33,7 @@ const isFilled = (fields: SourceField[], draft: Draft) =>
 
 // ─── the pieces of the form ─────────────────────────────────────────────────
 
-const Card: React.FC<{ icon: typeof Lock, title: string, badge?: React.ReactNode, children: React.ReactNode }> = ({ icon: Icon, title, badge, children }) => (
+export const Card: React.FC<{ icon: typeof Lock, title: string, badge?: React.ReactNode, children: React.ReactNode }> = ({ icon: Icon, title, badge, children }) => (
 	<section className="dg-card">
 		<div className="dg-source-head"><Icon size={16} /><h3>{title}</h3>{badge}</div>
 		{children}
@@ -114,6 +114,26 @@ const Given: React.FC<{ icon: typeof Lock, title: string, badge?: React.ReactNod
 /** The fields that have a value, with it; a credential is the name of its variable */
 const rowsOf = (fields: SourceField[], draft: Draft): [string, string][] =>
 	fields.filter(f => f.check ? isOn(draft[f.key]) : !!textIn(draft[f.key])).map(f => [f.label, f.check ? '✓' : textIn(draft[f.key])])
+
+/** One of them as a step of the wizard of a connection: whether there is one, what is being written, and how it is saved */
+export interface SourceStep { there: boolean, setting: boolean, changed: boolean, valid: boolean, busy: boolean, save: () => Promise<boolean> }
+
+const useStep = (step: ((state: SourceStep) => void) | undefined, state: Omit<SourceStep, 'save'>, save: () => Promise<boolean>) => {
+	const last = useRef(save)
+	last.current = save
+	useEffect(() => { step?.({ ...state, save: () => last.current() }) }, [step, state.there, state.setting, state.changed, state.valid, state.busy])
+}
+
+/** There is none: to go on without it, or to set it now */
+const Offer: React.FC<{ label: string, none: [string, string], set: [string, string], setting: boolean, onChange: (setting: boolean) => void }> = ({ label, none, set, setting, onChange }) => (
+	<div className="lw-origins" role="group" aria-label={label}>
+		{([[false, none, Check], [true, set, Pencil]] as const).map(([value, [title, text], Icon]) => (
+			<button key={title} type="button" aria-label={title} aria-pressed={setting === value} className={setting === value ? 'lw-active' : ''} onClick={() => onChange(value)}>
+				<Icon size={20} /><span><strong>{title}</strong><span className="lw-type">{text}</span></span>
+			</button>
+		))}
+	</div>
+)
 
 // ─── the first start ────────────────────────────────────────────────────────
 
@@ -240,8 +260,9 @@ const configPathOf = (draft: Draft) => {
 /** config and schemas: what there is in its path; an older gateway doesn't say it */
 interface TestedRepository extends Tested { config?: boolean, schemas?: string[] }
 
-export const RepositoryTab: React.FC<{ client: ManagementClient, onChanged: () => void }> = ({ client, onChanged }) => {
+export const RepositoryTab: React.FC<{ client: ManagementClient, onChanged: () => void, step?: (state: SourceStep) => void }> = ({ client, onChanged, step }) => {
 	const s = useTexts()
+	const [setting, setSetting] = useState(false)
 	const read = useRead<{ repository: Draft | null, environment?: boolean }>(client, '/settings/repository')
 	const vault = useRead<{ vault: Draft | null }>(client, '/settings/vault')
 	const variables = useVariableNames(client)
@@ -272,18 +293,23 @@ export const RepositoryTab: React.FC<{ client: ManagementClient, onChanged: () =
 	})
 	const newKey = () => work.run(async () => { setKey((await call<{ key: string }>(client, 'POST', '/settings/repository/key')).key) })
 	const bar = useItemActions({
-		name: s.repository, draft: written, saved: read.value ? repositoryOf(savedOf(read.value.repository), s) : written, busy: work.busy, valid,
-		...(given ? {} : { onSave: () => write('PUT'), onCancel: () => setDraft(savedOf(read.value?.repository)) }), ...(there ? { onRemove: () => { void write('DELETE') } } : {})
+		name: s.repository, draft: step ? undefined : written, saved: read.value ? repositoryOf(savedOf(read.value.repository), s) : written, busy: work.busy, valid,
+		...(given || step ? {} : { onSave: () => write('PUT'), onCancel: () => setDraft(savedOf(read.value?.repository)) }), ...(there && !step ? { onRemove: () => { void write('DELETE') } } : {})
 	})
+	const isNew = !!read.value && !read.value.repository
+	const changed = !given && !!read.value && (isNew ? setting : JSON.stringify(written) !== JSON.stringify(repositoryOf(savedOf(read.value.repository), s)))
+	useStep(step, { there: !!read.value && !isNew, setting, changed, valid, busy: work.busy }, () => write('PUT'))
+	const offered = !!step && isNew
 	const set = (key: string, value: string | boolean) => { work.clear(); setDraft({ ...draft, [key]: value }) }
 	const notes: Partial<Record<RepositoryType, string>> = { 'spring-cloud-config': s.springNote, sftp: s.sftpNote, directory: s.directoryNote }
 	const access = fields.filter(f => f.access)
 	return (
 		<>
 			{bar}
-			<PageTools tools={[{ label: s.test, icon: PlugZap, run: () => { void test() }, disabled: work.busy || !valid }]} />
+			{!step && <PageTools tools={[{ label: s.test, icon: PlugZap, run: () => { void test() }, disabled: work.busy || !valid }]} />}
 			<p className="dg-muted">{s.repositoryNote}</p>
-			{draft && (
+			{offered && <Offer label={s.repository} none={[s.withoutRepository, s.withoutRepositoryText]} set={[s.setRepository, s.setRepositoryText]} setting={setting} onChange={setSetting} />}
+			{draft && (!offered || setting) && (
 				<form className="dg-source" aria-label={s.repository} onSubmit={e => e.preventDefault()}>
 					<WhereChanged given={given} there={s.repositoryThere} here={s.repositoryHere} />
 					{given
@@ -321,7 +347,7 @@ export const RepositoryTab: React.FC<{ client: ManagementClient, onChanged: () =
 					)}
 						</>}
 					<Foot place={fill(s.looksFor, { path: configPathOf(draft) })} busy={work.busy} valid={valid} onTest={() => { void test() }} errors={[read.error, work.error]} notice={work.notice} />
-					<FirstStart vault={vault.value?.vault ? vaultOf(vault.value.vault, s) : undefined} repository={written} />
+					{!step && <FirstStart vault={vault.value?.vault ? vaultOf(vault.value.vault, s) : undefined} repository={written} />}
 				</form>
 			)}
 			{!draft && <Said errors={[read.error]} />}
@@ -394,8 +420,9 @@ const vaultPlaceOf = (draft: Draft) => {
 }
 
 /** Where the values of the variables are looked for before the environment. Its own credential is always a variable of the deployment */
-export const VaultTab: React.FC<{ client: ManagementClient, onChanged: () => void }> = ({ client, onChanged }) => {
+export const VaultTab: React.FC<{ client: ManagementClient, onChanged: () => void, step?: (state: SourceStep) => void }> = ({ client, onChanged, step }) => {
 	const s = useTexts()
+	const [setting, setSetting] = useState(false)
 	const read = useRead<{ vault: Draft | null, environment: boolean, state?: VaultState | null }>(client, '/settings/vault')
 	const repository = useRead<{ repository: Draft | null }>(client, '/settings/repository')
 	const [draft, setDraft] = useState<Draft>()
@@ -421,19 +448,24 @@ export const VaultTab: React.FC<{ client: ManagementClient, onChanged: () => voi
 		return fill(s.vaultFound, { names: found.variables?.join(', ') || s.none })
 	})
 	const bar = useItemActions({
-		name: s.vault, draft: written, saved: read.value ? vaultOf(savedOf(read.value.vault), s) : written, busy: work.busy, valid,
-		...(given ? {} : { onSave: () => write('PUT'), onCancel: () => setDraft(savedOf(read.value?.vault)) }), ...(there ? { onRemove: () => { void write('DELETE') } } : {})
+		name: s.vault, draft: step ? undefined : written, saved: read.value ? vaultOf(savedOf(read.value.vault), s) : written, busy: work.busy, valid,
+		...(given || step ? {} : { onSave: () => write('PUT'), onCancel: () => setDraft(savedOf(read.value?.vault)) }), ...(there && !step ? { onRemove: () => { void write('DELETE') } } : {})
 	})
+	const isNew = !!read.value && !read.value.vault
+	const changed = !given && !!read.value && (isNew ? setting : JSON.stringify(written) !== JSON.stringify(vaultOf(savedOf(read.value.vault), s)))
+	useStep(step, { there: !!read.value && !isNew, setting, changed, valid, busy: work.busy }, () => write('PUT'))
+	const offered = !!step && isNew
 	const change = (patch: Draft) => { work.clear(); setDraft({ ...draft, ...patch }) }
 	const state = read.value?.state
 	const badge = state && <span className={`dg-badge ${state.error ? 'dg-off' : ''}`}><Check size={14} />{s.vaultInUse} · {fill(s.vaultVariables, { count: String(state.variables) })}</span>
 	return (
 		<>
 			{bar}
-			<PageTools tools={[{ label: s.test, icon: PlugZap, run: () => { void test() }, disabled: work.busy || !valid }]} />
+			{!step && <PageTools tools={[{ label: s.test, icon: PlugZap, run: () => { void test() }, disabled: work.busy || !valid }]} />}
 			<p className="dg-muted">{s.vaultNote}</p>
+			{offered && <Offer label={s.vault} none={[s.withoutVault, s.withoutVaultText]} set={[s.setVault, s.setVaultText]} setting={setting} onChange={setSetting} />}
 			{state?.error && <p role="note">{state.error}</p>}
-			{draft && (
+			{draft && (!offered || setting) && (
 				<form className="dg-source" aria-label={s.vault} onSubmit={e => e.preventDefault()}>
 					<WhereChanged given={given} there={s.vaultThere} here={s.vaultHere} />
 					{given
@@ -464,7 +496,7 @@ export const VaultTab: React.FC<{ client: ManagementClient, onChanged: () => voi
 					</Card>
 						</>}
 					<Foot place={vaultPlaceOf(draft)} busy={work.busy} valid={valid} onTest={() => { void test() }} errors={[read.error, work.error]} notice={work.notice} />
-					<FirstStart vault={written} repository={repository.value?.repository ? repositoryOf(repository.value.repository, s) : undefined} />
+					{!step && <FirstStart vault={written} repository={repository.value?.repository ? repositoryOf(repository.value.repository, s) : undefined} />}
 				</form>
 			)}
 			{!draft && <Said errors={[read.error]} />}

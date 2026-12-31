@@ -4,8 +4,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AdministrationNode, BrowserSessionStore, performanceRunner, Workspace, WorkspaceConnection } from '@lambdaorm/ui'
 import { desktopFiles } from './desktopFiles'
 import { BarChart3, BookOpen, Bot, Cable, ClipboardCheck, Database, HardDrive, KeyRound, ListChecks, Lock, MessageSquareText, MonitorDot, Network, Play, Plug, ShieldCheck, PlugZap, Plus, ScrollText, Settings, ShieldPlus, SlidersHorizontal, User, UserCog, UserPlus, Users, Variable, Waypoints, Wrench } from 'lucide-react'
-import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, Kind, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
+import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
+import { apiOf, credentialOf, IdeConnection, problemOf, urlOf } from './connections'
+import { ConnectionWizard } from './connectionWizard'
 import { PageTools, useItemActions } from './pageBar'
 import { withHelp } from './pageHelp'
 import { ManagementClient, ManagementState, testConnection, missingIn } from './management'
@@ -19,37 +21,7 @@ import { settingsTextsOf } from './settingsTexts'
 import { EndpointConsole } from './console'
 import { AiConnection, Available, availableOf, ENDPOINT_KINDS, EndpointPage, EndpointsPage, McpConnectionPage, mcpName, McpPromptPage, McpPromptsPage, McpResourcePage, McpResourcesPage, McpToolPage, McpToolsPage, schemaOfSource, ToolSource } from './ai'
 import { aiTextsOf } from './aiTexts'
-import { forbiddenTarget, unreachable, viaProxy } from './proxy'
-
-/**
- * The IDE (its own image): no home, no login. It connects to data-gateways, each with the URL of its management and its
- * credential; their schemas, workspaces and projects stay in them, as a database IDE connects to databases. What it
- * keeps of each connection is in this browser: where it is and how it authenticates (the key only if asked to be
- * remembered; else in this tab, asked again after closing it). Every request goes through the backend of the IDE, which
- * reaches the gateway at that URL (docs/DATA_GATEWAY.md §11.9).
- */
-export interface IdeConnection {
-	id: string
-	name: string
-	protocol: 'http' | 'https'
-	/** host, port and base path of its management, as the backend of the IDE reaches it: data-gateway:9292 */
-	address: string
-	kind: Kind
-	header: string
-	user: string
-	/** kept only when remember */
-	secret?: string
-	remember: boolean
-	/** the URLs of its REST, WebSocket and MCP when the backend of the IDE doesn't reach them at the ports the gateway
-	 * tells, on its host (a proxy in front, another network) */
-	restUrl?: string
-	webSocketUrl?: string
-	mcpUrl?: string
-	/** OpenID Connect (kind oidc, docs/OIDC_LOGIN.md): its identity provider and its public client */
-	issuer?: string
-	clientId?: string
-	scopes?: string
-}
+import { viaProxy } from './proxy'
 
 // the desktop app writes the saved results itself (the whole path); in a browser, undefined: the workbench's own
 const files = desktopFiles()
@@ -62,19 +34,12 @@ const write = (storage: () => Storage, key: string, value: unknown) => { try { s
 const local = () => window.localStorage
 const tab = () => window.sessionStorage
 
-export const urlOf = (c: Pick<IdeConnection, 'protocol' | 'address'>) => `${c.protocol}://${c.address.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, '')}`
-const credentialOf = (c: IdeConnection, secrets: Record<string, string>): Credential => ({ kind: c.kind, header: c.header, user: c.user, secret: c.secret ?? secrets[c.id] ?? '' })
 const hasSecret = (c: IdeConnection, secrets: Record<string, string>) => c.kind === 'none' || !!(c.secret ?? secrets[c.id])
-/** Its management, through the backend of the IDE */
-const apiOf = (c: Pick<IdeConnection, 'protocol' | 'address'>) => viaProxy(urlOf(c))
 const fixedOf = (c: IdeConnection) => ({ rest: c.restUrl, webSocket: c.webSocketUrl, mcp: c.mcpUrl })
-/** What failed, said to the person: a target the IDE may not reach, a credential refused, a gateway not reached */
-const problemOf = (e: any, t: { invalid: string, unreachable: string }): string =>
-	forbiddenTarget(e) ? e.message : e?.status === 401 || e?.status === 403 ? t.invalid : unreachable(e) ? `${t.unreachable} ${e?.message ?? ''}`.trim() : (e?.message ?? String(e))
 
 /** The form of a connection: where it is, how it authenticates; test it, save it, remove it; then who it is */
 const ConnectionEditor: React.FC<{
-	initial?: IdeConnection
+	initial: IdeConnection
 	secret: string
 	who?: Who
 	problem?: string
@@ -86,7 +51,7 @@ const ConnectionEditor: React.FC<{
 	oidc?: { user?: string, expiresAt?: number, signIn: () => Promise<void>, signOut: () => void }
 }> = ({ initial, secret: givenSecret, who, problem, onSave, onRemove, client, oidc }) => {
 	const { t } = usePrefs()
-	const [draft, setDraft] = useState<IdeConnection>(initial ?? { id: '', name: '', protocol: 'http', address: '', kind: 'apikey', header: 'X-Api-Key', user: '', remember: false })
+	const [draft, setDraft] = useState<IdeConnection>(initial)
 	const [secret, setSecret] = useState(givenSecret)
 	const [tested, setTested] = useState<{ ok: boolean, text: string }>()
 	const [busy, setBusy] = useState(false)
@@ -109,18 +74,18 @@ const ConnectionEditor: React.FC<{
 		onSave({ ...draft, name: draft.name.trim() }, secret)
 		return true
 	}
-	// one that is saved, in the bar; a new one is a form with its buttons
 	const bar = useItemActions({
-		name: `${t.connection}: ${initial?.name ?? ''}`,
+		name: `${t.connection}: ${initial.name}`,
 		draft: { draft, secret },
-		saved: { draft: initial ?? draft, secret: initial ? givenSecret : secret },
+		saved: { draft: initial, secret: givenSecret },
 		busy: false,
 		valid: !!valid,
-		...(initial ? { onSave: submit, onCancel: () => { setDraft(initial); setSecret(givenSecret); setTested(undefined) } } : {}),
+		onSave: submit,
+		onCancel: () => { setDraft(initial); setSecret(givenSecret); setTested(undefined) },
 		...(onRemove ? { onRemove } : {})
 	})
 	// the problem is of what is saved: not of what is being written
-	const edited = !!initial && JSON.stringify({ draft, secret }) !== JSON.stringify({ draft: initial, secret: givenSecret })
+	const edited = JSON.stringify({ draft, secret }) !== JSON.stringify({ draft: initial, secret: givenSecret })
 	const [signing, setSigning] = useState(false)
 	const [signError, setSignError] = useState<string>()
 	const { culture } = usePrefs()
@@ -134,8 +99,8 @@ const ConnectionEditor: React.FC<{
 		<section className="dg-card">
 			<form className="dg-form dg-connection-form" onSubmit={e => { e.preventDefault(); void submit() }}>
 				{bar}
-				{initial && <PageTools tools={[{ label: busy ? t.checking : t.test, icon: PlugZap, disabled: busy || !valid, run: () => { void test() } }]} />}
-				<label>{t.connectionName}<input aria-label={t.connectionName} value={draft.name} onChange={e => set({ name: e.target.value })} placeholder="local" autoFocus={!initial} /></label>
+				<PageTools tools={[{ label: busy ? t.checking : t.test, icon: PlugZap, disabled: busy || !valid, run: () => { void test() } }]} />
+				<label>{t.connectionName}<input aria-label={t.connectionName} value={draft.name} onChange={e => set({ name: e.target.value })} placeholder="local" /></label>
 				<span className="dg-url">
 					<label>{t.protocol}
 						<select aria-label={t.protocol} value={draft.protocol} onChange={e => set({ protocol: e.target.value as 'http' | 'https' })}>
@@ -154,7 +119,7 @@ const ConnectionEditor: React.FC<{
 							<label>{t.scopes}<input aria-label={t.scopes} value={draft.scopes ?? ''} onChange={e => set({ scopes: e.target.value || undefined })} placeholder="openid profile" spellCheck={false} /></label>
 						</span>
 						<span className="dg-muted">{t.oidcNote}</span>
-						{initial && oidc && (
+						{oidc && (
 							<span className="dg-form-actions dg-signin">
 								{oidc.user
 									? <><span className="dg-ok">{t.signedInAs.replace('{name}', oidc.user).replace('{time}', new Date(oidc.expiresAt ?? Date.now()).toLocaleTimeString(culture, { timeStyle: 'short' }))}</span><button type="button" onClick={oidc.signOut}>{t.signOut}</button></>
@@ -178,25 +143,35 @@ const ConnectionEditor: React.FC<{
 				<span className="dg-form-actions">
 					<span className="dg-spacer" />
 					<button type="button" onClick={test} disabled={busy || !valid}>{busy ? t.checking : t.test}</button>
-					{initial ? <button type="submit" hidden disabled={!valid} /> : <button type="submit" className="dg-primary" disabled={!valid}>{t.addConnection}</button>}
+					<button type="submit" hidden disabled={!valid} />
 				</span>
 			</form>
 		</section>
 	)
-	return initial
-		? <ConnectionPage name={initial.name} url={urlOf(initial)} credential={credentialOf(initial, { [initial.id]: givenSecret })} who={who}
+	return (
+		<ConnectionPage name={initial.name} url={urlOf(initial)} credential={credentialOf(initial, { [initial.id]: givenSecret })} who={who}
 			account={client && who && <MeCard client={client} fallback={<PermissionsOf who={who} />} />}>{form}</ConnectionPage>
-		: <div className="dg-pane"><h2>{t.newConnection}</h2>{form}</div>
+	)
 }
 
+/**
+ * The IDE (its own image): no home, no login. It connects to data-gateways, each with the URL of its management and its
+ * credential; their schemas, workspaces and projects stay in them, as a database IDE connects to databases. What it
+ * keeps of each connection is in this browser: where it is and how it authenticates (the key only if asked to be
+ * remembered; else in this tab, asked again after closing it). Every request goes through the backend of the IDE, which
+ * reaches the gateway at that URL (docs/DATA_GATEWAY.md §11.9).
+ */
 export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 	const { t, locale, culture } = usePrefs()
 	const [connections, setConnections] = useState<IdeConnection[]>(() => read(local, CONNECTIONS, []))
 	const [secrets, setSecrets] = useState<Record<string, string>>(() => read(tab, SECRETS, {}))
 	const [oidcTokens, setOidcTokens] = useState<Record<string, OidcTokens>>(() => read(tab, OIDC_TOKENS, {}))
 	useEffect(() => { write(tab, OIDC_TOKENS, oidcTokens) }, [oidcTokens])
-	const [openPage, setOpenPage] = useState<{ key: string, at: number }>(() => ({ key: read<IdeConnection[]>(local, CONNECTIONS, []).length ? '' : 'connection:new', at: Date.now() }))
+	const [openPage, setOpenPage] = useState<{ key: string, at: number }>(() => ({ key: read<IdeConnection[]>(local, CONNECTIONS, []).length ? '' : 'connection:new:0', at: Date.now() }))
 	const openOf = (key: string) => setOpenPage({ key, at: Date.now() })
+	const [wizards, setWizards] = useState(0)
+	const newKey = `connection:new:${wizards}`
+	const endWizard = () => setWizards(n => n + 1)
 	// the connection about to be removed (its confirmation)
 	useEffect(() => { write(local, CONNECTIONS, connections) }, [connections])
 	useEffect(() => { write(tab, SECRETS, secrets) }, [secrets])
@@ -365,12 +340,13 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 	const st = securityTextsOf(locale)
 	const sx = settingsTextsOf(locale)
 	const problems = useMemo(() => Object.fromEntries(Object.entries(states).map(([id, state]) => [id, state.problem ?? (state.expiring ? t.sessionExpiring : undefined)])), [states, t])
-	const save = (existing: IdeConnection | undefined) => (connection: IdeConnection, secret: string) => {
+	const save = (existing: IdeConnection | undefined) => (connection: IdeConnection, secret: string, tokens?: OidcTokens) => {
 		const id = existing?.id ?? `c${Date.now().toString(36)}`
 		// a token of a login never stays beyond the tab
 		const kept: IdeConnection = { ...connection, id, ...(connection.kind === 'oidc' ? { remember: false } : {}), secret: connection.kind !== 'oidc' && connection.remember && secret ? secret : undefined }
 		setConnections(all => existing ? all.map(c => c.id === id ? kept : c) : [...all, kept])
 		if (connection.kind !== 'oidc') setSecrets(s => ({ ...s, [id]: secret }))
+		else if (tokens) keepTokens(id, tokens)
 		if (existing) reconnecting.current.add(id)
 		if (!existing) openOf(`connection:${id}`)
 	}
@@ -532,7 +508,8 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 	}), [connections, states, problems, whos, explores, missing, security, t, availableBy, locale, storagesBy])
 	const pages = useMemo(() => withHelp({
 		preferences: { title: t.preferences, icon: <Settings size={14} aria-hidden="true" />, render: () => <PreferencesPage /> },
-		'connection:new': { title: t.newConnection, icon: <Plus size={14} aria-hidden="true" />, render: () => <ConnectionEditor secret="" onSave={save(undefined)} /> },
+		// closed when it ends: the next one is another page
+		[newKey]: { title: t.newConnection, icon: <Plus size={14} aria-hidden="true" />, render: () => <ConnectionWizard dark={dark} onCancel={endWizard} onDone={(connection, secret, tokens) => { save(undefined)(connection, secret, tokens); endWizard() }} /> },
 		...Object.fromEntries(connections.map(c => [`connection:${c.id}`, {
 			title: `${t.connection}: ${c.name}`,
 			icon: <Cable size={14} aria-hidden="true" />,
@@ -613,7 +590,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				signal('traces', t.obsTraces, <Waypoints size={14} aria-hidden="true" />)
 			]
 		})),
-	}), [connections, secrets, whos, problems, t, dark, oidcTokens, missing, security, adminRefresh, availableBy, toolTabs, resourceTabs, promptTabs, locale, storagesBy])
+	}), [connections, secrets, whos, problems, t, dark, oidcTokens, missing, security, adminRefresh, availableBy, toolTabs, resourceTabs, promptTabs, locale, storagesBy, newKey])
 	// where the IDE was (its tabs across the connections): in this browser; its active tab, told to the gateways as what
 	// the person is looking at (session.activity)
 	const session = useMemo(() => {
@@ -635,7 +612,7 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 					title: t.connections,
 					lead: <AppMenu onPreferences={() => openOf('preferences')} />
 				}}
-				newItems={[{ label: t.newConnection, icon: <Plug size={16} aria-hidden="true" />, onClick: () => openOf('connection:new') }]} />
+				newItems={[{ label: t.newConnection, icon: <Plug size={16} aria-hidden="true" />, onClick: () => openOf(newKey) }]} />
 		</div>
 	)
 }
