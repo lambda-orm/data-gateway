@@ -1107,6 +1107,9 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-perf-form textarea { font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
 .lw-perf-form fieldset { display: grid; gap: 8px; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); }
 .lw-perf-diagram { overflow: auto; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); height: 62vh; box-sizing: content-box; }
+.lw-perf-running { pointer-events: none; animation: lw-perf-pulse .8s ease-in-out infinite alternate; }
+@keyframes lw-perf-pulse { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lw-perf-running { animation: none; } }
 .lw-perf-results { display: flex; flex-direction: column; gap: 12px; }
 .lw-perf-runs { max-height: 220px; }
 .lw-perf-runs tr[aria-current="true"] > td { background: var(--lw-selected); }
@@ -1121,3 +1124,11 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-schema-form { max-width: 560px; }
 .lw-source-wizard-body .lw-table.lw-wizard-made { width: auto; min-width: min(560px, 100%); margin-bottom: var(--lw-space-3); }
 .lw-wizard-made th { width: 180px; text-align: left; font-weight: 500; color: var(--lw-muted); }
+/* a map of a system by levels: its boxes, and what is told of the chosen one on the right, as high as it */
+.lw-map.lw-workbench { padding: 0; border: 0; min-height: 0; }
+.lw-map-canvas { position: relative; min-height: 320px; overflow: hidden; --lw-panel-first: 380px; }
+.lw-map-canvas > svg { display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.lw-map-canvas > svg:active { cursor: grabbing; }
+.lw-map-node { cursor: pointer; outline: none; transition: opacity .12s; }
+.lw-map-node:hover > rect:first-of-type, .lw-map-node:focus-visible > rect:first-of-type { stroke: var(--lw-accent); stroke-width: 2; }
+@media (prefers-reduced-motion: reduce) { .lw-map-node { transition: none; } }

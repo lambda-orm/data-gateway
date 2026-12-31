@@ -7,6 +7,14 @@ Like a database IDE: the schemas, workspaces (`src/`, `data/`, `workbench/`) and
 IDE only connects. Each connection has the URL of the gateway's `management` port (`http`/`https`, host, port and base
 path) and its credential; what the credential may do (its roles) is shown in the page of the connection.
 
+## Dashboards
+
+**Dashboards**, a button of the bar next to the +, has the ones there are; each one opens in a tab. The first is the **Overview**: a diagram with the
+connections, the schemas of each one, their stages and the sources of each stage. The one chosen in it has its summary in a
+panel on the right, which is closed or made wider by its left border. **Roles** draws the views of each schema and the roles
+of each view: a role says what it reads and writes (with what it extends, its rows and its properties), its permissions in
+the gateway and the users that have it. A new one is added to `DASHBOARDS`, in `src/dashboards.tsx`.
+
 ## How it reaches the gateways
 
 The browser talks only to the backend of the IDE (`server/server.mjs`, Node without dependencies): it serves the app
@@ -17,7 +25,9 @@ REST, MCP and the upgrade of a WebSocket go the same way. The gateways answer no
   browser. The REST, WebSocket and MCP tabs use the ports the gateway tells at `GET /transports`, on the same host, or
   the URLs the connection fixes.
 - `DATA_GATEWAY_IDE_TARGETS`: the origins the proxy may reach, separated by commas, or `*` for any (a local IDE).
-  Without it the proxy reaches none (`403` that says so): an open proxy would reach any host of its network.
+  With the ports of its REST, WebSocket and MCP, not only of its `management`. On the host of the connection, they are those of
+  `transports.<t>.publicUrl` (a container with other ports published); without it, those the gateway listens on.
+  Without this variable the proxy reaches none (`403` that says so): an open proxy would reach any host of its network.
 - `DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY` (500): the most calls at once of a [performance test](#performance-tests); `0`, none is run.
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: where the [traces](#traces) of the IDE go; without it, none are sent.
 - It keeps no connection and no credential: they stay in the browser (the key only if asked to be remembered). It

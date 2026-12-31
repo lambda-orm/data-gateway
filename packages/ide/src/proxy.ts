@@ -25,3 +25,18 @@ export const unreachable = (e: any) => e?.status === 502 || e?.status === 504 ||
 
 /** The backend refused the target (403 ForbiddenTargetError: not in DATA_GATEWAY_IDE_TARGETS) */
 export const forbiddenTarget = (e: any) => e?.error === 'ForbiddenTargetError'
+
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]']
+const sameHost = (a: string, b: string) => a === b || (LOOPBACK.includes(a) && LOOPBACK.includes(b))
+
+/**
+ * The base URL of a transport as the backend of the IDE reaches it. Its public URL when it is on the host of the
+ * connection: the port it says is the published one, which in a container may not be the one it listens on. On another
+ * host the public URL may be out of reach (the IDE next to the gateway, behind an ingress): the host of the connection
+ * and the port of the transport
+ */
+export const baseOf = (management: URL, t: { port: number, basePath: string, publicUrl?: string }, scheme: 'http' | 'ws') => {
+	const open = t.publicUrl?.trim().replace(/\/+$/, '')
+	if (open && URL.canParse(open) && sameHost(new URL(open).hostname, management.hostname)) return open
+	return `${scheme}${management.protocol === 'https:' ? 's' : ''}://${management.hostname}:${t.port}${t.basePath}`
+}

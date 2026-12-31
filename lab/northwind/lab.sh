@@ -12,7 +12,10 @@ up)
 	../vault/vault.py up
 	[ -e "$dir/northwind.vault.yaml" ] || install -m 600 northwind.vault.yaml "$dir/"
 	../vault/vault.py load northwind
-	docker compose up -d --build --wait
+	# only when the image it starts from is newer: a restored lab (../lab.sh) doesn't build
+	made() { docker image inspect -f '{{.Created}}' "lambdaorm-lab/data-gateway:$1" 2>/dev/null || true; }
+	[[ "$(made oracle)" > "$(made tpch)" ]] || docker compose build data-gateway
+	docker compose up -d --wait
 	python3 load.py
 	;;
 check) python3 check.py ;;

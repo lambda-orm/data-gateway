@@ -30,7 +30,11 @@ services:
     depends_on: !override
       data-gateway: { condition: service_healthy }
     environment:
-      DATA_GATEWAY_IDE_TARGETS: ${LAB_IDE_TARGETS:-http://127.0.0.1:19896,http://127.0.0.1:19692,http://127.0.0.1:19792}
+      # of each gateway: its management, REST, MCP and WebSocket
+      DATA_GATEWAY_IDE_TARGETS: "${LAB_IDE_TARGETS:-\
+        http://127.0.0.1:19896,http://127.0.0.1:19894,http://127.0.0.1:19895,http://127.0.0.1:19897,\
+        http://127.0.0.1:19692,http://127.0.0.1:19691,http://127.0.0.1:19693,http://127.0.0.1:19694,http://127.0.0.1:19695,\
+        http://127.0.0.1:19792,http://127.0.0.1:19791,http://127.0.0.1:19793,http://127.0.0.1:19794}"
 volumes:
   config-repository-config:
   config-repository-workspace:

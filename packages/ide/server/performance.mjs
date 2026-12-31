@@ -150,9 +150,9 @@ const waitFor = (ms, signal) => new Promise(resolve => {
 
 /**
  * Runs a plan. call(path, body) gives { ok, status, bytes, message }, and never throws. onProgress gets what is measured
- * so far; the answer is the report. What is of a warm-up is not measured.
+ * so far, and the steps that ran since the last time it was called, each with the most it had at once; the answer is the report. What is of a warm-up is not measured.
  */
-export const runPlan = async (plan, { call, signal, onProgress, progressMs = 500 }) => {
+export const runPlan = async (plan, { call, signal, onProgress, progressMs = 250 }) => {
 	const now = () => performance.now()
 	const startedAt = new Date().toISOString()
 	const start = now()
@@ -185,11 +185,29 @@ export const runPlan = async (plan, { call, signal, onProgress, progressMs = 500
 		turns.set(step.id, turn + 1)
 		return turn % of
 	}
+	// what runs now, and the most of each step since the last progress: a call shorter than that is seen too
+	const active = new Map()
+	let seen = new Map()
+	const during = async (step, work) => {
+		const n = (active.get(step.id) ?? 0) + 1
+		active.set(step.id, n)
+		seen.set(step.id, Math.max(seen.get(step.id) ?? 0, n))
+		try { return await work() } finally {
+			const left = active.get(step.id) - 1
+			if (left) active.set(step.id, left)
+			else active.delete(step.id)
+		}
+	}
+	const runningNow = () => {
+		const running = Object.fromEntries(seen)
+		seen = new Map(active)
+		return running
+	}
 	const callOnce = async (step, ctx) => {
 		const { path, bodies } = step.request
 		const body = bodies[turnOf(step, bodies.length)]
 		const from = now()
-		const answer = await call(path, body)
+		const answer = await during(step, () => call(path, body))
 		const to = now()
 		// what was cut by the stop is not an error of the gateway
 		if (signal?.aborted) return
@@ -203,8 +221,8 @@ export const runPlan = async (plan, { call, signal, onProgress, progressMs = 500
 			else if (failures.size < 50) failures.set(key, { step: step.id, status: answer.status, message, count: 1 })
 		}
 	}
-	const once = async (step, ctx) => {
-		if (step.kind === 'call') return callOnce(step, ctx)
+	const once = (step, ctx) => step.kind === 'call' ? callOnce(step, ctx) : during(step, () => groupOnce(step, ctx))
+	const groupOnce = async (step, ctx) => {
 		if (step.mode === 'cycle') return run(step.steps[turnOf(step, step.steps.length)], ctx)
 		const from = now()
 		if (step.mode === 'parallel') await Promise.all(step.steps.map(child => run(child, ctx)))
@@ -224,7 +242,7 @@ export const runPlan = async (plan, { call, signal, onProgress, progressMs = 500
 	}
 	const run = async (step, outer) => {
 		if (signal?.aborted) return
-		if (step.kind === 'sleep') return waitFor(step.minMs + Math.random() * (step.maxMs - step.minMs), signal)
+		if (step.kind === 'sleep') return during(step, () => waitFor(step.minMs + Math.random() * (step.maxMs - step.minMs), signal))
 		const ctx = { ...outer, warmup: outer.warmup || !!step.warmup }
 		const levels = step.concurrency ?? [1]
 		if (levels.length === 1) return repeat(step, levels[0], ctx)
@@ -245,7 +263,7 @@ export const runPlan = async (plan, { call, signal, onProgress, progressMs = 500
 		}
 	}
 	const stepsNow = () => [...rows.values()].map(({ step, level, stat }) => ({ id: step.id, ...(level !== undefined ? { level } : {}), ...stat.summary() }))
-	const timer = onProgress ? setInterval(() => onProgress({ ms: Math.round(now() - start), warmups, totals: live.summary(), steps: stepsNow() }), progressMs) : undefined
+	const timer = onProgress ? setInterval(() => onProgress({ ms: Math.round(now() - start), warmups, totals: live.summary(), steps: stepsNow(), running: runningNow() }), progressMs) : undefined
 	const total = new Stat()
 	try {
 		for (const step of plan.steps) await run(step, { warmup: false, total })
