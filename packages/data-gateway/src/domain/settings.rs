@@ -15,6 +15,13 @@ const SECRET_KEYS: &[&str] = &[
     "token",
     "secretId",
     "signingKey",
+    "encryptionKey",
+    "accountKey",
+    "sasToken",
+    "serviceAccountKey",
+    "privateKey",
+    "passphrase",
+    "clientSecret",
 ];
 
 /// A whole variable: `$NAME` or `${NAME}`

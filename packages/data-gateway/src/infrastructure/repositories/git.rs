@@ -9,8 +9,8 @@ use std::time::Duration;
 use base64::Engine;
 use futures::future::BoxFuture;
 
-use crate::application::admin::ConfigFiles as Files;
 use crate::application::admin::settings::{Repository, RepositoryConfig};
+use crate::application::admin::{ConfigFiles as Files, INDEX_FILE, index_of};
 use crate::domain::error::{GatewayError, GatewayResult};
 
 const TIMEOUT: Duration = Duration::from_secs(90);
@@ -43,10 +43,12 @@ async fn git(config: &RepositoryConfig, dir: &Path, args: &[&str]) -> GatewayRes
         // its credential isn't sent to where it is redirected
         ("http.followRedirects".to_owned(), "false".to_owned()),
     ];
-    if let Some(password) = &config.password {
-        let basic = base64::engine::general_purpose::STANDARD.encode(format!("{}:{password}", config.username));
+    let password = config.get("password");
+    if !password.is_empty() {
+        let basic =
+            base64::engine::general_purpose::STANDARD.encode(format!("{}:{password}", config.or("username", "git")));
         settings.push((
-            format!("http.{}.extraHeader", config.url),
+            format!("http.{}.extraHeader", config.get("url")),
             format!("Authorization: Basic {basic}"),
         ));
     }
@@ -98,8 +100,8 @@ async fn git(config: &RepositoryConfig, dir: &Path, args: &[&str]) -> GatewayRes
 
 /// Whether its branch exists; it fails when the repository can't be read
 async fn has_branch(config: &RepositoryConfig, dir: &Path) -> GatewayResult<bool> {
-    let name = format!("refs/heads/{}", config.branch);
-    Ok(!git(config, dir, &["ls-remote", "--", &config.url, &name])
+    let name = format!("refs/heads/{}", config.branch());
+    Ok(!git(config, dir, &["ls-remote", "--", &config.get("url"), &name])
         .await?
         .is_empty())
 }
@@ -117,9 +119,9 @@ async fn clone(config: &RepositoryConfig, dir: &Path) -> GatewayResult<PathBuf> 
             "--single-branch",
             "--no-tags",
             "--branch",
-            &config.branch,
+            &config.branch(),
             "--",
-            &config.url,
+            &config.get("url"),
             &place,
         ];
         git(config, dir, &args).await?;
@@ -128,16 +130,16 @@ async fn clone(config: &RepositoryConfig, dir: &Path) -> GatewayResult<PathBuf> 
         git(
             config,
             &work,
-            &["symbolic-ref", "HEAD", &format!("refs/heads/{}", config.branch)],
+            &["symbolic-ref", "HEAD", &format!("refs/heads/{}", config.branch())],
         )
         .await?;
-        git(config, &work, &["remote", "add", "origin", &config.url]).await?;
+        git(config, &work, &["remote", "add", "origin", &config.get("url")]).await?;
     }
     Ok(work)
 }
 
 /// The files of the folder of the gateway: its configuration and its schemas, nothing else of the repository
-fn read(root: &Path) -> GatewayResult<Files> {
+pub(super) fn read(root: &Path) -> GatewayResult<Files> {
     let mut files = Files::new();
     let mut folders = vec![String::new()];
     let mut size = 0;
@@ -152,7 +154,7 @@ fn read(root: &Path) -> GatewayResult<Files> {
             } else {
                 format!("{folder}/{name}")
             };
-            if !crate::application::admin::is_configuration_path(&relative) {
+            if !super::is_file_of_configuration(&relative) {
                 continue;
             }
             let Ok(meta) = entry.path().symlink_metadata() else {
@@ -174,7 +176,7 @@ fn read(root: &Path) -> GatewayResult<Files> {
             }
         }
     }
-    Ok(crate::application::admin::recognized(files))
+    Ok(files)
 }
 
 impl Repository for Git {
@@ -201,8 +203,8 @@ impl Repository for Git {
             let temporary = Temporary::new()?;
             let work = clone(config, &temporary.0).await?;
             let root = work.join(&config.folder);
-            if read(&root)? != *expected {
-                return Err(GatewayError::conflict("the repository changed meanwhile: pull first"));
+            if !super::is_still(&read(&root)?, expected) {
+                return Err(super::changed());
             }
             let wrong = |e: std::io::Error| GatewayError::internal(format!("the files of the commit: {e}"));
             for path in expected.keys().filter(|p| !files.contains_key(*p)) {
@@ -212,6 +214,10 @@ impl Repository for Git {
                 let target = root.join(path);
                 std::fs::create_dir_all(target.parent().unwrap_or(&root)).map_err(wrong)?;
                 std::fs::write(&target, content).map_err(wrong)?;
+            }
+            // one that is served by Spring Cloud Config has an index: it goes on being of these files
+            if root.join(INDEX_FILE).is_file() {
+                std::fs::write(root.join(INDEX_FILE), index_of(files)).map_err(wrong)?;
             }
             // --force: a .gitignore of the repository doesn't leave a file out
             git(config, &work, &["add", "--all", "--force", "--", "."]).await?;
@@ -227,7 +233,7 @@ impl Repository for Git {
                 &["-c", &user, "-c", email, "commit", "--quiet", "--message", message],
             )
             .await?;
-            let target = format!("HEAD:refs/heads/{}", config.branch);
+            let target = format!("HEAD:refs/heads/{}", config.branch());
             // without force: what somebody pushes meanwhile isn't lost
             git(config, &work, &["push", "--quiet", "origin", &target]).await?;
             git(config, &work, &["rev-parse", "HEAD"]).await

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::settings::{SettingsFile, write_in_place};
+use super::settings::{RepositoryConfig, SettingsFile, write_in_place};
 use super::{AdminService, SCHEMA_FILE, now_stamp, tracing_info, variables_of, version_of, write_atomic};
 use crate::application::settings::value_of;
 use crate::domain::auth::Principal;
@@ -15,10 +15,30 @@ use crate::domain::error::{GatewayError, GatewayResult};
 use crate::domain::settings::{plain_secrets, relative_path};
 use crate::infrastructure::log;
 
+/// The index of some files
+pub fn index_of(files: &Files) -> Vec<u8> {
+    let names: Vec<&String> = files.keys().collect();
+    let mut text = serde_json::to_string_pretty(&json!({ "files": names })).unwrap_or_default();
+    text.push('\n');
+    text.into_bytes()
+}
+
+/// One that is only read is not pushed to
+fn pushed_to(config: &RepositoryConfig) -> GatewayResult<()> {
+    if config.kind.writable() {
+        return Ok(());
+    }
+    Err(GatewayError::conflict(
+        "Spring Cloud Config is only read: push to the repository it serves",
+    ))
+}
+
 /// By their path, with `/`
 pub type Files = BTreeMap<String, Vec<u8>>;
 
 pub const CONFIG_FILE: &str = "data-gateway.config.yaml";
+/// The names of the files, for the repositories that can't be walked
+pub const INDEX_FILE: &str = "data-gateway.files.json";
 const SCHEMAS: &str = "schemas/";
 /// the folder of a schema at the root
 const ROOT_SCHEMA: &str = "_";
@@ -58,9 +78,9 @@ pub struct Staged {
 }
 
 /// A file, with what it had and what it will have; none: it isn't there
-type Write<'a> = (PathBuf, Option<&'a Vec<u8>>, Option<&'a Vec<u8>>);
+pub(super) type Write<'a> = (PathBuf, Option<&'a Vec<u8>>, Option<&'a Vec<u8>>);
 
-fn digest(files: &Files) -> String {
+pub(super) fn digest(files: &Files) -> String {
     let mut all = Vec::new();
     for (path, content) in files {
         all.extend_from_slice(format!("{path}\0{}\0", version_of(content)).as_bytes());
@@ -72,7 +92,7 @@ fn validation(message: impl Into<String>) -> GatewayError {
     GatewayError::new(400, "ValidationError", message)
 }
 
-fn folder_of(route: &str) -> String {
+pub(super) fn folder_of(route: &str) -> String {
     format!("{SCHEMAS}{}/", if route.is_empty() { ROOT_SCHEMA } else { route })
 }
 
@@ -106,7 +126,7 @@ fn state_of(text: &str) -> Option<String> {
 }
 
 /// The configuration files of a workspace, by their path in it
-fn workspace_files(root: &Path) -> GatewayResult<Files> {
+pub(super) fn workspace_files(root: &Path) -> GatewayResult<Files> {
     let text = std::fs::read_to_string(root.join(SCHEMA_FILE)).unwrap_or_default();
     let state = state_of(&text);
     let mut out = Files::new();
@@ -141,7 +161,7 @@ fn workspace_files(root: &Path) -> GatewayResult<Files> {
 }
 
 /// The routes of the schemas of some files: the folders with a lambdaORM.yaml
-fn routes_of(files: &Files) -> Vec<String> {
+pub(super) fn routes_of(files: &Files) -> Vec<String> {
     let mut routes: Vec<String> = Vec::new();
     let mut all: Vec<&str> = files
         .keys()
@@ -177,7 +197,7 @@ pub fn recognized(files: Files) -> Files {
 }
 
 /// The files that come, checked: every path is one the gateway would have written
-fn checked(files: Files) -> GatewayResult<Files> {
+pub(super) fn checked(files: Files) -> GatewayResult<Files> {
     let routes = routes_of(&files);
     let mut out = Files::new();
     for (path, content) in files {
@@ -223,7 +243,7 @@ fn uploaded(body: &[u8]) -> GatewayResult<Files> {
 }
 
 /// What changes from some files to others; only in what comes: a schema that isn't there stays as it is
-fn changes(now: &Files, next: &Files) -> Vec<Value> {
+pub(super) fn changes(now: &Files, next: &Files) -> Vec<Value> {
     let routes = routes_of(next);
     let comes = |path: &str| routes.iter().any(|r| path.starts_with(&folder_of(r)));
     let paths: BTreeSet<&String> = next.keys().chain(now.keys().filter(|p| comes(p))).collect();
@@ -278,36 +298,24 @@ impl AdminService {
 
     /// Where what is replaced is kept, and what was last seen of the repository
     fn settings_folder(&self) -> PathBuf {
-        match &self.workspaces {
-            Some(workspaces) => workspaces.root.join(".data-gateway").join("settings"),
-            None => std::env::temp_dir().join("data-gateway-settings"),
-        }
+        settings_folder_of(self.workspaces.as_ref().map(|w| w.root.as_path()))
     }
 
     fn seen_of(&self, repository: &str) -> Option<String> {
-        let text = std::fs::read_to_string(self.settings_folder().join("repository.json")).ok()?;
-        let seen: Value = serde_json::from_str(&text).ok()?;
-        (seen["repository"] == repository).then(|| seen["files"].as_str().map(str::to_owned))?
+        seen_in(&self.settings_folder(), repository)
     }
 
     fn remember(&self, repository: &str, files: &Files) {
-        let folder = self.settings_folder();
-        let seen = json!({ "repository": repository, "files": digest(files) }).to_string();
-        let kept = std::fs::create_dir_all(&folder)
-            .map_err(|e| GatewayError::internal(e.to_string()))
-            .and_then(|()| write_atomic(&folder.join("repository.json"), seen.as_bytes()));
-        if let Err(error) = kept {
-            log::warn(&format!(
-                "settings: what was seen of the repository is not kept: {}",
-                error.message
-            ));
-        }
+        remember_in(&self.settings_folder(), repository, files);
     }
 
     /// The configuration in a `.zip`
     pub fn download_config(&self, who: &Principal) -> GatewayResult<Vec<u8>> {
         let settings = self.settings_for(who, &["roles"])?;
-        let files: Vec<(String, Vec<u8>)> = self.config_files(settings)?.into_iter().collect();
+        let files = self.config_files(settings)?;
+        // to leave them where Spring Cloud Config or a bucket serves them
+        let index = (INDEX_FILE.to_owned(), index_of(&files));
+        let files: Vec<(String, Vec<u8>)> = files.into_iter().chain([index]).collect();
         tracing_info(&format!(
             "admin: \"{}\" downloaded the configuration ({} files)",
             who.name,
@@ -417,16 +425,10 @@ impl AdminService {
         let files = settings.repository.read(&config).await?;
         if files.is_empty() {
             return Err(GatewayError::conflict(
-                "the repository has nothing in that branch and folder yet: push first",
+                "the repository has no configuration there yet: push first",
             ));
         }
-        self.stage(
-            who,
-            settings,
-            files,
-            Some(format!("{} {} {}", config.url, config.branch, config.folder)),
-        )
-        .await
+        self.stage(who, settings, files, Some(config.place())).await
     }
 
     /// Writes what a preview showed: all of it or nothing. What it replaces is kept in a `.zip`
@@ -474,18 +476,7 @@ impl AdminService {
                     .find(|r| path.starts_with(&folder_of(r)))
                     .map(String::as_str)
                     .unwrap_or_default();
-                let root = folder(route)?;
-                let target = root.join(&path[folder_of(route).len()..]);
-                // a folder that is a link would take the file out of the workspace
-                if target
-                    .ancestors()
-                    .skip(1)
-                    .take_while(|p| *p != root)
-                    .any(Path::is_symlink)
-                {
-                    return Err(GatewayError::conflict(format!("{path} is in a folder that is a link")));
-                }
-                target
+                target_in(&folder(route)?, &path[folder_of(route).len()..])?
             };
             writes.push((target, now.get(path), staged.files.get(path)));
         }
@@ -499,37 +490,16 @@ impl AdminService {
             }
         }
         let kept = self.keep(&now)?;
-        // the configuration goes last: it is checked with the schemas already in their place
-        writes.sort_by_key(|(target, ..)| *target == settings.file);
-        let mut done = 0;
-        let mut failed = None;
-        for (target, _, content) in &writes {
-            let checked = match (&config, *target == settings.file) {
-                (Some(text), true) => settings.check(text).map(|_| ()),
-                _ => Ok(()),
-            };
-            done += 1;
-            if let Err(error) = checked.and_then(|()| put(target, content.map(Vec::as_slice))) {
-                failed = Some(error);
-                break;
-            }
-        }
-        if failed.is_none() && config.is_some() {
-            failed = settings.value().and_then(|raw| settings.apply(&raw)).err();
-        }
-        if let Some(error) = failed {
-            for (target, before, _) in writes[..done].iter().rev() {
-                if let Err(e) = put(target, before.map(Vec::as_slice)) {
-                    log::error(&format!(
-                        "settings: {} was not put back: {} (it is in {kept})",
-                        target.display(),
-                        e.message
-                    ));
-                }
-            }
-            let _ = settings.apply(&before);
-            return Err(error);
-        }
+        let vault = match &config {
+            Some(text) => settings.live.follow_vault_of(&super::settings::parsed(text)?).await?,
+            None => settings.live.vault(),
+        };
+        write_all(writes, &settings.file, || match &config {
+            Some(text) => settings.check(text).map(|_| ()),
+            None => Ok(()),
+        })
+        .inspect_err(|_| settings.live.use_vault(vault))?;
+        settings.apply(&settings.value()?)?;
         for route in &new {
             if let Some(workspaces) = &self.workspaces {
                 self.directory.add((workspaces.make)(route, folder(route)?))?;
@@ -568,14 +538,7 @@ impl AdminService {
 
     /// The files there are, in a `.zip` of the folder of the settings: its path
     fn keep(&self, files: &Files) -> GatewayResult<String> {
-        let folder = self.settings_folder();
-        let list: Vec<(String, Vec<u8>)> = files.iter().map(|(p, c)| (p.clone(), c.clone())).collect();
-        let zip = crate::infrastructure::zip::zip_of(&list).map_err(|e| GatewayError::internal(e.to_string()))?;
-        std::fs::create_dir_all(&folder)
-            .map_err(|e| GatewayError::internal(format!("{} could not be created: {e}", folder.display())))?;
-        let file = folder.join(format!("{}.zip", now_stamp()));
-        write_atomic(&file, &zip)?;
-        Ok(file.to_string_lossy().into_owned())
+        keep_in(&self.settings_folder(), files)
     }
 
     /// Why the configuration can't go to a repository: the credentials written in it
@@ -603,15 +566,19 @@ impl AdminService {
     pub async fn preview_push(&self, who: &Principal) -> GatewayResult<Value> {
         let settings = self.settings_for(who, &["roles"])?;
         let config = settings.repository_config(None)?;
+        pushed_to(&config)?;
         let there = settings.repository.read(&config).await?;
         let files = self.config_files(settings)?;
-        let seen = self.seen_of(&format!("{} {} {}", config.url, config.branch, config.folder));
+        let seen = self.seen_of(&config.place());
         // what somebody else pushed, and this gateway hasn't pulled
         let ahead =
             !there.is_empty() && digest(&there) != digest(&files) && seen.as_deref() != Some(digest(&there).as_str());
+        let changes = all_changes(&there, &files);
+        // the same files, but not compressed or encrypted as it says now
+        let rewrites = changes.is_empty() && !settings.repository.is_as_said(&config).await?;
         Ok(json!({
-            "changes": all_changes(&there, &files), "credentials": Self::credentials_in(&files), "ahead": ahead,
-            "url": config.url, "branch": config.branch, "folder": config.folder,
+            "changes": changes, "rewrites": rewrites, "credentials": Self::credentials_in(&files), "ahead": ahead,
+            "type": config.kind.name(), "place": config.place(), "url": config.get("url"), "branch": config.branch(), "folder": config.folder,
         }))
     }
 
@@ -619,6 +586,7 @@ impl AdminService {
     pub async fn push_config(&self, who: &Principal, body: &Value) -> GatewayResult<Value> {
         let settings = self.settings_for(who, &["roles"])?;
         let config = settings.repository_config(None)?;
+        pushed_to(&config)?;
         let _guard = self.lock.lock().await;
         let files = self.config_files(settings)?;
         let credentials = Self::credentials_in(&files);
@@ -634,8 +602,8 @@ impl AdminService {
             .with_details(json!({ "credentials": credentials })));
         }
         let there = settings.repository.read(&config).await?;
-        let place = format!("{} {} {}", config.url, config.branch, config.folder);
-        if there == files {
+        let place = config.place();
+        if there == files && settings.repository.is_as_said(&config).await? {
             self.remember(&place, &files);
             return Ok(json!({ "commit": null, "changes": [] }));
         }
@@ -661,8 +629,10 @@ impl AdminService {
         self.remember(&place, &files);
         tracing_info(&format!(
             "admin: \"{}\" pushed the configuration to {} ({commit})",
-            who.name, config.url
+            who.name,
+            config.place()
         ));
+        let commit = Some(commit).filter(|c| !c.is_empty());
         Ok(json!({ "commit": commit, "changes": all_changes(&there, &files) }))
     }
 }
@@ -679,8 +649,102 @@ fn all_changes(there: &Files, files: &Files) -> Vec<Value> {
     list
 }
 
+/// Where what is replaced is kept, and what was last seen of the repository
+pub(super) fn settings_folder_of(workspaces: Option<&Path>) -> PathBuf {
+    match workspaces {
+        Some(root) => root.join(".data-gateway").join("settings"),
+        None => std::env::temp_dir().join("data-gateway-settings"),
+    }
+}
+
+pub(super) fn seen_in(folder: &Path, repository: &str) -> Option<String> {
+    let text = std::fs::read_to_string(folder.join("repository.json")).ok()?;
+    let seen: Value = serde_json::from_str(&text).ok()?;
+    (seen["repository"] == repository).then(|| seen["files"].as_str().map(str::to_owned))?
+}
+
+pub(super) fn remember_in(folder: &Path, repository: &str, files: &Files) {
+    let seen = json!({ "repository": repository, "files": digest(files) }).to_string();
+    let kept = std::fs::create_dir_all(folder)
+        .map_err(|e| GatewayError::internal(e.to_string()))
+        .and_then(|()| write_atomic(&folder.join("repository.json"), seen.as_bytes()));
+    if let Err(error) = kept {
+        log::warn(&format!(
+            "settings: what was seen of the repository is not kept: {}",
+            error.message
+        ));
+    }
+}
+
+/// Some files, in a `.zip` of the folder of the settings: its path
+pub(super) fn keep_in(folder: &Path, files: &Files) -> GatewayResult<String> {
+    let list: Vec<(String, Vec<u8>)> = files.iter().map(|(p, c)| (p.clone(), c.clone())).collect();
+    let zip = crate::infrastructure::zip::zip_of(&list).map_err(|e| GatewayError::internal(e.to_string()))?;
+    std::fs::create_dir_all(folder)
+        .map_err(|e| GatewayError::internal(format!("{} could not be created: {e}", folder.display())))?;
+    let file = folder.join(format!("{}.zip", now_stamp()));
+    write_atomic(&file, &zip)?;
+    Ok(file.to_string_lossy().into_owned())
+}
+
+/// Where a file of a workspace goes: a folder that is a link would take it out of the workspace
+pub(super) fn target_in(root: &Path, relative: &str) -> GatewayResult<PathBuf> {
+    let target = root.join(relative);
+    if target
+        .ancestors()
+        .skip(1)
+        .take_while(|p| *p != root)
+        .any(Path::is_symlink)
+    {
+        return Err(GatewayError::conflict(format!(
+            "{relative} is in a folder that is a link"
+        )));
+    }
+    Ok(target)
+}
+
+/// Writes some files, all of them or none. The configuration goes last: `check` looks at it with the schemas already in
+/// their place
+pub(super) fn write_all(
+    mut writes: Vec<Write<'_>>,
+    config: &Path,
+    check: impl Fn() -> GatewayResult<()>,
+) -> GatewayResult<()> {
+    writes.sort_by_key(|(target, ..)| target == config);
+    let mut done = 0;
+    let mut result = Ok(());
+    for (target, _, content) in &writes {
+        let checked = if target == config { check() } else { Ok(()) };
+        done += 1;
+        result = checked.and_then(|()| put(target, content.map(Vec::as_slice)));
+        if result.is_err() {
+            break;
+        }
+    }
+    if result.is_ok() && !writes.iter().any(|(target, ..)| target == config) {
+        result = check();
+    }
+    if result.is_err() {
+        put_back(&writes[..done]);
+    }
+    result
+}
+
+/// Leaves what was written as it was
+fn put_back(writes: &[Write<'_>]) {
+    for (target, before, _) in writes.iter().rev() {
+        if let Err(e) = put(target, before.map(Vec::as_slice)) {
+            log::error(&format!(
+                "settings: {} was not put back: {}",
+                target.display(),
+                e.message
+            ));
+        }
+    }
+}
+
 /// Writes a file, or deletes it
-fn put(target: &Path, content: Option<&[u8]>) -> GatewayResult<()> {
+pub(super) fn put(target: &Path, content: Option<&[u8]>) -> GatewayResult<()> {
     let wrong = |e: std::io::Error| GatewayError::internal(format!("{} could not be written: {e}", target.display()));
     match content {
         Some(content) => {

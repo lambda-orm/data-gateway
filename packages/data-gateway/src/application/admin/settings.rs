@@ -6,12 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use futures::future::BoxFuture;
 use lambdaorm::backup::BackupStores;
 use lambdaorm::backup::infrastructure::DefaultBackupStores;
 use serde_json::{Map, Value, json};
 
-use super::config_files::{Files, Staged};
+use super::config_files::Staged;
 use super::{AdminService, SCHEMA_FILE, tracing_info, version_of, write_atomic};
 use crate::application::settings::{Settings, value_of};
 use crate::application::yaml_merge;
@@ -19,40 +18,15 @@ use crate::domain::auth::Principal;
 use crate::domain::config::read_config;
 use crate::domain::error::{GatewayError, GatewayResult};
 use crate::domain::settings::{
-    compression_of, encryption_of, names_storage, paths_compression, paths_encryption, plain_secrets, relative_path,
+    compression_of, encryption_of, names_storage, paths_compression, paths_encryption, plain_secrets,
     storage_compression, storage_encryption, storage_issues,
 };
 
+pub use super::repository::{Repository, RepositoryConfig, RepositoryKind};
+use super::repository::{repository_issues, repository_of_environment, solved_repository};
+
 /// The sections used without starting again
-const LIVE: &[&str] = &["storages", "repository"];
-
-/// A repository with its credential, to work on it
-#[derive(Clone, Default)]
-pub struct RepositoryConfig {
-    pub url: String,
-    pub branch: String,
-    /// the folder of this gateway in it; empty: its root
-    pub folder: String,
-    pub username: String,
-    pub password: Option<String>,
-}
-
-/// A git repository with the configuration
-pub trait Repository: Send + Sync {
-    /// that it can be reached with its credential: whether its branch exists
-    fn check<'a>(&'a self, config: &'a RepositoryConfig) -> BoxFuture<'a, GatewayResult<bool>>;
-    /// the files of its folder; none when its branch doesn't exist
-    fn read<'a>(&'a self, config: &'a RepositoryConfig) -> BoxFuture<'a, GatewayResult<Files>>;
-    /// a commit where its folder has these files, if it still has the ones of `expected`; its id
-    fn write<'a>(
-        &'a self,
-        config: &'a RepositoryConfig,
-        expected: &'a Files,
-        files: &'a Files,
-        message: &'a str,
-        author: &'a str,
-    ) -> BoxFuture<'a, GatewayResult<String>>;
-}
+const LIVE: &[&str] = &["storages", "repository", "vault"];
 
 /// Where the configuration is, and what it is changed with
 pub struct SettingsFile {
@@ -63,15 +37,17 @@ pub struct SettingsFile {
     pub(super) repository: Arc<dyn Repository>,
     /// as it was when the gateway started
     started: Value,
+    /// where the configuration came from when it started, if it starts from a repository
+    pub from: Option<Value>,
     /// what pull and upload would write, until it is applied
     pub(super) staged: std::sync::Mutex<Vec<Staged>>,
 }
 
-fn validation(message: impl Into<String>) -> GatewayError {
+pub(super) fn validation(message: impl Into<String>) -> GatewayError {
     GatewayError::new(400, "ValidationError", message)
 }
 
-fn parsed(text: &str) -> GatewayResult<Value> {
+pub(super) fn parsed(text: &str) -> GatewayResult<Value> {
     serde_yaml_ng::from_str::<Value>(text)
         .map(|v| if v.is_null() { json!({}) } else { v })
         .map_err(|e| {
@@ -83,7 +59,7 @@ fn parsed(text: &str) -> GatewayResult<Value> {
         })
 }
 
-fn invalid(issues: &[String]) -> GatewayError {
+pub(super) fn invalid(issues: &[String]) -> GatewayError {
     GatewayError::new(422, "ConfigValidationError", issues.join("; ")).with_details(json!({ "issues": issues }))
 }
 
@@ -114,6 +90,7 @@ impl SettingsFile {
             live,
             repository,
             started,
+            from: None,
             staged: std::sync::Mutex::default(),
         }
     }
@@ -152,18 +129,7 @@ impl SettingsFile {
 
     /// Whether the gateway would start with this configuration: its variables, its sections and its schemas
     pub(super) fn check(&self, text: &str) -> GatewayResult<Value> {
-        let raw = parsed(text)?;
-        let mut issues = Vec::new();
-        let values = self.live.secret_values();
-        let read = read_config(text, &|name| value_of(name, &values)).map_err(|e| invalid(&[e]))?;
-        issues.extend(read.issues);
-        crate::domain::settings::read_storages(raw.get("storages"), &mut issues);
-        issues.extend(crate::infrastructure::loader::resolve(&read.config).1);
-        if issues.is_empty() {
-            Ok(raw)
-        } else {
-            Err(invalid(&issues))
-        }
+        check_config(text, &self.live, true).map(|(raw, _)| raw)
     }
 
     pub(super) fn apply(&self, raw: &Value) -> GatewayResult<()> {
@@ -174,83 +140,62 @@ impl SettingsFile {
     pub(super) fn repository_config(&self, given: Option<&Value>) -> GatewayResult<RepositoryConfig> {
         let written = match given {
             Some(given) => given.clone(),
-            None => self
-                .value()?
-                .get("repository")
-                .cloned()
-                .filter(|r| !r.is_null())
-                .ok_or_else(|| {
-                    GatewayError::conflict(
-                        "the gateway has no repository: it is set in the tab Repository of its settings",
-                    )
-                })?,
+            None => self.repository_written()?.0.ok_or_else(|| {
+                GatewayError::conflict(
+                    "the gateway has no repository: it is set in the tab Config repository of its settings",
+                )
+            })?,
         };
-        let issues = repository_issues(&written);
-        if !issues.is_empty() {
-            return Err(invalid(&issues));
+        solved_repository(&written, &self.live)
+    }
+
+    /// The repository as it is written, and whether the deployment gives it: its environment wins over the file
+    fn repository_written(&self) -> GatewayResult<(Option<Value>, bool)> {
+        if let Some(given) = repository_of_environment(&self.live) {
+            return Ok((Some(given), true));
         }
-        let mut value = written;
-        let values = self.live.secret_values();
-        let password = value
-            .get("password")
-            .and_then(Value::as_str)
-            .filter(|p| !p.is_empty())
-            .map(str::to_owned);
-        crate::domain::config::solve_env(&mut value, &|name| value_of(name, &values));
-        let of = |key: &str| {
-            value
-                .get(key)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .trim()
-                .to_owned()
-        };
-        let solved = Some(of("password")).filter(|p| !p.is_empty());
-        if let (Some(variable), None) = (&password, &solved) {
-            return Err(validation(format!(
-                "the variable {variable} of the repository is not set"
-            )));
-        }
-        Ok(RepositoryConfig {
-            url: of("url"),
-            branch: Some(of("branch"))
-                .filter(|b| !b.is_empty())
-                .unwrap_or_else(|| "main".into()),
-            folder: relative_path(&of("folder")).unwrap_or_default(),
-            username: Some(of("username"))
-                .filter(|u| !u.is_empty())
-                .unwrap_or_else(|| "git".into()),
-            password: solved,
-        })
+        Ok((self.value()?.get("repository").cloned().filter(|r| !r.is_null()), false))
     }
 }
 
-/// What is wrong with a repository
-fn repository_issues(value: &Value) -> Vec<String> {
-    let of = |key: &str| value.get(key).and_then(Value::as_str).unwrap_or_default().trim();
+/// Whether the gateway would start with a configuration: its variables and its sections, and with `schemas` that they
+/// are in their place
+pub(super) fn check_config(
+    text: &str,
+    live: &Settings,
+    schemas: bool,
+) -> GatewayResult<(Value, crate::domain::config::Config)> {
+    let raw = parsed(text)?;
     let mut issues = Vec::new();
-    let url = of("url");
-    if !["https://", "http://", "file:///"].iter().any(|s| url.starts_with(s)) || url.contains(char::is_whitespace) {
-        issues.push("repository.url is the address of a git repository: https://…".to_owned());
+    let values = live.secret_values();
+    let read = read_config(text, &|name| value_of(name, &values)).map_err(|e| invalid(&[e]))?;
+    issues.extend(read.issues);
+    crate::domain::settings::read_storages(raw.get("storages"), &mut issues);
+    if schemas {
+        issues.extend(crate::infrastructure::loader::resolve(&read.config).1);
     }
-    let branch = of("branch");
-    let bad = branch.starts_with(['-', '/', '.'])
-        || branch.contains("..")
-        || !branch.chars().all(|c| c.is_ascii_alphanumeric() || "._/-".contains(c));
-    if bad {
-        issues.push("repository.branch is not a name of a branch".into());
+    if issues.is_empty() {
+        Ok((raw, read.config))
+    } else {
+        Err(invalid(&issues))
     }
-    if !of("folder").is_empty() && relative_path(of("folder")).is_none_or(|f| f.split('/').any(|s| s.starts_with('.')))
-    {
-        issues.push("repository.folder is a relative folder of the repository".into());
-    }
-    if !plain_secrets(value).is_empty() {
-        issues.push("repository: its credential goes in password, as a variable ($NAME)".into());
-    }
-    issues
 }
 
 impl AdminService {
+    /// Where a repository is, to say it; one that is wrong, as it is written
+    fn place_written(&self, settings: &SettingsFile, written: &Value) -> String {
+        solved_repository(written, &settings.live).map_or_else(
+            |_| {
+                ["url", "bucket", "host", "path"]
+                    .iter()
+                    .find_map(|key| written[key].as_str())
+                    .unwrap_or_default()
+                    .to_owned()
+            },
+            |config| config.place(),
+        )
+    }
+
     pub fn with_settings(mut self, settings: SettingsFile) -> Self {
         self.settings = Some(settings);
         self
@@ -288,8 +233,14 @@ impl AdminService {
                 })
             })
             .collect();
-        let repository = value.get("repository").filter(|r| !r.is_null()).map(|r| {
-            json!({ "url": r["url"], "branch": r.get("branch").cloned().unwrap_or_else(|| "main".into()), "folder": r["folder"] })
+        let (repository, environment) = settings.repository_written()?;
+        let repository = repository.map(|r| {
+            let of = super::repository::described(&r);
+            json!({
+                "type": of["type"], "writable": of["writable"], "place": self.place_written(settings, &r),
+                "url": r["url"], "branch": r.get("branch").cloned().unwrap_or_else(|| "main".into()), "folder": r["folder"],
+                "loadOnStart": r["loadOnStart"] == true, "environment": environment, "started": settings.from,
+            })
         });
         Ok(json!({
             "version": self.directory.version,
@@ -297,6 +248,7 @@ impl AdminService {
             "writable": settings.writable(),
             "workspacePath": self.workspaces.as_ref().map(|w| w.root.to_string_lossy()),
             "secrets": settings.live.secrets_place(),
+            "vault": settings.live.vault().map(|v| v.described()),
             "storages": settings.live.storages().len(),
             "repository": repository,
             "schemas": schemas,
@@ -336,9 +288,14 @@ impl AdminService {
     /// Writes the configuration if the gateway would start with it, uses what is used at once and loads the schemas again
     async fn save_config(&self, settings: &SettingsFile, text: &str) -> GatewayResult<()> {
         let before = settings.value().unwrap_or_default();
-        let raw = settings.check(text)?;
-        write_in_place(&settings.file, text.as_bytes())?;
-        settings.apply(&raw)?;
+        let vault = settings.live.follow_vault_of(&parsed(text)?).await?;
+        let written = settings.check(text).and_then(|raw| {
+            self.check_nothing_is_lost(settings, text, vault.as_deref())?;
+            write_in_place(&settings.file, text.as_bytes())?;
+            settings.apply(&raw)?;
+            Ok(raw)
+        });
+        let raw = written.inspect_err(|_| settings.live.use_vault(vault))?;
         if before.get("storages") != raw.get("storages") {
             for schema in self.directory.all() {
                 // one that fails keeps the one serving, and says why (pending)
@@ -346,6 +303,37 @@ impl AdminService {
             }
         }
         Ok(())
+    }
+
+    /// Leaving a vault can't leave without a value what had it there: the keys of who enters may be some of them
+    fn check_nothing_is_lost(
+        &self,
+        settings: &SettingsFile,
+        text: &str,
+        before: Option<&crate::application::vault::OpenVault>,
+    ) -> GatewayResult<()> {
+        let Some(before) = before else { return Ok(()) };
+        let in_vault = before.names();
+        let values = settings.live.secret_values();
+        let mut lost: BTreeSet<String> = super::variables_of(text)
+            .into_iter()
+            .filter(|name| value_of(name, &values).is_none())
+            .collect();
+        for schema in self.directory.all() {
+            let values = self.values_of(&schema);
+            let written = std::fs::read_to_string(schema.workspace.join(SCHEMA_FILE)).unwrap_or_default();
+            let names = super::variables_of(&written).into_iter();
+            lost.extend(names.filter(|name| value_of(name, &values).is_none()));
+        }
+        lost.retain(|name| in_vault.contains(name));
+        if lost.is_empty() {
+            return Ok(());
+        }
+        let names: Vec<String> = lost.into_iter().collect();
+        Err(GatewayError::conflict(format!(
+            "these variables have their value only in the vault there was: {}. Give them in the environment of the gateway, or in the other vault, first",
+            names.join(", ")
+        )))
     }
 
     /// A section of the configuration as it is written; `change` gives the new one (null: without it)
@@ -551,12 +539,17 @@ impl AdminService {
     // ─── the repository ──────────────────────────────────────────────────────
 
     pub fn settings_repository(&self, who: &Principal) -> GatewayResult<Value> {
-        let value = self.settings_for(who, &[])?.value()?;
-        Ok(json!({ "repository": value.get("repository").cloned().unwrap_or(Value::Null) }))
+        let (repository, environment) = self.settings_for(who, &[])?.repository_written()?;
+        Ok(json!({ "repository": repository, "environment": environment }))
     }
 
     pub async fn put_settings_repository(&self, who: &Principal, next: &Value) -> GatewayResult<Value> {
         let settings = self.settings_for(who, &[])?;
+        if repository_of_environment(&settings.live).is_some() {
+            return Err(GatewayError::conflict(
+                "the deployment gives the repository (DATA_GATEWAY_REPOSITORY_*): it is changed there",
+            ));
+        }
         let issues = if next.is_null() {
             Vec::new()
         } else {
@@ -571,26 +564,75 @@ impl AdminService {
         self.settings_repository(who)
     }
 
+    /// A new key to encrypt the configuration in its repository: it is only said, the deployment keeps it
+    pub fn new_repository_key(&self, who: &Principal) -> GatewayResult<Value> {
+        self.settings_for(who, &[])?;
+        Ok(json!({ "key": crate::infrastructure::repositories::new_key() }))
+    }
+
     /// Whether the repository answers, as it is given
     pub async fn test_settings_repository(&self, who: &Principal, given: &Value) -> GatewayResult<Value> {
         let settings = self.settings_for(who, &[])?;
         let tried = async {
             let config = settings.repository_config(Some(given))?;
-            settings.repository.check(&config).await
+            if !settings.repository.check(&config).await? {
+                return Ok(json!({ "ok": true, "branch": false }));
+            }
+            // what there is in its folder: a wrong one answers too
+            let files = settings.repository.read(&config).await?;
+            Ok(json!({
+                "ok": true, "branch": true,
+                "config": files.contains_key(super::config_files::CONFIG_FILE), "schemas": super::config_files::routes_of(&files),
+            }))
         };
-        Ok(match tried.await {
-            Ok(there) => json!({ "ok": true, "branch": there }),
+        let tried: GatewayResult<Value> = tried.await;
+        Ok(match tried {
+            Ok(found) => found,
+            Err(error) => json!({ "ok": false, "error": error.message }),
+        })
+    }
+
+    // ─── the vault ───────────────────────────────────────────────────────────
+
+    /// The vault as it is written, whether the deployment gives it, and how it is
+    pub fn settings_vault(&self, who: &Principal) -> GatewayResult<Value> {
+        let settings = self.settings_for(who, &[])?;
+        let (vault, environment) = settings.live.vault_written(&settings.value()?);
+        let state = settings.live.vault().map(|v| v.described());
+        Ok(json!({ "vault": vault, "environment": environment, "state": state }))
+    }
+
+    /// Sets the vault: it is used at once, so it has to open, and the configuration to have all its variables with it
+    pub async fn put_settings_vault(&self, who: &Principal, next: &Value) -> GatewayResult<Value> {
+        let settings = self.settings_for(who, &[])?;
+        if settings.live.vault_written(&Value::Null).1 {
+            return Err(GatewayError::conflict(
+                "the deployment gives the vault (DATA_GATEWAY_VAULT_*): it is changed there",
+            ));
+        }
+        self.change_section(settings, "vault", |_| Ok(next.clone())).await?;
+        tracing_info(&format!("admin: \"{}\" set the vault of the gateway", who.name));
+        self.settings_vault(who)
+    }
+
+    /// Whether the vault opens, as it is given: the names of its variables, never their values
+    pub async fn test_settings_vault(&self, who: &Principal, given: &Value) -> GatewayResult<Value> {
+        let settings = self.settings_for(who, &[])?;
+        Ok(match settings.live.try_vault(given).await {
+            Ok(vault) => json!({ "ok": true, "variables": vault.names() }),
             Err(error) => json!({ "ok": false, "error": error.message }),
         })
     }
 
     // ─── the variables ───────────────────────────────────────────────────────
 
-    /// The variables of the configuration and of each schema: where each one has its value (`file`, `environment`,
+    /// The variables of the configuration and of each schema: where each one has its value (`vault`, `file`, `environment`,
     /// `.env`, or none) and when it changed, never the value. Then the secrets of the deployment that nothing uses.
     pub fn settings_variables(&self, who: &Principal) -> GatewayResult<Value> {
         let settings = self.settings_for(who, &[])?;
         let given = settings.live.secrets();
+        let vault = settings.live.vault();
+        let in_vault: BTreeSet<String> = vault.iter().flat_map(|v| v.names()).collect();
         let mut list: Vec<Value> = Vec::new();
         let mut used: BTreeSet<String> = BTreeSet::new();
         let configuration = settings.value()?;
@@ -603,6 +645,7 @@ impl AdminService {
         for name in super::variables_of(&configuration.to_string()) {
             let secret = given.get(&name);
             let from = match secret {
+                Some(_) if in_vault.contains(&name) => Some("vault"),
                 Some(_) => Some("file"),
                 None => std::env::var_os(&name).map(|_| "environment"),
             };
@@ -618,7 +661,9 @@ impl AdminService {
             let own = super::dot_env_names(&read(".env"));
             for name in super::variables_of(&read(SCHEMA_FILE)) {
                 let secret = given.get(&name);
-                let from = if secret.is_some() {
+                let from = if in_vault.contains(&name) {
+                    Some("vault")
+                } else if secret.is_some() {
                     Some("file")
                 } else if own.contains(&name) {
                     Some(".env")
@@ -632,6 +677,8 @@ impl AdminService {
             }
         }
         let unused: Vec<&String> = given.keys().filter(|name| !used.contains(*name)).collect();
-        Ok(json!({ "variables": list, "unused": unused, "place": settings.live.secrets_place() }))
+        Ok(
+            json!({ "variables": list, "unused": unused, "place": settings.live.secrets_place(), "vault": vault.map(|v| v.place().to_owned()) }),
+        )
     }
 }

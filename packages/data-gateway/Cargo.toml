@@ -39,6 +39,9 @@ uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
 # the allocator: on a big read (270 000 rows) −120 ms and freeing the result 149 → 62 ms
 mimalloc = "0.1"
+# the files of the configuration in its repository, compressed and encrypted (both already built for λORM)
+zstd = { version = "0.13", default-features = false }
+age = { version = "0.13", default-features = false }
 scrypt = { version = "0.11", default-features = false }
 saphyr-parser = "0.4.1"
 # build.zip
@@ -51,6 +54,8 @@ flate2 = "1.1"
 mongodb = { version = "3", default-features = false, features = ["compat-3-0-0", "rustls-tls", "dns-resolver"] }
 # OpenTelemetry (L73, L74): the API, the same version λORM starts its SDK with (its exporters are λORM's)
 opentelemetry = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"] }
+russh = { version = "0.67", default-features = false, features = ["aws-lc-rs", "key-rsa", "key-ecdsa", "key-encryption", "kex-ecdh", "kex-dh", "kex-mlkem", "cipher-aes-ctr", "cipher-aes-gcm", "hash-sha1"] }
+russh-sftp = "4"
 
 [dev-dependencies]
 # the tests that move its clock
