@@ -6,7 +6,7 @@ import { PageFilter, PageTools, PageView } from './pageBar'
 import { getJson, SchemaState, usePrefs } from './shared'
 import { aiTextsOf, AiTexts } from './aiTexts'
 import { cspSafeValidator, endpointsOf, SwaggerTab, TransportInfo, useTransports } from './tools'
-import { viaProxy } from './proxy'
+import { baseOf, viaProxy } from './proxy'
 import { readyAsyncApi } from './asyncapi'
 
 /**
@@ -597,9 +597,7 @@ export interface EndpointInfo {
 export const endpointInfos = (management: string, transports: TransportInfo[] | undefined, fixed: AiConnection['fixed']): EndpointInfo[] => {
 	if (!transports) return []
 	const url = new URL(management)
-	const secure = url.protocol === 'https:'
 	const clean = (u?: string) => u?.trim().replace(/\/+$/, '') || undefined
-	const at = (t: TransportInfo, scheme: string) => `${scheme}://${url.hostname}:${t.port}${t.basePath}`
 	const of = (name: TransportInfo['name']) => transports.find(t => t.name === name)
 	const out: EndpointInfo[] = []
 	const open = (t: TransportInfo, base: string) => {
@@ -608,19 +606,19 @@ export const endpointInfos = (management: string, transports: TransportInfo[] | 
 	}
 	const http = of('http')
 	if (http) {
-		const base = clean(fixed.rest) ?? at(http, secure ? 'https' : 'http')
+		const base = clean(fixed.rest) ?? baseOf(url, http, 'http')
 		const opened = open(http, base)
 		out.push({ kind: 'http', url: base, ...opened, path: '/{schema}/…', protocol: 'HTTP/1.1, JSON', docs: http.docs ? `${base}${http.docs}` : undefined })
 		if (http.ssePath) out.push({ kind: 'httpSse', url: base, ...opened, page: opened.page && `${opened.page}?tag=subscriptions`, path: http.ssePath, protocol: 'HTTP, text/event-stream', docs: http.docs ? `${base}${http.docs}` : undefined })
 	}
 	const ws = of('webSocket')
 	if (ws) {
-		const base = clean(fixed.webSocket) ?? at(ws, secure ? 'wss' : 'ws')
+		const base = clean(fixed.webSocket) ?? baseOf(url, ws, 'ws')
 		out.push({ kind: 'webSocket', url: base, ...open(ws, base), path: ws.schemaPath ?? '/{schema}', protocol: 'WebSocket, JSON-RPC 2.0', docs: ws.docs ? `${base.replace(/^ws/, 'http')}${ws.docs}` : undefined })
 	}
 	const mcp = of('mcpHttp')
 	if (mcp) {
-		const base = clean(fixed.mcp) ?? at(mcp, secure ? 'https' : 'http')
+		const base = clean(fixed.mcp) ?? baseOf(url, mcp, 'http')
 		const opened = open(mcp, base)
 		out.push({ kind: 'mcpHttp', url: base, ...opened, path: mcp.schemaPath ?? '/{schema}/mcp', protocol: 'MCP, Streamable HTTP', legacySse: mcp.legacySse })
 		// the older HTTP+SSE of MCP, on the same port
@@ -628,7 +626,7 @@ export const endpointInfos = (management: string, transports: TransportInfo[] | 
 	}
 	const mcpWs = of('mcpWebSocket')
 	if (mcpWs) {
-		const base = at(mcpWs, secure ? 'wss' : 'ws')
+		const base = baseOf(url, mcpWs, 'ws')
 		out.push({ kind: 'mcpWebSocket', url: base, ...open(mcpWs, base), path: mcpWs.schemaPath ?? '/{schema}/mcp', protocol: 'MCP, WebSocket', docs: mcpWs.docs ? `${base.replace(/^ws/, 'http')}${mcpWs.docs}` : undefined })
 	}
 	return out

@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { getJson, SchemaState, usePrefs } from './shared'
-import { viaProxy } from './proxy'
+import { baseOf, viaProxy } from './proxy'
 import { RefreshCw, Unplug } from 'lucide-react'
 import { PageTools } from './pageBar'
 
@@ -36,16 +36,14 @@ export interface Endpoints {
 /** Where the transports of a gateway are: what it tells, on the host of the connection; what the connection fixes, first */
 export const endpointsOf = (management: string, transports: TransportInfo[] | undefined, fixed: { rest?: string, webSocket?: string, mcp?: string } = {}): Endpoints => {
 	const url = new URL(management)
-	const at = (t: TransportInfo, scheme: string) => `${scheme}://${url.hostname}:${t.port}${t.basePath}`
 	const http = transports?.find(t => t.name === 'http')
 	const ws = transports?.find(t => t.name === 'webSocket')
 	const mcp = transports?.find(t => t.name === 'mcpHttp')
-	const secure = url.protocol === 'https:'
 	const clean = (u?: string) => u?.trim().replace(/\/+$/, '') || undefined
 	const targets = {
-		rest: clean(fixed.rest) ?? (http ? at(http, secure ? 'https' : 'http') : undefined),
-		webSocket: clean(fixed.webSocket) ?? (ws ? at(ws, secure ? 'wss' : 'ws') : undefined),
-		mcp: clean(fixed.mcp) ?? (mcp ? at(mcp, secure ? 'https' : 'http') : undefined)
+		rest: clean(fixed.rest) ?? (http ? baseOf(url, http, 'http') : undefined),
+		webSocket: clean(fixed.webSocket) ?? (ws ? baseOf(url, ws, 'ws') : undefined),
+		mcp: clean(fixed.mcp) ?? (mcp ? baseOf(url, mcp, 'http') : undefined)
 	}
 	const rest = targets.rest ? viaProxy(targets.rest) : undefined
 	const webSocket = targets.webSocket ? viaProxy(targets.webSocket) : undefined

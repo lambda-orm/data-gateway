@@ -17,7 +17,9 @@ REST, MCP and the upgrade of a WebSocket go the same way. The gateways answer no
   browser. The REST, WebSocket and MCP tabs use the ports the gateway tells at `GET /transports`, on the same host, or
   the URLs the connection fixes.
 - `DATA_GATEWAY_IDE_TARGETS`: the origins the proxy may reach, separated by commas, or `*` for any (a local IDE).
-  Without it the proxy reaches none (`403` that says so): an open proxy would reach any host of its network.
+  With the ports of its REST, WebSocket and MCP, not only of its `management`. On the host of the connection, they are those of
+  `transports.<t>.publicUrl` (a container with other ports published); without it, those the gateway listens on.
+  Without this variable the proxy reaches none (`403` that says so): an open proxy would reach any host of its network.
 - `DATA_GATEWAY_IDE_PERF_MAX_CONCURRENCY` (500): the most calls at once of a [performance test](#performance-tests); `0`, none is run.
 - `OTEL_EXPORTER_OTLP_ENDPOINT`: where the [traces](#traces) of the IDE go; without it, none are sent.
 - It keeps no connection and no credential: they stay in the browser (the key only if asked to be remembered). It
