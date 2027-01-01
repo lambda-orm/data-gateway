@@ -7,22 +7,22 @@ import { BarChart3, BookOpen, Bot, Cable, ClipboardCheck, Database, HardDrive, K
 import { ConnectionPage, Credential, CredentialFields, getJson, headersOf, PermissionsOf, PreferencesPage, usePrefs, Who } from './shared'
 import { AppMenu } from './appMenu'
 import { apiOf, credentialOf, IdeConnection, problemOf, urlOf } from './connections'
-import { ConnectionWizard } from './connectionWizard'
 import { PageTools, useItemActions } from './pageBar'
 import type { DashboardConnection } from './dashboardParts'
 import { dashboardKey, DASHBOARDS, DashboardsMenu } from './dashboards'
 import { dashboardsTextsOf } from './dashboardsTexts'
 import { withHelp } from './pageHelp'
 import { ManagementClient, ManagementState, testConnection, missingIn } from './management'
-import { SessionsPanel } from './sessions'
-import { ApprovalsPanel } from './approvals'
-import { AccessPage, MeCard, ObservabilityPage, Signal } from './administration'
-import { ActionsPage, AdminRolePage, AdminRolesPage, loadSecurity, NewKeyPage, SchemaRolePage, SchemaRolesPage, SecurityIndex, UserPage, UsersPage } from './security'
+import { loadSecurity, SecurityIndex } from './securityIndex'
 import { securityTextsOf } from './securityTexts'
-import { loadStorages, SettingsPage, StoragePage, StoragesPage, VariablesPage } from './settings'
+import { loadStorages } from './storageNames'
 import { settingsTextsOf } from './settingsTexts'
-import { EndpointConsole } from './console'
-import { AiConnection, Available, availableOf, ENDPOINT_KINDS, EndpointPage, EndpointsPage, McpConnectionPage, mcpName, McpPromptPage, McpPromptsPage, McpResourcePage, McpResourcesPage, McpToolPage, McpToolsPage, schemaOfSource, ToolSource } from './ai'
+import { AiConnection, Available, availableOf, ENDPOINT_KINDS, mcpName, schemaOfSource, ToolSource } from './aiCore'
+import {
+	AccessPage, ActionsPage, AdminRolePage, AdminRolesPage, ApprovalsPanel, ConnectionWizard, EndpointConsole, EndpointPage, EndpointsPage, loadPages, McpConnectionPage, McpPromptPage, McpPromptsPage, McpResourcePage, McpResourcesPage,
+	McpToolPage, McpToolsPage, MeCard, NewKeyPage, ObservabilityPage, SchemaRolePage, SchemaRolesPage, SessionsPanel, SettingsPage, StoragePage, StoragesPage, UserPage, UsersPage, VariablesPage
+} from './lazyPages'
+import type { Signal } from './administration'
 import { aiTextsOf } from './aiTexts'
 import { viaProxy } from './proxy'
 
@@ -615,6 +615,12 @@ export const IdeApp: React.FC<{ dark: boolean }> = ({ dark }) => {
 				return browser.save(state)
 			}
 		}
+	}, [])
+	// the other pages, once the workspace is drawn and nothing waits
+	useEffect(() => {
+		const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 2000))
+		const timer = window.setTimeout(() => idle(loadPages), 3000)
+		return () => window.clearTimeout(timer)
 	}, [])
 	return (
 		<div className="dg-page">

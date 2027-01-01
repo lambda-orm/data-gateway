@@ -11,7 +11,8 @@ module.exports = {
 	directories: { output: 'release', buildResources: 'build' },
 	files: ['src/**/*', 'package.json'],
 	extraResources: [
-		{ from: '../ide/dist', to: 'ide' },
+		// without what is compressed for its server: the app reads its files from the disk
+		{ from: '../ide/dist', to: 'ide', filter: ['**/*', '!**/*.br', '!**/*.gz'] },
 		{ from: '../ide/server/server.mjs', to: 'server/server.mjs' },
 		{ from: '../ide/server/performance.mjs', to: 'server/performance.mjs' },
 		{ from: '../ide/server/tracing.mjs', to: 'server/tracing.mjs' }

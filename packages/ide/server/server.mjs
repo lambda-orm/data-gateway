@@ -184,22 +184,61 @@ const TYPES = {
 	'.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8'
 }
 
-/** The static files of the app: the page never cached, its assets (named by their hash) for a year; else the page */
-const serveStatic = (req, res, dist) => {
+/** What the build leaves next to a file, compressed (vite.config.ts), the smallest first */
+const ENCODINGS = [['br', '.br'], ['gzip', '.gz']]
+/** the encodings a browser takes: those it names, without the ones it refuses (gzip;q=0) */
+const acceptedEncodings = (header = '') => new Set(header.split(',').map(part => part.trim().toLowerCase().split(/\s*;\s*/)).filter(([, q]) => !/^q=0(\.0*)?$/.test(q ?? '')).map(([name]) => name))
+const fileStat = async (file) => { try { const stat = await fs.promises.stat(file); return stat.isFile() ? stat : undefined } catch { return undefined } }
+
+/**
+ * The static files of the app: its assets (named by their hash) kept for a year; the page asked for again each time, and
+ * not sent when it is the one the browser has (its ETag); else the page. Compressed when the build left them so and the
+ * browser takes it: the app is several MB of JavaScript, a quarter of that compressed.
+ */
+const serveStatic = async (req, res, dist) => {
 	if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'MethodNotAllowedError', message: `${req.method} ${req.url}` })
 	let pathname
 	try { pathname = decodeURIComponent(new URL(req.url, 'http://ide').pathname) } catch { return sendJson(res, 400, { error: 'BadRequestError', message: 'an invalid path' }) }
 	let file = path.join(dist, path.normalize(pathname).replace(/^([/\\])+/, ''))
 	if (!file.startsWith(dist)) return sendJson(res, 404, { error: 'NotFoundError', message: pathname })
-	if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+	let stat = await fileStat(file)
+	if (!stat) {
 		// an asset that is not there is a 404; any other path is the app (its own routes)
 		if (pathname.startsWith('/assets/')) return sendJson(res, 404, { error: 'NotFoundError', message: pathname })
 		file = path.join(dist, 'index.html')
+		stat = await fileStat(file)
+		if (!stat) return sendJson(res, 404, { error: 'NotFoundError', message: pathname })
 	}
 	const asset = file.startsWith(path.join(dist, 'assets') + path.sep)
-	res.writeHead(200, { ...SECURITY, 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache' })
+	const type = TYPES[path.extname(file)] ?? 'application/octet-stream'
+	const accepted = acceptedEncodings(req.headers['accept-encoding'])
+	let encoding
+	for (const [name, extension] of ENCODINGS) {
+		if (!accepted.has(name)) continue
+		const compressed = await fileStat(file + extension)
+		// one older than its file is of another build
+		if (!compressed || compressed.mtimeMs < stat.mtimeMs) continue
+		encoding = name
+		file += extension
+		stat = compressed
+		break
+	}
+	const etag = `"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}${encoding ? `-${encoding}` : ''}"`
+	const headers = {
+		...SECURITY,
+		'Content-Type': type,
+		'Cache-Control': asset ? 'public, max-age=31536000, immutable' : 'no-cache',
+		ETag: etag,
+		Vary: 'Accept-Encoding',
+		...(encoding ? { 'Content-Encoding': encoding } : {})
+	}
+	if ((req.headers['if-none-match'] ?? '').split(',').some(tag => tag.trim().replace(/^W\//, '') === etag)) {
+		res.writeHead(304, headers)
+		return res.end()
+	}
+	res.writeHead(200, { ...headers, 'Content-Length': stat.size })
 	if (req.method === 'HEAD') return res.end()
-	fs.createReadStream(file).pipe(res)
+	fs.createReadStream(file).on('error', () => res.destroy()).pipe(res)
 }
 
 /**

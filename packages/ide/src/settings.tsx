@@ -271,11 +271,6 @@ const ActionsTab: React.FC<{ client: ManagementClient, repository: boolean, writ
 
 // ─── Storages ───────────────────────────────────────────────────────────────
 
-const readStorages = async (client: ManagementClient) => (await call<{ storages: ListedStorage[] }>(client, 'GET', '/storages')).storages
-
-/** the names of the storages of a gateway, for its tree */
-export const loadStorages = async (client: ManagementClient): Promise<string[]> => (await readStorages(client)).map(x => x.storage.name)
-
 export const StoragesPage: React.FC<{ client: ManagementClient, refresh: number, onOpen: (name: string) => void, onAdd: () => void }> = ({ client, refresh, onOpen, onAdd }) => {
 	const s = useTexts()
 	const read = useRead<{ storages: ListedStorage[] }>(client, '/storages', refresh)
