@@ -40,6 +40,13 @@ html, body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", san
 .dg-login { display: flex; justify-content: center; padding: 48px 16px; }
 .dg-form { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 380px; }
 .dg-form h1 { margin: 0; }
+/* the forms of the pages: as many columns as the window gives; what has parts (a group, a note, its buttons) as they are */
+.dg-pane .dg-form:not(.dg-form-wide) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); align-items: start; gap: 14px 20px; max-width: none; }
+.dg-pane .dg-form:not(.dg-form-wide) > :is(p, .dg-muted, .dg-error, .dg-form-actions, details, h3, .dg-check) { grid-column: 1 / -1; }
+/* a group takes the row, with what it holds in columns */
+.dg-pane .dg-form fieldset { grid-column: 1 / -1; min-width: 0; box-sizing: border-box; margin: 0; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px 12px; }
+.dg-pane .dg-form fieldset:not(.dg-permission-boxes) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 8px 20px; align-items: start; }
+.dg-pane .dg-form fieldset > .dg-muted { grid-column: 1 / -1; }
 .dg-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
 .dg-form label input, .dg-form label select, .dg-form label textarea { color: var(--fg); }
 div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10px; }
@@ -120,7 +127,7 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-culture { display: flex; flex-direction: column; gap: 4px; }
 .dg-culture-preview { font-size: 13px; color: var(--fg); }
 /* the IDE: the form of a connection */
-.dg-connection-form { display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
+.dg-connection-form { gap: 10px; }
 .dg-connection-form label { display: flex; flex-direction: column; gap: 4px; }
 .dg-url { display: grid; grid-template-columns: 170px 1fr; gap: 10px; }
 .dg-form-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -135,7 +142,7 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-tool-split { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr); gap: 12px; align-items: start; }
 .dg-tool-split > div { display: flex; flex-direction: column; gap: 8px; }
 .dg-tool-split > div > button { align-self: flex-start; }
-.dg-log { list-style: none; margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); max-height: 60vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.dg-log { list-style: none; margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); max-height: 70vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
 .dg-log pre { margin: 2px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
 .dg-log-out pre { color: var(--accent); }
 .dg-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 65vh; overflow: auto; }
@@ -154,6 +161,9 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .dg-table th, .dg-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 .dg-table th { color: var(--muted); font-weight: 600; }
+/* what each one is: whole, in as many lines as it needs */
+.dg-clickable td.dg-muted { white-space: normal; overflow-wrap: anywhere; min-width: 220px; width: 55%; }
+.dg-clickable td.dg-muted ~ td { white-space: normal; }
 .dg-table .dg-chip { margin-left: 6px; }
 .dg-session-group { margin: 0 0 10px; }
 .dg-session-group > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -200,8 +210,6 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-app .lw-tab-add { padding: 0; }
 .dg-app .lw-icon-button:hover, .dg-app .lw-icon-button:focus-visible, .dg-app .lw-tab-add:hover, .dg-app .lw-tab-add:focus-visible { border-color: var(--border); background: var(--panel); }
 .dg-app .lw-tabbar .lw-icon-button:hover, .dg-app .lw-tabbar .lw-tab-add:hover { background: var(--panel); }
-/* the content of a tab fills its height: a workbench or a diagram doesn't stop where its content does */
-.dg-page > .lw-space > .lw-space-main > .lw-tabs > [role="tabpanel"] > .lw-workbench { min-height: 100%; box-sizing: border-box; }
 /* the controls of the workspace keep the size of the library (the general padding of the app is for its own pages) */
 .dg-app .lw-space button { padding: 4px 10px; border-radius: 6px; }
 .dg-app .lw-space select, .dg-app .lw-space input:not([type="checkbox"]):not([type="radio"]) { padding: 4px 8px; border-radius: 6px; }
@@ -238,9 +246,8 @@ div.dg-error { border: 1px solid var(--bad); border-radius: 6px; padding: 6px 10
 .dg-matrix td.dg-granted { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
 .dg-matrix td.dg-denied { color: var(--muted); }
 /* the administration: a role (its permissions, a box each), the facts of the configuration, who I am */
-.dg-permission-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin: 0; }
+.dg-permission-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin: 0; }
 .dg-permission-boxes legend { color: var(--muted); padding: 0 4px; }
-.dg-role-form, .dg-observability-form { max-width: 640px; }
 .dg-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
 .dg-facts dt { color: var(--muted); }
 .dg-facts dd { margin: 0; }
@@ -351,7 +358,7 @@ details.dg-card summary { cursor: pointer; font-weight: 600; }
 .dg-storage-paths input { min-width: 130px; }
 .dg-storage-paths code { white-space: normal; overflow-wrap: anywhere; }
 /* a wide form: each name at the left of its field */
-.dg-form-wide { max-width: 860px; gap: 14px; margin-top: 12px; }
+.dg-form-wide { max-width: none; gap: 14px; margin-top: 12px; }
 .dg-form-wide > h3, .dg-form-wide > p { margin: 0; }
 .dg-form-wide > h3 { margin-top: 8px; }
 .dg-form-wide label:not(.dg-check):not(.lw-check), .dg-form-wide .lw-form-field { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 12px; }
@@ -394,7 +401,9 @@ details.dg-card summary { cursor: pointer; font-weight: 600; }
 .dg-item-failed { color: var(--bad); }
 
 /* the forms of the config repository and the vault: a card for each part, its names on the left */
-.dg-source { display: flex; flex-direction: column; gap: 14px; max-width: 820px; }
+/* as many columns of cards as the window gives; where it is changed and what is said of it, over them */
+.dg-source { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); align-items: start; gap: 14px; }
+.dg-source > :not(.dg-card) { grid-column: 1 / -1; }
 .dg-source .dg-card { padding: 0; overflow: hidden; }
 .dg-source-head { display: flex; align-items: center; gap: 10px; padding: 11px 18px; border-bottom: 1px solid var(--border); background: var(--panel); }
 .dg-source-head > svg { flex: none; color: var(--accent); }
@@ -444,8 +453,7 @@ details.dg-card summary { cursor: pointer; font-weight: 600; }
 .dg-source-where > li.dg-own > svg, .dg-source-where b { color: var(--accent); }
 
 /* the wizard of a connection: the steps of the other wizards, the cards of the settings; each label beside its field */
-.dg-wizard .dg-source, .dg-wizard .dg-source-body.dg-form { max-width: 820px; }
-.dg-wizard .lw-origins { max-width: 820px; }
+.dg-wizard .dg-source-body.dg-form { max-width: none; }
 .dg-wizard .lw-source-wizard-body > div > .dg-muted:first-child { margin-top: 0; }
 .dg-wizard .dg-source-body.dg-form { box-sizing: border-box; }
 .dg-wizard .dg-form label:not(.dg-check) { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 4px 18px; align-items: center; color: inherit; font-size: 13px; font-weight: 500; }
