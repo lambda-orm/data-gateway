@@ -1,4 +1,5 @@
 import React, { useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { DiagramPanel } from './DiagramPanel'
 import { useRoom } from './useRoom'
 import { adminMessagesOf } from '../domain/adminI18n'
@@ -17,6 +18,7 @@ import { useBarExports } from './Exports'
 import { EntitySearch } from './EntitySearch'
 import { namePattern } from '../domain/namePattern'
 import { DIAGRAM_FILES, DiagramFile, saveDiagram } from '../infrastructure/diagramFile'
+import { areaInSight, boundsOf, FAR, MANY_BOXES, touches } from '../domain/diagramView'
 import { diagramQuery } from '../domain/queryFormat'
 import { DiagramDetail } from '../domain/savedItems'
 import { typeKind } from '../domain/typeKind'
@@ -154,6 +156,7 @@ const PALETTES = {
 	light: { canvas: '#f6f7f9', box: '#ffffff', header: '#e8eefc', abstractHeader: '#efe9fb', abstractBorder: '#8b7fb0', border: '#9aa4b2', text: '#1d1f23', muted: '#6b7280', pk: '#b54708', fk: '#2563eb', line: '#7c8594', accent: '#2563eb', missing: '#c62828', differs: '#b54708' },
 	dark: { canvas: '#16181d', box: '#1e2128', header: '#263049', abstractHeader: '#2e2942', abstractBorder: '#8f84b8', border: '#4a515c', text: '#e6e8eb', muted: '#9aa1ab', pk: '#f5b971', fk: '#6ea0ff', line: '#7d8590', accent: '#6ea0ff', missing: '#ff7b72', differs: '#f5b971' }
 }
+const NO_POINTS: Point[] = []
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 const MARGIN = 24
@@ -186,8 +189,28 @@ const NoteCell: React.FC<{ property: PropertyInfo, right: number, y: number, col
 	? <text x={right} y={y} textAnchor="end" fill={color}>{property.note}</text>
 	: null
 
-const Box: React.FC<{
-	entity: EntityInfo, at: Point, compact: boolean, focused: boolean, foreignKeys?: Set<string>, colors: typeof PALETTES.light
+/** the same to draw: a place or a set of names made again with the same content is no change */
+const sameValue = (a: unknown, b: unknown): boolean => {
+	if (Object.is(a, b)) return true
+	if (a instanceof Set && b instanceof Set) return a.size === b.size && [...a].every(x => b.has(x))
+	return false
+}
+const sameProps = (before: object, after: object): boolean => {
+	const keys = new Set([...Object.keys(before), ...Object.keys(after)])
+	for (const key of keys) {
+		const a = (before as Record<string, unknown>)[key]
+		const b = (after as Record<string, unknown>)[key]
+		if (key === 'at' ? (a as Point).x !== (b as Point).x || (a as Point).y !== (b as Point).y : !sameValue(a, b)) return false
+	}
+	return true
+}
+
+/** The properties of a box seen from far: each one a stroke as long as its name (and its tag), all in one element */
+const farRows = (entity: EntityInfo): string => (entity.properties ?? []).map((p, i) => `M${NAME_X},${HEADER + 13 + i * ROW}h${Math.round((p.label ?? p.name).length * 7)}`).join('')
+
+/** An entity; drawn again only when something of it changes (sameProps): moving or zooming the view doesn't */
+const Box = React.memo<{
+	entity: EntityInfo, at: Point, /** seen from far: its rows as strokes */ far?: boolean, compact: boolean, focused: boolean, foreignKeys?: Set<string>, colors: typeof PALETTES.light
 	onClick: (e: React.MouseEvent) => void, onDoubleClick: () => void, onPointerDown?: (e: React.PointerEvent) => void
 	/** A × in the title that takes the box out of the diagram */
 	onRemove?: () => void, removeLabel?: string
@@ -201,7 +224,7 @@ const Box: React.FC<{
 	onSelect?: () => void, onSelectField?: (field: string) => void, selectedField?: string
 	/** the descriptions of the entity and of its properties on hover */
 	descriptions?: boolean
-}> = ({ entity, at, compact, focused, foreignKeys, colors, onClick, onDoubleClick, onPointerDown, onRemove, removeLabel, onAddRelated, addRelatedLabel, chosen, onToggleField, allChosen, onToggleAll, allLabel, onSelect, onSelectField, selectedField, descriptions }) => {
+}>(({ entity, at, far, compact, focused, foreignKeys, colors, onClick, onDoubleClick, onPointerDown, onRemove, removeLabel, onAddRelated, addRelatedLabel, chosen, onToggleField, allChosen, onToggleAll, allLabel, onSelect, onSelectField, selectedField, descriptions }) => {
 	const { width, height } = boxSize(entity, compact, !!onToggleAll)
 	const keys = new Set(entity.primaryKey ?? [])
 	// an abstract one (no table, only what others extend): its own header, a dashed border, «abstract»
@@ -237,7 +260,8 @@ const Box: React.FC<{
 				{entity.tags && <tspan className="lw-entity-tags" fill={colors.accent} fontWeight={400} fontSize={10}> {entity.tags}</tspan>}
 				{entity.via && <tspan className="lw-entity-via" fill={colors.muted} fontWeight={400} fontStyle="italic" fontSize={11}> ‹{entity.via}›</tspan>}
 			</text>
-			{!compact && (entity.properties ?? []).map((property, i) => {
+			{!compact && far && <path d={farRows(entity)} stroke={colors.muted} strokeOpacity={0.55} strokeWidth={5} fill="none" />}
+			{!compact && !far && (entity.properties ?? []).map((property, i) => {
 				const y = HEADER + 4 + i * ROW + 13
 				// on hover: what the source says of it, and its description
 				const hover = [property.markText, descriptions ? property.description : undefined].filter(Boolean).join('\n')
@@ -293,7 +317,8 @@ const Box: React.FC<{
 			)}
 		</g>
 	)
-}
+}, sameProps)
+Box.displayName = 'Box'
 
 /**
  * A button of the bar (an icon, its name as tooltip) that opens a small form below it: a click outside it or Esc closes
@@ -336,15 +361,16 @@ const middleOf = (points: Point[]): Point => {
 	return best
 }
 
-const Line: React.FC<{
-	edge: DiagramEdge, points: Point[], highlighted: boolean, colors: typeof PALETTES.light, showName?: boolean
+/** A relation; drawn again only when something of it changes, as a box */
+const Line = React.memo<{
+	edge: DiagramEdge, points: Point[], /** seen from far: without its ends */ far?: boolean, highlighted: boolean, colors: typeof PALETTES.light, showName?: boolean
 	/** Where its name goes (its middle, by default) */
 	nameAt?: LineLabel
 	/** The descriptions of its relations on hover */
 	descriptions?: boolean
 	/** The line can be dragged sideways (and a double click puts it back) */
 	onPointerDown?: (e: React.PointerEvent) => void, onReset?: () => void
-}> = ({ edge, points, highlighted, colors, showName, nameAt, descriptions, onPointerDown, onReset }) => {
+}>(({ edge, points, far, highlighted, colors, showName, nameAt, descriptions, onPointerDown, onReset }) => {
 	if (points.length < 2) return null
 	const d = points.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ')
 	const stroke = highlighted ? colors.accent : colors.line
@@ -374,17 +400,18 @@ const Line: React.FC<{
 			<title>{title}</title>
 			<path d={d} fill="none" stroke={stroke} strokeWidth={highlighted ? 2 : 1.2} />
 			{onPointerDown && <path d={d} fill="none" stroke="transparent" strokeWidth={10} className="lw-line-handle" onPointerDown={onPointerDown} onDoubleClick={onReset} />}
-			<circle cx={last.x} cy={last.y} r={2.5} fill={stroke} />
-			{showName && (() => {
+			{!far && <circle cx={last.x} cy={last.y} r={2.5} fill={stroke} />}
+			{showName && !far && (() => {
 				const middle = nameAt ? undefined : middleOf(points)
 				const at = nameAt ?? { x: middle!.x + 4, y: middle!.y - 4, anchor: 'start' as const }
 				return <text x={at.x} y={at.y} textAnchor={at.anchor} fontFamily={SANS} fontSize={11} fill={stroke} stroke={colors.canvas} strokeWidth={4} paintOrder="stroke" className="lw-line-name">{relationText(edge)}</text>
 			})()}
-			<text x={one.x} y={one.y} fontFamily={SANS} fontSize={11} fontWeight={700} fill={stroke} textAnchor="middle">1</text>
-			<text x={many.x} y={many.y} fontFamily={SANS} fontSize={11} fontWeight={700} fill={stroke} textAnchor="middle">{edge.childCardinality}</text>
+			{!far && <text x={one.x} y={one.y} fontFamily={SANS} fontSize={11} fontWeight={700} fill={stroke} textAnchor="middle">1</text>}
+			{!far && <text x={many.x} y={many.y} fontFamily={SANS} fontSize={11} fontWeight={700} fill={stroke} textAnchor="middle">{edge.childCardinality}</text>}
 		</g>
 	)
-}
+}, sameProps)
+Line.displayName = 'Line'
 
 /**
  * The domain of a schema as a diagram (classes / entity-relationship): a box per entity with its properties, types,
@@ -455,6 +482,9 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const boxDrag = useRef<{ name: string, x: number, y: number, from: { x: number, y: number }, all: Record<string, { x: number, y: number }>, moved: boolean, group: string[], starts: Record<string, { x: number, y: number }> }>()
 	const [laid, setLaid] = useState<LayoutResult>()
 	const [drawing, setDrawing] = useState(false)
+	// every box drawn, for what is exported; else, of a large diagram, those in sight
+	const [whole, setWhole] = useState(false)
+	const [size, setSize] = useState({ width: 0, height: 0 })
 	const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 })
 	// the outline of the drawing: hidden until its button shows it
 	const [outline, setOutline] = useState(false)
@@ -719,7 +749,12 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	useEffect(() => {
 		const box = viewport.current
 		if (!box || typeof ResizeObserver === 'undefined') return
-		const observer = new ResizeObserver(() => { if (pendingFit.current || (fitted.current && seen.current === fitted.current)) fit() })
+		const observer = new ResizeObserver(() => {
+			// hidden, the size it had
+			const { clientWidth: width, clientHeight: height } = box
+			if (width && height) setSize(s => s.width === width && s.height === height ? s : { width, height })
+			if (pendingFit.current || (fitted.current && seen.current === fitted.current)) fit()
+		})
 		observer.observe(box)
 		return () => observer.disconnect()
 	}, [fit])
@@ -866,7 +901,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 
 	const exportAs = (kind: DiagramFile) => {
 		if (!svg.current || !laid) return
+		// every box, as it is from near: the screen may show a part
+		flushSync(() => setWhole(true))
 		saveDiagram(svg.current, { x: 0, y: 0, width: laid.width, height: laid.height }, colors.canvas, props.exportName ?? `${(schema || 'root').replace(/\//g, '-')}-model`, kind)
+		setWhole(false)
 	}
 	const exported = useBarExports(DIAGRAM_FILES.map(kind => ({ of: 'diagram', label: kind.toUpperCase(), disabled: !laid, run: () => exportAs(kind) }))) && barred
 
@@ -973,32 +1011,71 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	const fieldsOf = props.onHiddenFieldsChange && !props.fieldSelection && selected.size === 1 ? [...selected][0] : undefined
 	const fieldsEntity = fieldsOf !== undefined && shownNames.has(fieldsOf) ? domain?.entities.find(e => e.name === fieldsOf) : undefined
 	const relations = shownEdges.filter(e => e.kind === 'relation').length
-	// the drawing: in the view, and small in the outline
-	const world = (
+	// what is done with a box or a line: the same functions in every render, each doing what the last one says
+	const act = useRef({ click, doubleClick, boxDown, lineDown, resetLine, props, setAdding })
+	act.current = { click, doubleClick, boxDown, lineDown, resetLine, props, setAdding }
+	const boxActions = useRef(new Map<string, ReturnType<typeof actionsOfBox>>())
+	const actionsOfBox = (name: string) => ({
+		click: (e: React.MouseEvent) => act.current.click(name, e),
+		down: (e: React.PointerEvent) => act.current.boxDown(name)(e),
+		remove: () => act.current.props.onRemoveEntity?.(name),
+		add: () => act.current.setAdding({ entity: name, chosen: new Set() }),
+		toggle: (field: string) => act.current.props.fieldSelection?.onToggle(name, field),
+		toggleAll: () => act.current.props.fieldSelection?.onToggleAll?.(name),
+		select: () => act.current.props.onSelectEntity?.(name),
+		selectField: (field: string) => act.current.props.onSelectField?.(name, field)
+	})
+	const ofBox = (name: string) => {
+		if (!boxActions.current.has(name)) boxActions.current.set(name, actionsOfBox(name))
+		return boxActions.current.get(name)!
+	}
+	const lineActions = useRef(new Map<string, { down: (e: React.PointerEvent) => void, reset: () => void }>())
+	const ofLine = (id: string) => {
+		if (!lineActions.current.has(id)) lineActions.current.set(id, { down: e => act.current.lineDown(id)(e), reset: () => act.current.resetLine(id) })
+		return lineActions.current.get(id)!
+	}
+	const opened = useRef(new WeakMap<EntityInfo, () => void>())
+	const openOf = (entity: EntityInfo) => {
+		if (!opened.current.has(entity)) opened.current.set(entity, () => act.current.doubleClick(entity))
+		return opened.current.get(entity)!
+	}
+	// what is being dragged is always drawn: its element has the pointer
+	const held = new Set([...(boxDrag.current?.group ?? []), ...(lineDrag.current ? [lineDrag.current.id] : [])])
+	// the drawing: in the view (area: what is in sight), and small in the outline
+	const draw = (far: boolean, area?: ReturnType<typeof areaInSight>) => laid && (
 		<>
-			{laid && shownEdges.map(edge => (
-				<Line key={edge.id} edge={edge} points={laid.edges.get(edge.id) ?? []} colors={colors} highlighted={chooses ? selected.has(edge.parent) || selected.has(edge.child) : edge.parent === focus || edge.child === focus}
-					showName={relationNames} nameAt={laid.labels?.get(edge.id)} descriptions={descriptions} onPointerDown={editable && edge.kind === 'relation' ? lineDown(edge.id) : undefined} onReset={() => resetLine(edge.id)} />
-			))}
-			{laid && shownEntities.map(entity => {
+			{shownEdges.map(edge => {
+				const points = laid.edges.get(edge.id) ?? NO_POINTS
+				if (area && !held.has(edge.id) && (!points.length || !touches(area, boundsOf(points)))) return null
+				return (
+					<Line key={edge.id} edge={edge} points={points} far={far} colors={colors} highlighted={chooses ? selected.has(edge.parent) || selected.has(edge.child) : edge.parent === focus || edge.child === focus}
+						showName={relationNames} nameAt={laid.labels?.get(edge.id)} descriptions={descriptions} onPointerDown={editable && edge.kind === 'relation' ? ofLine(edge.id).down : undefined} onReset={ofLine(edge.id).reset} />
+				)
+			})}
+			{shownEntities.map(entity => {
 				const at = laid.nodes.get(entity.name)
-				return at && (
-					<Box key={entity.name} entity={entity} at={at} compact={compact} focused={(!chooses && entity.name === focus) || selected.has(entity.name) || props.selection?.entity === entity.name} foreignKeys={foreignKeys.get(entity.name)}
-						colors={colors} onClick={e => click(entity.name, e)} onDoubleClick={() => doubleClick(entity)} onPointerDown={editable ? boxDown(entity.name) : undefined}
-						onRemove={props.onRemoveEntity && shownEntities.length > 1 && entity.name !== props.keep ? () => props.onRemoveEntity!(entity.name) : undefined} removeLabel={props.removeLabel ?? m.removeFromDiagram}
-						onAddRelated={props.onAddEntities && outside.get(entity.name)?.size ? () => setAdding({ entity: entity.name, chosen: new Set() }) : undefined} addRelatedLabel={m.addRelated}
+				if (!at || (area && !held.has(entity.name) && !touches(area, { ...at, ...boxSize(entity, compact, checks) }))) return null
+				const actions = ofBox(entity.name)
+				return (
+					<Box key={entity.name} entity={entity} at={at} far={far} compact={compact} focused={(!chooses && entity.name === focus) || selected.has(entity.name) || props.selection?.entity === entity.name} foreignKeys={foreignKeys.get(entity.name)}
+						colors={colors} onClick={actions.click} onDoubleClick={openOf(entity)} onPointerDown={editable ? actions.down : undefined}
+						onRemove={props.onRemoveEntity && shownEntities.length > 1 && entity.name !== props.keep ? actions.remove : undefined} removeLabel={props.removeLabel ?? m.removeFromDiagram}
+						onAddRelated={props.onAddEntities && outside.get(entity.name)?.size ? actions.add : undefined} addRelatedLabel={m.addRelated}
 						// no field chosen: every field (no map), all of them ticked
 						chosen={props.fieldSelection ? new Set(props.fieldSelection.chosen[entity.name]?.length ? props.fieldSelection.chosen[entity.name] : (entity.properties ?? []).map(p => p.name)) : undefined}
-						onToggleField={props.fieldSelection ? field => props.fieldSelection!.onToggle(entity.name, field) : undefined}
+						onToggleField={props.fieldSelection ? actions.toggle : undefined}
 						allChosen={props.fieldSelection ? !props.fieldSelection.chosen[entity.name]?.length : undefined}
-						onToggleAll={props.fieldSelection?.onToggleAll ? () => props.fieldSelection!.onToggleAll!(entity.name) : undefined} allLabel={m.detailAll}
-						onSelect={props.onSelectEntity ? () => props.onSelectEntity!(entity.name) : undefined}
-						onSelectField={props.onSelectField ? field => props.onSelectField!(entity.name, field) : undefined}
+						onToggleAll={props.fieldSelection?.onToggleAll ? actions.toggleAll : undefined} allLabel={m.detailAll}
+						onSelect={props.onSelectEntity ? actions.select : undefined}
+						onSelectField={props.onSelectField ? actions.selectField : undefined}
 						selectedField={props.selection?.entity === entity.name ? props.selection.field : undefined} descriptions={descriptions} />
 				)
 			})}
 		</>
 	)
+	// a few boxes: all, as they are; many, those in sight (none until its size is known: a tab not shown yet)
+	const many = shownEntities.length > MANY_BOXES && !whole && typeof ResizeObserver !== 'undefined'
+	const world = many && !size.width ? null : draw(many && !props.fieldSelection && view.k < FAR, many ? areaInSight(view, size) : undefined)
 	// the drawing as a whole, for the outline
 	const outlineBounds = (() => {
 		if (!laid) return undefined
@@ -1176,7 +1253,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				</svg>
 				{outline && outlineBounds && (
 					<DiagramOutline bounds={outlineBounds} view={view} viewport={{ width: viewport.current?.clientWidth ?? 0, height: viewport.current?.clientHeight ?? 0 }}
-						colors={colors} label={m.outline} onCenter={outlineTo}>{world}</DiagramOutline>
+						colors={colors} label={m.outline} onCenter={outlineTo}>{many ? draw(true) : world}</DiagramOutline>
 				)}
 				{props.panel && (
 					<DiagramPanel name={props.panelName ?? 'diagram'} resizeLabel={adminMessagesOf(locale).gridResize}>{props.panel}</DiagramPanel>

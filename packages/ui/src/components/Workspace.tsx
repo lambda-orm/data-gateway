@@ -366,8 +366,10 @@ interface Openers {
  * One data-gateway of the workspace: its API and administration, what its credential may do, its schemas (read again
  * every refreshMs), its saved items (in its workspaces, or this browser), the domains read; its heading and explorer.
  * What it is, it gives the workspace (onRuntime) for the tabs of this connection.
+ * Drawn again only when what it is given changes: its tree may have hundreds of rows, and the workspace is drawn at each
+ * key typed in a query.
  */
-const ConnectionSection: React.FC<{
+const ConnectionSection = React.memo<{
 	spec: WorkspaceConnection
 	heading: boolean
 	refreshMs: number
@@ -377,15 +379,16 @@ const ConnectionSection: React.FC<{
 	locale?: WorkspaceProps['locale']
 	activeId?: string
 	expanded?: string[]
-	onExpandedChange: (keys: string[]) => void
+	onExpandedChange: (id: string, keys: string[]) => void
 	open: Openers
 	onRuntime: (id: string, runtime: Runtime | undefined) => void
 	onNotice: (notice: string) => void
-}> = ({ spec, heading, refreshMs: workspaceRefreshMs, scripts, theme, locale, activeId, expanded, onExpandedChange, open, onRuntime, onNotice }) => {
+}>(({ spec, heading, refreshMs: workspaceRefreshMs, scripts, theme, locale, activeId, expanded, onExpandedChange, open, onRuntime, onNotice }) => {
 	const refreshMs = spec.refreshMs ?? workspaceRefreshMs
 	const x = explorerMessagesOf(locale)
 	const a = adminMessagesOf(locale)
 	const id = spec.id
+	const unfolded = useCallback((keys: string[]) => onExpandedChange(id, keys), [id, onExpandedChange])
 	const api = useMemo(() => spec.api ?? new RestQueryApi(spec.baseUrl ?? '', spec.headers, spec.fetch), [spec.api, spec.baseUrl, spec.headers, spec.fetch])
 	const adminApi = useMemo<AdminApiPort | undefined>(() => spec.admin === false ? undefined : spec.admin ?? (spec.api ? undefined : new RestAdminApi(spec.baseUrl ?? '', spec.headers, spec.fetch)),
 		[spec.admin, spec.api, spec.baseUrl, spec.headers, spec.fetch])
@@ -596,7 +599,7 @@ const ConnectionSection: React.FC<{
 					)}
 					{spec.administration && spec.administration.nodes.length > 0 && <AdministrationTree title={spec.administration.title} nodes={spec.administration.nodes} theme={theme} locale={locale} />}
 					<Explorer schemas={listed} controller={controller} api={api} refresh={refreshing} written={written} onRefreshSchema={refresh} onOpenSchemas={() => open.schemas(id)} locale={locale} theme={theme} activeId={activeId}
-						expanded={expanded} onExpandedChange={onExpandedChange}
+						expanded={expanded} onExpandedChange={unfolded}
 						loadDomain={domainOf} onOpen={item => open.saved(id, item)} onOpenDomain={schema => open.domain(id, schema)} onOpenEntity={(schema, entity) => open.entity(id, schema, entity)}
 						onNewQuery={(schema, parentId) => open.newQuery(id, schema, parentId)}
 						onNewScript={scripts ? (schema, parentId) => open.newScript(id, schema, parentId) : undefined}
@@ -626,12 +629,14 @@ const ConnectionSection: React.FC<{
 			)}
 		</section>
 	)
-}
+})
+ConnectionSection.displayName = 'ConnectionSection'
 
 /** The key of what a connection unfolded, kept with the others in the session (one connection: as it is) */
 const SEP = '␟'
 
-export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTabs = 20, refreshMs = 5000, admin, session, pages, openPage, connections: given, connectionsHeading, newItems, ...workbench }) => {
+export const Workspace: React.FC<WorkspaceProps> = props => {
+	const { store, workspaceKey, maxTabs = 20, refreshMs = 5000, admin, session, pages, openPage, connections: given, connectionsHeading, newItems, ...workbench } = props
 	const theme = workbench.theme ?? 'light'
 	const m = messagesOf(workbench.locale)
 	const x = explorerMessagesOf(workbench.locale)
@@ -991,6 +996,15 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		sourceWizard: openSourceWizard,
 		removeSchema: (conn, schema) => setRemoving({ conn, schema })
 	}
+	// the same ones for the explorers in every render, each doing what the last one says
+	const openersNow = useRef(openers)
+	openersNow.current = openers
+	const stableOpeners = useMemo(() => Object.fromEntries((Object.keys(openersNow.current) as (keyof Openers)[])
+		.map(name => [name, (...args: unknown[]) => (openersNow.current[name] as (...args: unknown[]) => void)(...args)])) as unknown as Openers, [])
+	const onExpanded = useCallback((id: string, keys: string[]) => {
+		expandedNow.current = { ...expandedNow.current, [id]: keys }
+		setExpandedTick(n => n + 1)
+	}, [])
 	// a box out of a diagram: its place and the lines that touched it go too
 	const removeFromDiagram = (tab: Tab, entity: string | string[]) => {
 		const draft = tab.draft
@@ -1172,8 +1186,9 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const startResize = (e: React.PointerEvent) => {
 		const start = e.clientX
 		const from = width
-		const move = (ev: PointerEvent) => setWidth(from + ev.clientX - start)
-		const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+		let last = from
+		const move = (ev: PointerEvent) => { last = clampWidth(from + ev.clientX - start); setWidthState(last) }
+		const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); rememberWidth(last) }
 		window.addEventListener('pointermove', move)
 		window.addEventListener('pointerup', up)
 	}
@@ -1252,6 +1267,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 		const action = actionsOf(tab).save
 		if (action && !action.disabled) action.run()
 	}
+	const keysOf = useRef(saveKeys)
+	keysOf.current = saveKeys
 	// Save All: the tabs with changes, one at a time (each save of a schema is read again by the others); one that fails keeps
 	// its changes; the ones without a name yet, asked at the end
 	const unsaved = tabs.filter(dirty)
@@ -1328,6 +1345,193 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 	const creatingRt = creatingDiagram ? rt(creatingDiagram.conn) : undefined
 	const removingRt = removing ? rt(removing.conn) : undefined
 
+	// what each tab shows, drawn again when something of it changes: not at each key of a query (its content is a ref, and its
+	// editor and its result are drawn by themselves), nor while the explorer is resized
+	const modes = tabs.map(tab => contents.current.get(tab.id)?.mode ?? '').join()
+	const panels = useMemo(() => tabs.map(tab => {
+		const saved = savedOf(tab)
+		const conn = connOf(tab)
+		const r = rt(conn)
+		const adminApi = r?.adminApi
+		const can = r?.can
+		return (
+			<div key={tab.id} role="tabpanel" aria-label={saved?.name ?? tab.title} hidden={tab.id !== active}
+				onKeyDownCapture={e => keysOf.current(tab)(e)}>
+				{r && saved && (
+					<>
+						<div className="lw-toolbar lw-item-tabs" role="tablist" aria-label={saved.name}>
+							<InformationTab selected={!!tab.information} onSelect={() => { rememberTab('information'); showInformation(tab, true) }} locale={workbench.locale} />
+							{tab.kind === 'performanceTest' && PERFORMANCE_PARTS.map(part => (
+								<button key={part} type="button" role="tab" aria-selected={!tab.information && tab.part === part} className={!tab.information && tab.part === part ? 'lw-active' : ''}
+									onClick={() => { rememberTab(part); showPart(tab, part) }}>{PART_ICONS[part]}{performanceMessagesOf(workbench.locale)[part]}</button>
+							))}
+							{tab.kind !== 'performanceTest' && <button type="button" role="tab" aria-selected={!tab.information} className={tab.information ? '' : 'lw-active'} onClick={() => { rememberTab(contentTabOf(tab.kind, contents.current.get(tab.id)?.mode ?? tab.initial?.mode)); showInformation(tab, false) }}>
+								{iconOf(tab)}{tab.kind === 'panel' ? t.panel : tab.kind !== 'query' ? t.diagram : (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? t.script : t.query}
+							</button>}
+						</div>
+						<TabActionsContext.Provider value={giveActions(informationId(tab.id))}>
+							<SavedInformation item={saved} shown={!!tab.information} locale={workbench.locale} culture={workbench.culture}
+								folder={saved.parentId ? folderPaths(r.state.items, saved.schema).find(f => f.id === saved.parentId)?.path : undefined}
+								onSave={async values => { try { await r.controller.update(saved.id, values) } catch (e) { return problemText(e, x) } }} />
+						</TabActionsContext.Provider>
+					</>
+				)}
+				<div className="lw-item-content" hidden={!!saved && !!tab.information}>
+				<TabActionsContext.Provider value={giveActions(tab.id)}><BarPlaceContext.Provider value={tab.id === active && !(saved && tab.information) ? barPlace : HIDDEN_PLACE}>
+				{tab.kind === 'page' && pages?.[tab.page ?? ''] && <div className="lw-page">{pages[tab.page!].render()}</div>}
+				{tab.kind !== 'page' && !r && <div className={`lw-workbench lw-${theme}`}><p className="lw-muted">{x.loading}</p></div>}
+				{r && adminApi && (tab.kind === 'element' || (tab.kind === 'mapping' && readsMappings(conn))) && (() => {
+					// a tab kept from when a mapping had a view and a form apart
+					const focus: FormFocus | undefined = tab.focus ?? (tab.mapping ? { section: 'mappings', name: tab.mapping } : undefined)
+					if (!focus) return null
+					const elementForm = (
+						<SchemaForms admin={adminApi} api={r.api} theme={theme} schema={tab.schema ?? ''} writable={canSection(can, sectionOfElement(focus.section), 'write')} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
+							onQueryText={queryOfDiagram(conn)} focus={focus} editRequest={tab.editRequest} removeRequest={tab.removeRequest} onChanged={changed => elementChanged(tab.id, changed)}
+							onDone={focus.section === 'mappings' ? undefined : () => elementDone(conn, tab)} onOpenElement={other => openElement(conn, tab.schema ?? '', other)} />
+					)
+					// a source: its view, with its form in the tab Information and its diagram (docs/SOURCE.md §4)
+					const sourceName = focus.section === 'sources' ? (focus as { name?: string }).name : undefined
+					// a stage: what works on its data and its databases, over its form
+					const stageName = focus.section === 'stages' ? (focus as { name?: string }).name : undefined
+					const mappingName = focus.section === 'mappings' ? (focus as { name?: string }).name : undefined
+					if (mappingName) return <MappingView api={r.api} schema={tab.schema ?? ''} name={mappingName} theme={theme} locale={workbench.locale} form={elementForm} />
+					return sourceName
+						? (
+							<SourceView admin={adminApi} api={r.api} schema={tab.schema ?? ''} source={sourceName} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
+								form={elementForm} editRequest={tab.editRequest ?? tab.removeRequest} canEditModel={!!can?.domainWrite && !!can.infrastructureWrite}
+								onWizard={adminApi.wizardStructure && can?.configWrite && can.infrastructureWrite ? () => openSourceWizard(conn, tab.schema ?? '', sourceName) : undefined}
+								view={tab.sourceView} onViewChange={sourceView => setTabs(all => all.map(t => t.id === tab.id ? { ...t, sourceView } : t))}
+								onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)} />
+							)
+						: stageName
+							? (
+								<CommandsPanel key={stageName} admin={adminApi} api={r.api} theme={theme} revision={sinceOf(conn, tab.schema)} schema={tab.schema ?? ''} stageName={stageName} canSave={!!can?.workbenchWrite} locale={workbench.locale}
+									title={`Stage ${stageName}`} editRequest={tab.editRequest ?? tab.removeRequest}>
+									{elementForm}
+								</CommandsPanel>
+								)
+							: elementForm
+				})()}
+				{r && tab.kind === 'schemas' && (
+					<SchemasView schemas={r.listed} controller={r.controller} admin={can?.configRead ? adminApi : undefined} locale={workbench.locale} theme={theme} revision={r.revision} onOpen={schema => openSchema(conn, schema)} />
+				)}
+				{r && tab.kind === 'schema' && adminApi && (
+					<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale} scopeRevision={scopeTick} described={!!can?.configRead}
+						onChosen={() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: { conn, schema: tab.schema ?? '' } }))}
+						title={format(a.commandsOf, { name: tab.schema || '/' })}>
+						{can?.configRead && (
+							<SchemaForms admin={adminApi} theme={theme} schema={tab.schema ?? ''} writable={!!can?.configWrite} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
+								focus={{ section: 'about' }} onRemoveSchema={can?.schemaAdmin ? () => openers.removeSchema(conn, tab.schema ?? '') : undefined} />
+						)}
+						{can?.configRead && adminApi.history && (
+							<details className="lw-history-section">
+								<summary>{a.history}</summary>
+								<HistoryView admin={adminApi} schema={tab.schema ?? ''} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} />
+							</details>
+						)}
+					</CommandsPanel>
+				)}
+				{r && tab.kind === 'schemaWizard' && adminApi && (
+					<SchemaWizard admin={adminApi} schemas={r.listed} theme={theme} locale={workbench.locale}
+						canSource={!!adminApi.wizardStructure}
+						onCreated={() => r.schemaCreated()} onWritten={schema => r.wrote(schema)}
+						onOpen={schema => { close(tab.id); openSchema(conn, schema) }}
+						onByHand={schema => { close(tab.id); openElement(conn, schema, { section: 'sources' }) }}
+						onClose={() => close(tab.id)} />
+				)}
+				{r && tab.kind === 'sourceWizard' && adminApi && (
+					<SourceWizard admin={adminApi} schema={tab.schema ?? ''} source={tab.source} theme={theme} locale={workbench.locale}
+						onClose={() => close(tab.id)} canProject={!!can?.applicationWrite}
+						onByHand={() => { close(tab.id); openElement(conn, tab.schema ?? '', { section: 'sources' }) }}
+						onDone={() => {
+							setNotice(format(sourceWizardMessagesOf(workbench.locale).changed, { name: tab.schema || '/' }))
+							close(tab.id)
+							r.wrote(tab.schema ?? '')
+						}} />
+				)}
+				{r && tab.kind === 'wizard' && tab.wizardOf && (
+					<QueryWizard inline api={r.api} schema={tab.schema ?? ''} domain={tab.wizardOf.domain} initial={tab.wizardOf.initial} reading={tab.wizardOf.reading}
+						current={tab.wizardOf.current} start={tab.wizardOf.start} theme={theme} locale={workbench.locale}
+						onClose={() => closeWizard(tab)} onAccept={(state, query) => acceptWizard(tab, state, query)} />
+				)}
+				{r && tab.kind === 'stageDiagram' && adminApi && tab.stage && !(saved && tab.information) && (
+					<StageDiagram admin={adminApi} schema={tab.schema ?? ''} stage={tab.stage} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
+						view={tab.stageView} onViewChange={stageView => setTabs(all => all.map(t => t.id === tab.id ? { ...t, stageView } : t))} />
+				)}
+				{r && tab.kind === 'mapping' && tab.mapping && !readsMappings(conn) && (
+					<MappingView api={r.api} schema={tab.schema ?? ''} name={tab.mapping} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
+						onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)} />
+				)}
+				{r && tab.kind === 'file' && adminApi && tab.file && (
+					<FileView admin={adminApi} schema={tab.schema ?? ''} path={tab.file} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} />
+				)}
+				{r && tab.kind === 'appElement' && adminApi && tab.appElement && (
+					<AppElementView key={`${tab.appElement.project}.${tab.appElement.name}`} admin={adminApi} schema={tab.schema ?? ''} {...tab.appElement}
+						writable={!!can?.applicationWrite} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} domain={r.loaderOf(tab.schema ?? '')} typings={() => r.api.typings(tab.schema ?? '')}
+						api={r.api} culture={workbench.culture} maxViewRows={workbench.maxViewRows} files={workbench.files} history={workbench.history}
+						problems={problemsOfTab(r, tab)}
+						onSaved={() => setTabs(all => all.map(t => t.id === tab.id && t.appElement ? { ...t, appElement: { ...t.appElement, isNew: false } } : t))}
+						onRenamed={to => setTabs(all => all.map(t => t.id === tab.id && t.appElement ? { ...t, title: `${t.appElement.project}.${to}`, appElement: { ...t.appElement, name: to } } : t))}
+						onRemoved={() => close(tab.id)} />
+				)}
+				{r && tab.kind === 'projectFile' && adminApi && tab.file && (
+					<ProjectFileView admin={adminApi} schema={tab.schema ?? ''} file={tab.file} writable={!!can?.configWrite} theme={theme} locale={workbench.locale}
+						revision={sinceOf(conn, tab.schema)} />
+				)}
+				{r && tab.kind === 'viewFile' && adminApi && tab.file && (
+					<ProjectFileView of="view" admin={adminApi} schema={tab.schema ?? ''} file={tab.file} writable={!!can?.infrastructureWrite} theme={theme} locale={workbench.locale}
+						revision={sinceOf(conn, tab.schema)} />
+				)}
+				{r && tab.kind === 'schemaFile' && adminApi && (
+					<SchemaEditor admin={adminApi} schema={tab.schema ?? ''} writable={!!can?.configWrite} theme={theme} locale={workbench.locale}
+						revision={sinceOf(conn, tab.schema)} pending={r.listed.find(s => s.path === tab.schema)?.pending} />
+				)}
+				{r && tab.kind === 'domain' && <DomainYaml key={sinceOf(conn, tab.schema)} domain={r.loaderOf(tab.schema ?? '')} schema={tab.schema ?? ''} theme={theme} loading={x.loading} readOnly={x.readOnly}
+					locale={workbench.locale} api={r.api} onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} />}
+				{r && tab.kind === 'entity' && (
+					<EntityView key={sinceOf(conn, tab.schema)} api={r.api} schema={tab.schema ?? ''} entity={tab.entity ?? ''} domain={r.loaderOf(tab.schema ?? '')} theme={theme} locale={workbench.locale}
+						onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} onQuery={queryEntity(conn)} onQueryText={queryOfDiagram(conn)} culture={workbench.culture}
+						onEdit={adminApi && can?.domainWrite ? (schema, entity) => openElement(conn, schema, { section: 'entities', name: entity }, true) : undefined} editLabel={a.edit}
+						onRemove={adminApi && can?.domainWrite ? (schema, entity) => openElement(conn, schema, { section: 'entities', name: entity }, false, true) : undefined} removeLabel={a.remove}
+						admin={adminApi && can?.domainRead ? adminApi : undefined} revision={sinceOf(conn, tab.schema)}
+						tracesUrl={connections.find(c => c.id === conn)?.tracesUrl?.(tab.schema ?? '', tab.entity ?? '')} />
+				)}
+				{r && tab.kind === 'performanceTest' && saved?.kind === 'performanceTest' && (
+					<PerformanceView key={saved.id} id={saved.id} name={saved.name} definition={saved.definition} schema={tab.schema ?? ''} part={tab.part ?? 'tree'} onPart={part => showPart(tab, part)}
+						api={r.api} items={r.state.items} projects={adminApi && can?.applicationRead ? () => projectContents(adminApi, tab.schema ?? '') : undefined} revision={sinceOf(conn, tab.schema)}
+						runner={r.runner} reports={r.reports} theme={theme} locale={workbench.locale} culture={workbench.culture}
+						onSave={async definition => { try { await r.controller.update(saved.id, { definition }) } catch (e) { return problemText(e, x) } }} />
+				)}
+				{r && tab.kind === 'panel' && saved?.kind === 'panel' && (
+					<PanelView key={saved.id} api={r.api} schema={tab.schema ?? ''} locale={workbench.locale} culture={workbench.culture}
+						content={{ cards: saved.cards, ...(saved.refresh ? { refresh: saved.refresh } : {}) }}
+						onSave={async content => { await r.controller.update(saved.id, { cards: content.cards, refresh: content.refresh }) }} />
+				)}
+				{r && tab.kind === 'diagram' && tab.draft && !(saved && tab.information) && (
+					<div tabIndex={-1} className="lw-diagram-tab">
+						<DomainDiagram api={r.api} schema={tab.schema ?? ''} theme={theme} locale={workbench.locale} entities={tab.draft.entities} onQueryText={queryOfDiagram(conn)}
+							positions={tab.draft.positions} onPositionsChange={positions => setDraft(tab.id, { positions })}
+							bends={tab.draft.bends} onBendsChange={bends => setDraft(tab.id, { bends })}
+							relationNames={tab.draft.relationNames} onRelationNamesChange={relationNames => setDraft(tab.id, { relationNames })}
+							descriptions={tab.draft.descriptions ?? false} onDescriptionsChange={descriptions => setDraft(tab.id, { descriptions })}
+							fieldOrder={tab.draft.fieldOrder ?? 'alphabetical'} onFieldOrderChange={fieldOrder => setDraft(tab.id, { fieldOrder })}
+							hiddenFields={tab.draft.hiddenFields} onHiddenFieldsChange={hiddenFields => setDraft(tab.id, { hiddenFields })}
+							detail={tab.draft.detail ?? (tab.draft.compact ? 'name' : 'all')} onDetailChange={detail => setDraft(tab.id, { detail, compact: detail === 'name' })}
+							onAddEntities={entities => setDraft(tab.id, { entities: [...new Set([...(tab.draft?.entities ?? []), ...entities])] })}
+							onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} exportName={saved?.name ?? tab.title}
+							onRemoveEntity={entity => removeFromDiagram(tab, entity)} onRemoveEntities={entities => removeFromDiagram(tab, entities)}
+							toolbar={<button className="lw-tool" onClick={() => setChoosingEntities(tab)} aria-label={x.editEntities} title={x.editEntities}><Icons.entity size={18} /></button>} />
+					</div>
+				)}
+				{r && tab.kind === 'query' && (
+					<QueryPanel key={tab.rev ?? 0} tab={tab} workbench={{ ...workbench, baseUrl: undefined, headers: undefined, api: r.api, schemasRevision: r.revision, loadDomain: r.domainOf, onScopeChoose: chooseScope(r, conn), scopeRevision: scopeTick }} onContent={onContent} history={historyOf(tab.id)} />
+				)}
+				</BarPlaceContext.Provider></TabActionsContext.Provider>
+				</div>
+			</div>
+		)
+	}), [props, connections, tabs, active, next, runtimes, barPlace, scopeTick, modes, restored])
+
 	return (
 		<div className={`lw-space lw-${theme}`}>
 			{/* over all: the menu of the app, what is created, what is done with the active tab, its search and its export */}
@@ -1392,8 +1596,8 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 					{connections.map(spec => (
 						<ConnectionSection key={spec.id} spec={spec} heading={heading} refreshMs={refreshMs} theme={theme} locale={workbench.locale} scripts={scripts}
 							activeId={activeTab && connOf(activeTab) === spec.id ? activeTab.savedId : undefined}
-							expanded={restoredExpanded?.[spec.id]} onExpandedChange={keys => { expandedNow.current = { ...expandedNow.current, [spec.id]: keys }; setExpandedTick(n => n + 1) }}
-							open={openers} onRuntime={onRuntime} onNotice={setNotice} />
+							expanded={restoredExpanded?.[spec.id]} onExpandedChange={onExpanded}
+							open={stableOpeners} onRuntime={onRuntime} onNotice={setNotice} />
 					))}
 				</div>
 			</div>
@@ -1432,189 +1636,7 @@ export const Workspace: React.FC<WorkspaceProps> = ({ store, workspaceKey, maxTa
 					)}
 					{notice && <div className="lw-notice" role="status">{notice}</div>}
 					{tabs.length === 0 && <div className={`lw-workbench lw-${theme}`}><p className="lw-muted">{x.nothingOpen}</p></div>}
-					{tabs.map(tab => {
-						const saved = savedOf(tab)
-						const conn = connOf(tab)
-						const r = rt(conn)
-						const adminApi = r?.adminApi
-						const can = r?.can
-						return (
-							<div key={tab.id} role="tabpanel" aria-label={saved?.name ?? tab.title} hidden={tab.id !== active}
-								onKeyDownCapture={saveKeys(tab)}>
-								{r && saved && (
-									<>
-										<div className="lw-toolbar lw-item-tabs" role="tablist" aria-label={saved.name}>
-											<InformationTab selected={!!tab.information} onSelect={() => { rememberTab('information'); showInformation(tab, true) }} locale={workbench.locale} />
-											{tab.kind === 'performanceTest' && PERFORMANCE_PARTS.map(part => (
-												<button key={part} type="button" role="tab" aria-selected={!tab.information && tab.part === part} className={!tab.information && tab.part === part ? 'lw-active' : ''}
-													onClick={() => { rememberTab(part); showPart(tab, part) }}>{PART_ICONS[part]}{performanceMessagesOf(workbench.locale)[part]}</button>
-											))}
-											{tab.kind !== 'performanceTest' && <button type="button" role="tab" aria-selected={!tab.information} className={tab.information ? '' : 'lw-active'} onClick={() => { rememberTab(contentTabOf(tab.kind, contents.current.get(tab.id)?.mode ?? tab.initial?.mode)); showInformation(tab, false) }}>
-												{iconOf(tab)}{tab.kind === 'panel' ? t.panel : tab.kind !== 'query' ? t.diagram : (contents.current.get(tab.id)?.mode ?? tab.initial?.mode) === 'script' ? t.script : t.query}
-											</button>}
-										</div>
-										<TabActionsContext.Provider value={giveActions(informationId(tab.id))}>
-											<SavedInformation item={saved} shown={!!tab.information} locale={workbench.locale} culture={workbench.culture}
-												folder={saved.parentId ? folderPaths(r.state.items, saved.schema).find(f => f.id === saved.parentId)?.path : undefined}
-												onSave={async values => { try { await r.controller.update(saved.id, values) } catch (e) { return problemText(e, x) } }} />
-										</TabActionsContext.Provider>
-									</>
-								)}
-								<div className="lw-item-content" hidden={!!saved && !!tab.information}>
-								<TabActionsContext.Provider value={giveActions(tab.id)}><BarPlaceContext.Provider value={tab.id === active && !(saved && tab.information) ? barPlace : HIDDEN_PLACE}>
-								{tab.kind === 'page' && pages?.[tab.page ?? ''] && <div className="lw-page">{pages[tab.page!].render()}</div>}
-								{tab.kind !== 'page' && !r && <div className={`lw-workbench lw-${theme}`}><p className="lw-muted">{x.loading}</p></div>}
-								{r && adminApi && (tab.kind === 'element' || (tab.kind === 'mapping' && readsMappings(conn))) && (() => {
-									// a tab kept from when a mapping had a view and a form apart
-									const focus: FormFocus | undefined = tab.focus ?? (tab.mapping ? { section: 'mappings', name: tab.mapping } : undefined)
-									if (!focus) return null
-									const elementForm = (
-										<SchemaForms admin={adminApi} api={r.api} theme={theme} schema={tab.schema ?? ''} writable={canSection(can, sectionOfElement(focus.section), 'write')} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
-											onQueryText={queryOfDiagram(conn)} focus={focus} editRequest={tab.editRequest} removeRequest={tab.removeRequest} onChanged={changed => elementChanged(tab.id, changed)}
-											onDone={focus.section === 'mappings' ? undefined : () => elementDone(conn, tab)} onOpenElement={other => openElement(conn, tab.schema ?? '', other)} />
-									)
-									// a source: its view, with its form in the tab Information and its diagram (docs/SOURCE.md §4)
-									const sourceName = focus.section === 'sources' ? (focus as { name?: string }).name : undefined
-									// a stage: what works on its data and its databases, over its form
-									const stageName = focus.section === 'stages' ? (focus as { name?: string }).name : undefined
-									const mappingName = focus.section === 'mappings' ? (focus as { name?: string }).name : undefined
-									if (mappingName) return <MappingView api={r.api} schema={tab.schema ?? ''} name={mappingName} theme={theme} locale={workbench.locale} form={elementForm} />
-									return sourceName
-										? (
-											<SourceView admin={adminApi} api={r.api} schema={tab.schema ?? ''} source={sourceName} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
-												form={elementForm} editRequest={tab.editRequest ?? tab.removeRequest} canEditModel={!!can?.domainWrite && !!can.infrastructureWrite}
-												onWizard={adminApi.wizardStructure && can?.configWrite && can.infrastructureWrite ? () => openSourceWizard(conn, tab.schema ?? '', sourceName) : undefined}
-												view={tab.sourceView} onViewChange={sourceView => setTabs(all => all.map(t => t.id === tab.id ? { ...t, sourceView } : t))}
-												onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)} />
-											)
-										: stageName
-											? (
-												<CommandsPanel key={stageName} admin={adminApi} api={r.api} theme={theme} revision={sinceOf(conn, tab.schema)} schema={tab.schema ?? ''} stageName={stageName} canSave={!!can?.workbenchWrite} locale={workbench.locale}
-													title={`Stage ${stageName}`} editRequest={tab.editRequest ?? tab.removeRequest}>
-													{elementForm}
-												</CommandsPanel>
-												)
-											: elementForm
-								})()}
-								{r && tab.kind === 'schemas' && (
-									<SchemasView schemas={r.listed} controller={r.controller} admin={can?.configRead ? adminApi : undefined} locale={workbench.locale} theme={theme} revision={r.revision} onOpen={schema => openSchema(conn, schema)} />
-								)}
-								{r && tab.kind === 'schema' && adminApi && (
-									<CommandsPanel admin={adminApi} schema={tab.schema ?? ''} canSave={!!can?.workbenchWrite} canBuild={!!can?.sourceCodeWrite} locale={workbench.locale} scopeRevision={scopeTick} described={!!can?.configRead}
-										onChosen={() => window.dispatchEvent(new CustomEvent(SCOPE_CHOSEN, { detail: { conn, schema: tab.schema ?? '' } }))}
-										title={format(a.commandsOf, { name: tab.schema || '/' })}>
-										{can?.configRead && (
-											<SchemaForms admin={adminApi} theme={theme} schema={tab.schema ?? ''} writable={!!can?.configWrite} canAdmin={!!can?.infrastructureWrite} revision={sinceOf(conn, tab.schema)} locale={workbench.locale}
-												focus={{ section: 'about' }} onRemoveSchema={can?.schemaAdmin ? () => openers.removeSchema(conn, tab.schema ?? '') : undefined} />
-										)}
-										{can?.configRead && adminApi.history && (
-											<details className="lw-history-section">
-												<summary>{a.history}</summary>
-												<HistoryView admin={adminApi} schema={tab.schema ?? ''} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} />
-											</details>
-										)}
-									</CommandsPanel>
-								)}
-								{r && tab.kind === 'schemaWizard' && adminApi && (
-									<SchemaWizard admin={adminApi} schemas={r.listed} theme={theme} locale={workbench.locale}
-										canSource={!!adminApi.wizardStructure}
-										onCreated={() => r.schemaCreated()} onWritten={schema => r.wrote(schema)}
-										onOpen={schema => { close(tab.id); openSchema(conn, schema) }}
-										onByHand={schema => { close(tab.id); openElement(conn, schema, { section: 'sources' }) }}
-										onClose={() => close(tab.id)} />
-								)}
-								{r && tab.kind === 'sourceWizard' && adminApi && (
-									<SourceWizard admin={adminApi} schema={tab.schema ?? ''} source={tab.source} theme={theme} locale={workbench.locale}
-										onClose={() => close(tab.id)} canProject={!!can?.applicationWrite}
-										onByHand={() => { close(tab.id); openElement(conn, tab.schema ?? '', { section: 'sources' }) }}
-										onDone={() => {
-											setNotice(format(sourceWizardMessagesOf(workbench.locale).changed, { name: tab.schema || '/' }))
-											close(tab.id)
-											r.wrote(tab.schema ?? '')
-										}} />
-								)}
-								{r && tab.kind === 'wizard' && tab.wizardOf && (
-									<QueryWizard inline api={r.api} schema={tab.schema ?? ''} domain={tab.wizardOf.domain} initial={tab.wizardOf.initial} reading={tab.wizardOf.reading}
-										current={tab.wizardOf.current} start={tab.wizardOf.start} theme={theme} locale={workbench.locale}
-										onClose={() => closeWizard(tab)} onAccept={(state, query) => acceptWizard(tab, state, query)} />
-								)}
-								{r && tab.kind === 'stageDiagram' && adminApi && tab.stage && !(saved && tab.information) && (
-									<StageDiagram admin={adminApi} schema={tab.schema ?? ''} stage={tab.stage} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
-										view={tab.stageView} onViewChange={stageView => setTabs(all => all.map(t => t.id === tab.id ? { ...t, stageView } : t))} />
-								)}
-								{r && tab.kind === 'mapping' && tab.mapping && !readsMappings(conn) && (
-									<MappingView api={r.api} schema={tab.schema ?? ''} name={tab.mapping} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)}
-										onOpenEntity={entity => openEntity(conn, tab.schema ?? '', entity)} />
-								)}
-								{r && tab.kind === 'file' && adminApi && tab.file && (
-									<FileView admin={adminApi} schema={tab.schema ?? ''} path={tab.file} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} />
-								)}
-								{r && tab.kind === 'appElement' && adminApi && tab.appElement && (
-									<AppElementView key={`${tab.appElement.project}.${tab.appElement.name}`} admin={adminApi} schema={tab.schema ?? ''} {...tab.appElement}
-										writable={!!can?.applicationWrite} theme={theme} locale={workbench.locale} revision={sinceOf(conn, tab.schema)} domain={r.loaderOf(tab.schema ?? '')} typings={() => r.api.typings(tab.schema ?? '')}
-										api={r.api} culture={workbench.culture} maxViewRows={workbench.maxViewRows} files={workbench.files} history={workbench.history}
-										problems={problemsOfTab(r, tab)}
-										onSaved={() => setTabs(all => all.map(t => t.id === tab.id && t.appElement ? { ...t, appElement: { ...t.appElement, isNew: false } } : t))}
-										onRenamed={to => setTabs(all => all.map(t => t.id === tab.id && t.appElement ? { ...t, title: `${t.appElement.project}.${to}`, appElement: { ...t.appElement, name: to } } : t))}
-										onRemoved={() => close(tab.id)} />
-								)}
-								{r && tab.kind === 'projectFile' && adminApi && tab.file && (
-									<ProjectFileView admin={adminApi} schema={tab.schema ?? ''} file={tab.file} writable={!!can?.configWrite} theme={theme} locale={workbench.locale}
-										revision={sinceOf(conn, tab.schema)} />
-								)}
-								{r && tab.kind === 'viewFile' && adminApi && tab.file && (
-									<ProjectFileView of="view" admin={adminApi} schema={tab.schema ?? ''} file={tab.file} writable={!!can?.infrastructureWrite} theme={theme} locale={workbench.locale}
-										revision={sinceOf(conn, tab.schema)} />
-								)}
-								{r && tab.kind === 'schemaFile' && adminApi && (
-									<SchemaEditor admin={adminApi} schema={tab.schema ?? ''} writable={!!can?.configWrite} theme={theme} locale={workbench.locale}
-										revision={sinceOf(conn, tab.schema)} pending={r.listed.find(s => s.path === tab.schema)?.pending} />
-								)}
-								{r && tab.kind === 'domain' && <DomainYaml key={sinceOf(conn, tab.schema)} domain={r.loaderOf(tab.schema ?? '')} schema={tab.schema ?? ''} theme={theme} loading={x.loading} readOnly={x.readOnly}
-									locale={workbench.locale} api={r.api} onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} />}
-								{r && tab.kind === 'entity' && (
-									<EntityView key={sinceOf(conn, tab.schema)} api={r.api} schema={tab.schema ?? ''} entity={tab.entity ?? ''} domain={r.loaderOf(tab.schema ?? '')} theme={theme} locale={workbench.locale}
-										onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} onQuery={queryEntity(conn)} onQueryText={queryOfDiagram(conn)} culture={workbench.culture}
-										onEdit={adminApi && can?.domainWrite ? (schema, entity) => openElement(conn, schema, { section: 'entities', name: entity }, true) : undefined} editLabel={a.edit}
-										onRemove={adminApi && can?.domainWrite ? (schema, entity) => openElement(conn, schema, { section: 'entities', name: entity }, false, true) : undefined} removeLabel={a.remove}
-										admin={adminApi && can?.domainRead ? adminApi : undefined} revision={sinceOf(conn, tab.schema)}
-										tracesUrl={connections.find(c => c.id === conn)?.tracesUrl?.(tab.schema ?? '', tab.entity ?? '')} />
-								)}
-								{r && tab.kind === 'performanceTest' && saved?.kind === 'performanceTest' && (
-									<PerformanceView key={saved.id} id={saved.id} name={saved.name} definition={saved.definition} schema={tab.schema ?? ''} part={tab.part ?? 'tree'} onPart={part => showPart(tab, part)}
-										api={r.api} items={r.state.items} projects={adminApi && can?.applicationRead ? () => projectContents(adminApi, tab.schema ?? '') : undefined} revision={sinceOf(conn, tab.schema)}
-										runner={r.runner} reports={r.reports} theme={theme} locale={workbench.locale} culture={workbench.culture}
-										onSave={async definition => { try { await r.controller.update(saved.id, { definition }) } catch (e) { return problemText(e, x) } }} />
-								)}
-								{r && tab.kind === 'panel' && saved?.kind === 'panel' && (
-									<PanelView key={saved.id} api={r.api} schema={tab.schema ?? ''} locale={workbench.locale} culture={workbench.culture}
-										content={{ cards: saved.cards, ...(saved.refresh ? { refresh: saved.refresh } : {}) }}
-										onSave={async content => { await r.controller.update(saved.id, { cards: content.cards, refresh: content.refresh }) }} />
-								)}
-								{r && tab.kind === 'diagram' && tab.draft && !(saved && tab.information) && (
-									<div tabIndex={-1} className="lw-diagram-tab">
-										<DomainDiagram api={r.api} schema={tab.schema ?? ''} theme={theme} locale={workbench.locale} entities={tab.draft.entities} onQueryText={queryOfDiagram(conn)}
-											positions={tab.draft.positions} onPositionsChange={positions => setDraft(tab.id, { positions })}
-											bends={tab.draft.bends} onBendsChange={bends => setDraft(tab.id, { bends })}
-											relationNames={tab.draft.relationNames} onRelationNamesChange={relationNames => setDraft(tab.id, { relationNames })}
-											descriptions={tab.draft.descriptions ?? false} onDescriptionsChange={descriptions => setDraft(tab.id, { descriptions })}
-											fieldOrder={tab.draft.fieldOrder ?? 'alphabetical'} onFieldOrderChange={fieldOrder => setDraft(tab.id, { fieldOrder })}
-											hiddenFields={tab.draft.hiddenFields} onHiddenFieldsChange={hiddenFields => setDraft(tab.id, { hiddenFields })}
-											detail={tab.draft.detail ?? (tab.draft.compact ? 'name' : 'all')} onDetailChange={detail => setDraft(tab.id, { detail, compact: detail === 'name' })}
-											onAddEntities={entities => setDraft(tab.id, { entities: [...new Set([...(tab.draft?.entities ?? []), ...entities])] })}
-											onOpenEntity={(schema, entity) => openEntity(conn, schema, entity)} exportName={saved?.name ?? tab.title}
-											onRemoveEntity={entity => removeFromDiagram(tab, entity)} onRemoveEntities={entities => removeFromDiagram(tab, entities)}
-											toolbar={<button className="lw-tool" onClick={() => setChoosingEntities(tab)} aria-label={x.editEntities} title={x.editEntities}><Icons.entity size={18} /></button>} />
-									</div>
-								)}
-								{r && tab.kind === 'query' && (
-									<QueryPanel key={tab.rev ?? 0} tab={tab} workbench={{ ...workbench, baseUrl: undefined, headers: undefined, api: r.api, schemasRevision: r.revision, loadDomain: r.domainOf, onScopeChoose: chooseScope(r, conn), scopeRevision: scopeTick }} onContent={onContent} history={historyOf(tab.id)} />
-								)}
-								</BarPlaceContext.Provider></TabActionsContext.Provider>
-								</div>
-							</div>
-						)
-					})}
+					{panels}
 				</div>
 			</div>
 

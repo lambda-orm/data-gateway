@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { explorerMessagesOf } from '../domain/explorerI18n'
 import { useBarViews } from './BarMenu'
 import { useBarExports } from './Exports'
@@ -91,16 +91,26 @@ const OVERSCAN = 15
  * A large table (thousands of rows, a read in streaming): all its rows can be scrolled, only those in sight are drawn
  * (a row before them and one after take the place of the rest). Its columns, those of its first 1 000 rows.
  */
-const VirtualTable: React.FC<{ rows: Record<string, unknown>[], count: number, culture?: string }> = ({ rows, count, culture }) => {
+const VirtualTable = React.memo<{ rows: Record<string, unknown>[], count: number, culture?: string }>(({ rows, count, culture }) => {
 	const [top, setTop] = useState(0)
-	const height = Math.max(200, Math.min(600, Math.round((typeof window === 'undefined' ? 800 : window.innerHeight) * 0.6)))
+	const limit = Math.max(200, Math.min(600, Math.round((typeof window === 'undefined' ? 800 : window.innerHeight) * 0.6)))
+	// the height it has: in the panel of a query, all of it (styles.css); elsewhere, at most the limit
+	const box = useRef<HTMLDivElement>(null)
+	const [seen, setSeen] = useState(0)
+	useEffect(() => {
+		if (!box.current || typeof ResizeObserver === 'undefined') return
+		const observer = new ResizeObserver(() => { if (box.current?.clientHeight) setSeen(box.current.clientHeight) })
+		observer.observe(box.current)
+		return () => observer.disconnect()
+	}, [])
+	const height = Math.max(limit, seen)
 	// the rows of a stream grow in place: count says when
 	const columns = useMemo(() => columnsOf(rows.slice(0, 1000)), [rows, Math.min(count, 1000)])
 	const first = Math.max(0, Math.floor(top / ROW_HEIGHT) - OVERSCAN)
 	const last = Math.min(count, Math.ceil((top + height) / ROW_HEIGHT) + OVERSCAN)
 	const cell = (value: unknown) => formatValue(value, culture) ?? cellText(value)
 	return (
-		<div className="lw-table-scroll" style={{ maxHeight: height }} onScroll={e => setTop(e.currentTarget.scrollTop)}>
+		<div ref={box} className="lw-table-scroll" style={{ maxHeight: limit }} onScroll={e => setTop(e.currentTarget.scrollTop)}>
 			<table className="lw-table lw-vtable">
 				<thead><tr>{columns.map(c => <th key={c}>{c}</th>)}</tr></thead>
 				<tbody>
@@ -113,7 +123,25 @@ const VirtualTable: React.FC<{ rows: Record<string, unknown>[], count: number, c
 			</table>
 		</div>
 	)
-}
+})
+VirtualTable.displayName = 'VirtualTable'
+
+/** A table of a few rows, all drawn */
+const PlainTable = React.memo<{ rows: Record<string, unknown>[], count: number, culture?: string }>(({ rows, count, culture }) => {
+	// the rows of a stream grow in place: count says when
+	const columns = useMemo(() => columnsOf(rows), [rows, count])
+	return (
+		<table className="lw-table">
+			<thead><tr>{columns.map(c => <th key={c}>{c}</th>)}</tr></thead>
+			<tbody>
+				{rows.map((row, i) => (
+					<tr key={i}>{columns.map(c => <td key={c} title={formatValue(row[c], culture) !== undefined ? cellText(row[c]) : undefined}>{formatValue(row[c], culture) ?? cellText(row[c])}</td>)}</tr>
+				))}
+			</tbody>
+		</table>
+	)
+})
+PlainTable.displayName = 'PlainTable'
 
 /** the children of a node of the tree drawn at a time: a button draws the next ones */
 const TREE_PAGE = 100
@@ -122,7 +150,7 @@ const TREE_PAGE = 100
  * A value as a tree. The children of a node are drawn only while it is open, and TREE_PAGE at a time: a result of
  * hundreds of thousands of nested objects (includes of includes) would be that many elements in the page, folded or not.
  */
-const Tree: React.FC<{ value: unknown, name?: string, depth?: number, culture?: string, more: (n: number) => string }> = ({ value, name, depth = 0, culture, more }) => {
+const Tree = React.memo<{ value: unknown, /** of a list that grows in place (a stream): how many it has now */ size?: number, name?: string, depth?: number, culture?: string, more: (n: number) => string }>(({ value, name, depth = 0, culture, more }) => {
 	const [open, setOpen] = useState(depth < 2)
 	const [limit, setLimit] = useState(TREE_PAGE)
 	const label = name !== undefined ? <span className="lw-key">{name}: </span> : null
@@ -143,11 +171,13 @@ const Tree: React.FC<{ value: unknown, name?: string, depth?: number, culture?: 
 			{open && count > limit && <button className="lw-tree-more" onClick={() => setLimit(limit + TREE_PAGE)}>{more(Math.min(TREE_PAGE, count - limit))}</button>}
 		</details>
 	)
-}
+})
+Tree.displayName = 'Tree'
 
 /** The result of an action: tree, table, JSON and YAML views, copy and download, status / time / rows / size */
 export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FIRST_ROWS, maxTextBytes = 10 * 1024 * 1024, fileName = 'result', locale, initialView = 'tree', onSuggestion, theme = 'light', culture, onStop, onClear, onSaveAll }) => {
 	const m = messagesOf(locale)
+	const more = useCallback((n: number) => format(m.showMore, { n }), [m])
 	const [copied, setCopied] = useState(false)
 	useEffect(() => { if (!copied) return; const timer = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(timer) }, [copied])
 	const table = result?.ok && isTable(result.value)
@@ -279,18 +309,9 @@ export const ResultViewer: React.FC<ResultViewerProps> = ({ result, maxRows = FI
 			)}
 			{tooLarge && (view === 'json' || view === 'yaml') && <div className="lw-notice">{format(m.tooLargeToShow, { size: formatBytes(textBytes) })}</div>}
 			<div className="lw-view">
-				{view === 'tree' && <Tree value={shown} culture={culture} more={n => format(m.showMore, { n })} />}
+				{view === 'tree' && <Tree value={shown} size={Array.isArray(shown) ? shown.length : undefined} culture={culture} more={more} />}
 				{view === 'table' && table && (shown as unknown[]).length > PLAIN_TABLE_ROWS && <VirtualTable rows={shown as Record<string, unknown>[]} count={(shown as unknown[]).length} culture={culture} />}
-				{view === 'table' && table && (shown as unknown[]).length <= PLAIN_TABLE_ROWS && (
-					<table className="lw-table">
-						<thead><tr>{columnsOf(shown as Record<string, unknown>[]).map(c => <th key={c}>{c}</th>)}</tr></thead>
-						<tbody>
-							{(shown as Record<string, unknown>[]).map((row, i) => (
-								<tr key={i}>{columnsOf(shown as Record<string, unknown>[]).map(c => <td key={c} title={formatValue(row[c], culture) !== undefined ? cellText(row[c]) : undefined}>{formatValue(row[c], culture) ?? cellText(row[c])}</td>)}</tr>
-							))}
-						</tbody>
-					</table>
-				)}
+				{view === 'table' && table && (shown as unknown[]).length <= PLAIN_TABLE_ROWS && <PlainTable rows={shown as Record<string, unknown>[]} count={(shown as unknown[]).length} culture={culture} />}
 				{(view === 'json' || view === 'yaml') && !tooLarge && !result.streaming && (
 					// in Monaco, read only: colors, folding, search; in all the room there is
 					<CodeEditor key={view} ariaLabel={`result ${view}`} language={view} readOnly theme={theme} value={view === 'json' ? json : yaml} onChange={() => undefined}

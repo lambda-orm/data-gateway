@@ -55,11 +55,13 @@ type DockTab = 'data' | 'options' | 'execute' | 'plan' | 'trace' | 'history'
 /** the panel under the query (Data, Options, Execute): its height and whether it is folded, kept in this browser */
 const DOCK_KEY = 'lambdaorm-ui:query-dock'
 const clampDock = (height: number) => Math.min(900, Math.max(120, Math.round(height)))
+/** its height before anyone drags it: some less than half of the window, so a large screen shows more rows */
+const firstDock = (): number => clampDock(Math.max(320, Math.round(window.innerHeight * 0.45)))
 const readDock = (): { height: number, folded: boolean } => {
 	try {
 		const raw = JSON.parse(localStorage.getItem(DOCK_KEY) ?? '{}')
-		return { height: typeof raw.height === 'number' ? clampDock(raw.height) : 320, folded: raw.folded === true }
-	} catch { return { height: 320, folded: false } }
+		return { height: typeof raw.height === 'number' ? clampDock(raw.height) : firstDock(), folded: raw.folded === true }
+	} catch { return { height: firstDock(), folded: false } }
 }
 const writeDock = (dock: { height: number, folded: boolean }) => { try { localStorage.setItem(DOCK_KEY, JSON.stringify(dock)) } catch { /* only a convenience */ } }
 
