@@ -1,6 +1,6 @@
 # The concurrency lab (README.md): a Postgres of its own (in memory) and the gateway of an image, on 127.0.0.1:19490.
 # Postgres published on 127.0.0.1:19432 only for the push of the tables.
-#   LAB_IMAGE   the gateway (default 9.52.2)        LAB_POOL  the connections of its pool (default 10, λORM's)
+#   LAB_IMAGE   the gateway (default 9.53.0)        LAB_POOL  the connections of its pool (default 10, λORM's)
 #   LAB_CPUS    the cores the gateway may use (default 2)       LAB_PG_MAX_CONNECTIONS  Postgres' max_connections (100)
 name: data-gateway-concurrency-lab
 services:
@@ -21,7 +21,7 @@ services:
       retries: 30
 
   data-gateway:
-    image: ${LAB_IMAGE:-flaviorita/data-gateway:9.52.2}
+    image: ${LAB_IMAGE:-flaviorita/data-gateway:9.53.0}
     # the owner of ./workspace (lab.sh sets it): the gateway writes the state of the stage there
     user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
     cpus: ${LAB_CPUS:-2}

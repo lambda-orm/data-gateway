@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-export LAB_IMAGE=${LAB_IMAGE:-flaviorita/data-gateway:9.52.2}
+export LAB_IMAGE=${LAB_IMAGE:-flaviorita/data-gateway:9.53.0}
 export LAB_UID="${LAB_UID:-$(id -u)}" LAB_GID="${LAB_GID:-$(id -g)}"
 URL=http://127.0.0.1:19490
 compose () { docker compose "$@"; }
