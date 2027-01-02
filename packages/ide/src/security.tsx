@@ -6,6 +6,7 @@ import { usePrefs } from './shared'
 import { SecurityTexts, securityTextsOf } from './securityTexts'
 import { describePermission } from './permissions'
 import { AdminRole, failed, Listed, ListedRole, read, SchemaRole, Scope, segment, ShownUser } from './securityIndex'
+import { givesAction, withAction } from './actions'
 
 /*
  * The security of a gateway in the IDE (docs/DATA_GATEWAY_AUTHORIZATION.md §8.1): its users (a role of λORM by schema),
@@ -423,7 +424,7 @@ export const AdminRolesPage: React.FC<{ client: ManagementClient, refresh: numbe
 						<tr key={r.name} aria-label={r.name}>
 							<td><button type="button" className="dg-link" onClick={() => onOpen(r.name)}><strong>{r.name}</strong></button></td>
 							{actions.map(a => {
-								const on = !!(r.config as AdminRole | undefined)?.actions?.includes(a)
+								const on = givesAction((r.config as AdminRole | undefined)?.actions, a)
 								return <td key={a} className={on ? 'dg-granted' : 'dg-denied'} aria-label={`${r.name} ${a}`}><Granted on={on} label={a} /></td>
 							})}
 							<td>{r.removed ? <span className="dg-chip">{s.remove}</span> : <SourceOf item={r} />}</td>
@@ -489,7 +490,7 @@ export const AdminRolePage: React.FC<{ client: ManagementClient, name?: string, 
 							<legend>{s.actions}</legend>
 							{actions.map(a => (
 								<label key={a} className="dg-check" title={describePermission(a, locale)}>
-									<input type="checkbox" checked={draft.actions.includes(a)} onChange={e => setDraft({ ...draft, actions: toggled(draft.actions, a, e.target.checked) })} /> <code>{a}</code>
+									<input type="checkbox" checked={givesAction(draft.actions, a)} onChange={e => setDraft({ ...draft, actions: withAction(draft.actions, a, e.target.checked, actions) })} /> <code>{a}</code>
 								</label>
 							))}
 						</fieldset>
@@ -500,7 +501,7 @@ export const AdminRolePage: React.FC<{ client: ManagementClient, name?: string, 
 				: role && (
 					<section className="dg-card">
 						<ul className="dg-permission-grid">
-							{actions.map(a => <li key={a} className={current.includes(a) ? 'dg-granted' : 'dg-denied'} title={describePermission(a, locale)}><Granted on={current.includes(a)} label={a} /> <code>{a}</code></li>)}
+							{actions.map(a => <li key={a} className={givesAction(current, a) ? 'dg-granted' : 'dg-denied'} title={describePermission(a, locale)}><Granted on={givesAction(current, a)} label={a} /> <code>{a}</code></li>)}
 						</ul>
 						<SourceOf item={role} />
 					</section>
@@ -516,7 +517,7 @@ export const ActionsPage: React.FC<{ client: ManagementClient, refresh: number }
 	const { locale } = usePrefs()
 	const roles = useAdmin<ListedRole[]>(client, '/admin/roles', refresh)
 	const access = useAdmin<AccessInfo>(client, '/admin/access', refresh)
-	const holders = (a: string) => (roles.value ?? []).filter(r => !r.removed && (r.config as AdminRole | undefined)?.actions?.includes(a)).map(r => r.name)
+	const holders = (a: string) => (roles.value ?? []).filter(r => !r.removed && givesAction((r.config as AdminRole | undefined)?.actions, a)).map(r => r.name)
 	const toolsOf = (a: string) => access.value?.toolsByPermission?.[a] ?? []
 	const toolList = (names: string[]) => names.length ? <span className="dg-wrap">{names.map((n, i) => <React.Fragment key={n}>{i > 0 && ' '}<code>{n}</code></React.Fragment>)}</span> : '—'
 	const dataActions = ['read', 'write']
@@ -705,7 +706,7 @@ export const SchemaRolePage: React.FC<{ client: ManagementClient, schema: string
 							{stages.map(x => <label key={x} className="dg-check"><input type="checkbox" checked={draft.stages.includes(x)} onChange={e => setDraft({ ...draft, stages: toggled(draft.stages, x, e.target.checked) })} /> {x === '*' ? s.everyStage : x}</label>)}
 						</fieldset>
 						<fieldset className="dg-permission-boxes"><legend>{s.actions}</legend>
-							{actions.map(a => <label key={a} className="dg-check" title={describePermission(a, locale)}><input type="checkbox" checked={draft.actions.includes(a)} onChange={e => setDraft({ ...draft, actions: toggled(draft.actions, a, e.target.checked) })} /> <code>{a}</code></label>)}
+							{actions.map(a => <label key={a} className="dg-check" title={describePermission(a, locale)}><input type="checkbox" checked={givesAction(draft.actions, a)} onChange={e => setDraft({ ...draft, actions: withAction(draft.actions, a, e.target.checked, actions) })} /> <code>{a}</code></label>)}
 						</fieldset>
 						<fieldset><legend>{s.limits}</legend>
 							<span className="dg-muted">{s.limitsNote}</span>
