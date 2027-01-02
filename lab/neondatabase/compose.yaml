@@ -76,7 +76,7 @@ services:
     depends_on:
       seed: { condition: service_completed_successfully }
   data-gateway-ide:
-    image: flaviorita/data-gateway-ide:${DATA_GATEWAY_IDE_VERSION:-1.51.0}
+    image: flaviorita/data-gateway-ide:${DATA_GATEWAY_IDE_VERSION:-1.52.0}
     environment:
       # management, and the REST, MCP and WebSocket that it tells
       DATA_GATEWAY_IDE_TARGETS: http://data-gateway:9292,http://data-gateway:9291,http://data-gateway:9293,http://data-gateway:9294,http://data-gateway:9295
