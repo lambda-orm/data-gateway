@@ -43,6 +43,9 @@ export interface CardOptions {
 /** What a click on a row (a bar, a point, a slice) chooses: the value of a column, for a variable */
 export interface CardEmit { variable: string, column: string }
 
+/** by column, the name of each of its values (as text) */
+export type CardNames = Record<string, Record<string, string>>
+
 export interface PanelCard {
 	id: string
 	title: string
@@ -68,6 +71,8 @@ export interface PanelCard {
 	/** seconds between two refreshes of this card; 0, only by hand; none, as the dashboard says */
 	refresh?: number
 	options?: CardOptions
+	/** how the values of a column are told, when they are codes: { status: { 0: 'open', 1: 'closed' } } */
+	names?: CardNames
 	emits?: CardEmit[]
 	/** the wizard that wrote its query */
 	wizard?: WizardState
@@ -117,9 +122,29 @@ const placeOf = (raw: unknown): Place | undefined => {
 }
 
 /** The cards of a dashboard as they come (an export, a file written by hand), checked */
+const namesOf = (raw: unknown): CardNames | undefined => {
+	if (!isObject(raw)) return undefined
+	const columns = Object.entries(raw).filter(([, v]) => isObject(v))
+		.map(([column, v]) => [column, Object.fromEntries(Object.entries(v as object).filter(([, name]) => ['string', 'number', 'boolean'].includes(typeof name)).map(([value, name]) => [value, String(name)]))] as const)
+		.filter(([, v]) => Object.keys(v).length)
+	return columns.length ? Object.fromEntries(columns) : undefined
+}
+
+/** The names of a card as they are written, a line for each column: `status: 0=open, 1=closed` */
+export const namesText = (names?: CardNames): string =>
+	Object.entries(names ?? {}).map(([column, values]) => `${column}: ${Object.entries(values).map(([value, name]) => `${value}=${name}`).join(', ')}`).join('\n')
+
+export const namesOfText = (text: string): CardNames | undefined => namesOf(Object.fromEntries(text.split('\n').flatMap(line => {
+	const at = line.indexOf(':')
+	if (at < 1) return []
+	const values = line.slice(at + 1).split(',').map(v => [v.slice(0, v.indexOf('=')).trim(), v.slice(v.indexOf('=') + 1).trim()]).filter(([value, name], i, all) => value && name && all.findIndex(o => o[0] === value) === i)
+	return [[line.slice(0, at).trim(), Object.fromEntries(values)]]
+})))
+
 export const cardsOf = (raw: unknown): PanelCard[] => (Array.isArray(raw) ? raw : []).filter(c => isObject(c) && isString(c.id) && (isString(c.query) || c.form === 'text')).map((c: any) => {
 	const at = placeOf(c.at)
 	const options = optionsOf(c.options)
+	const names = namesOf(c.names)
 	const emits = (Array.isArray(c.emits) ? c.emits : []).filter((e: any) => isObject(e) && isName(e.variable) && isString(e.column)).map((e: any) => ({ variable: e.variable, column: e.column }))
 	return {
 		id: c.id,
@@ -136,6 +161,7 @@ export const cardsOf = (raw: unknown): PanelCard[] => (Array.isArray(raw) ? raw 
 		...(c.width === 2 ? { width: 2 as const } : {}),
 		...(isNumber(c.refresh) && c.refresh >= 0 ? { refresh: c.refresh } : {}),
 		...(options ? { options } : {}),
+		...(names ? { names } : {}),
 		...(emits.length ? { emits } : {}),
 		...(isObject(c.wizard) ? { wizard: c.wizard as WizardState } : {})
 	}
@@ -207,13 +233,19 @@ export const cardColumns = (rows: PanelRow[], card: Pick<PanelCard, 'label' | 'v
 }
 
 /** The labels and the series of a chart from the rows of a result: a series by column of values, or by value of `series` */
-export const chartOf = (result: unknown, card: Pick<PanelCard, 'label' | 'values' | 'series' | 'size' | 'options'> = {}): PanelChart => {
+/** A value of a column, as a card tells it */
+export const nameOfValue = (card: Pick<PanelCard, 'names'>, column: string, v: unknown): string => {
+	const names = card.names?.[column]
+	return names && Object.prototype.hasOwnProperty.call(names, String(v)) ? names[String(v)] : labelOf(v)
+}
+
+export const chartOf = (result: unknown, card: Pick<PanelCard, 'label' | 'values' | 'series' | 'size' | 'options' | 'names'> = {}): PanelChart => {
 	const rows = rowsOf(result)
 	const { label, values, series: by } = cardColumns(rows, card)
 	const labels: string[] = []
 	const at = new Map<string, number>()
 	const indexOf = (row: PanelRow, i: number): number => {
-		const text = labelOf(row[label])
+		const text = nameOfValue(card, label, row[label])
 		// a series by column: a row is a label, even when two say the same
 		const key = by ? text : `${i}`
 		const known = at.get(key)
@@ -226,7 +258,7 @@ export const chartOf = (result: unknown, card: Pick<PanelCard, 'label' | 'values
 	rows.forEach((row, i) => {
 		const k = indexOf(row, i)
 		if (by) {
-			const name = labelOf(row[by])
+			const name = nameOfValue(card, by, row[by])
 			if (!series.has(name)) series.set(name, [])
 			const points = series.get(name)!
 			const value = toNumber(row[values[0]])

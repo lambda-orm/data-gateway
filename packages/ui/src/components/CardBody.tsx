@@ -2,7 +2,7 @@ import React from 'react'
 import { dashboardMessagesOf } from '../domain/dashboardI18n'
 import { format } from '../domain/i18n'
 import type { CardRequest } from '../domain/panelLinks'
-import { columnsOf, formatCard, isPickable, labelOf, numberOf, PanelCard, rowsOf, toNumber } from '../domain/panels'
+import { columnsOf, formatCard, isPickable, labelOf, nameOfValue, numberOf, PanelCard, rowsOf, toNumber } from '../domain/panels'
 import { EChart } from './EChart'
 import type { Outcome } from './usePanelRun'
 
@@ -58,8 +58,8 @@ export const CardBody: React.FC<{
 					<tbody>{shown.map((r, i) => (
 						<tr key={i} {...(pick ? { tabIndex: 0, 'aria-selected': !!selected?.has(i), className: selected?.has(i) ? 'lw-pickable lw-picked' : 'lw-pickable', onClick: () => pick(i), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(i) } } } : {})}>
 							{columns.map(c => {
-								const number = typeof r[c] === 'number'
-								return <td key={c} className={number ? 'lw-number-cell' : undefined}>{number ? (card.options && card.form === 'table' ? formatCard(r[c] as number, card.options, culture) : String(r[c])) : labelOf(r[c])}</td>
+								const number = typeof r[c] === 'number' && !card.names?.[c]
+								return <td key={c} className={number ? 'lw-number-cell' : undefined}>{number ? (card.options && card.form === 'table' ? formatCard(r[c] as number, card.options, culture) : String(r[c])) : nameOfValue(card, c, r[c])}</td>
 							})}
 						</tr>
 					))}</tbody>

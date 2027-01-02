@@ -10,7 +10,7 @@ import { PanelView } from '../src/components/PanelView'
 import { chartOption, ChartColors } from '../src/domain/chartOptions'
 import { heightOf, placed, placesOf, roomFor } from '../src/domain/panelGrid'
 import { choose, chosenRows, dependentsOf, requestOf, unchoose, variablesIn } from '../src/domain/panelLinks'
-import { cardsOf, chartOf, formatCard, labelOf, niceMax, numberOf, PANEL_FORMS, PanelCard, panelContentOf, refreshOf } from '../src/domain/panels'
+import { cardsOf, chartOf, formatCard, labelOf, namesOfText, namesText, niceMax, numberOf, PANEL_FORMS, PanelCard, panelContentOf, refreshOf } from '../src/domain/panels'
 import { parseExport } from '../src/domain/savedItems'
 import { fromYaml } from '../src/domain/results'
 import { FakeApi } from './fakes'
@@ -46,6 +46,16 @@ describe('the data of a card', () => {
 		expect(values(rows, { label: 'year', series: 'kind', options: { sort: 'desc', limit: 1 } }).labels).toEqual(['2026'])
 		// each value knows its row, sorted or not
 		expect(chartOf(rows, { label: 'year', series: 'kind', options: { sort: 'desc' } }).series[0].points.map(p => p.row)).toEqual([2, 0])
+	})
+
+	test('the values that are codes, by their name', () => {
+		const names = { status: { 0: 'open', 1: 'closed' } }
+		expect(values([{ status: 0, n: 2 }, { status: 1, n: 3 }, { status: 9, n: 1 }], { label: 'status', values: ['n'], names }).labels).toEqual(['open', 'closed', '9'])
+		expect(values([{ day: 'mon', status: 1, n: 3 }], { label: 'day', series: 'status', values: ['n'], names }).series[0].name).toBe('closed')
+		expect(cardsOf([{ id: 'a', query: 'q', form: 'bar', names: { ...names, other: 3, empty: {} } }])[0].names).toEqual(names)
+		expect(namesText({ ...names, blocked: { true: 'yes' } })).toBe('status: 0=open, 1=closed\nblocked: true=yes')
+		expect(namesOfText('status: 0=open, 1=closed\n\nblocked:true = yes, =, x')).toEqual({ ...names, blocked: { true: 'yes' } })
+		expect(namesOfText(' ')).toBeUndefined()
 	})
 
 	test('its numbers and dates, as the card says', () => {
@@ -217,6 +227,28 @@ describe('the dashboard', () => {
 		await waitFor(() => expect(region('Customers').textContent).toContain('One of Brazil'))
 		fireEvent.click(screen.getByRole('button', { name: 'Clear country: Brazil' }))
 		expect(region('Customers').textContent).toContain('Choose country')
+	})
+
+	test('a chart is drawn again when the names of its values change', async () => {
+		const api = new PanelApi()
+		results.Codes = [{ status: 0, n: 4 }, { status: 1, n: 2 }]
+		const content = (names?: any) => ({ cards: [card('Codes', { query: 'Codes', label: 'status', values: ['n'], names })] })
+		const { rerender } = render(<DashboardCanvas api={api} schema="shop" locale="en" content={content()} />)
+		const chart = await screen.findByRole('img', { name: 'Codes' })
+		rerender(<DashboardCanvas api={api} schema="shop" locale="en" content={content({ status: { 0: 'waiting' } })} />)
+		await waitFor(() => expect(chart.textContent).toContain('waiting'))
+	})
+
+	test('a code is seen and chosen by its name, and given as it is', async () => {
+		const api = new PanelApi()
+		results.Status = [{ status: 0, n: 4 }]
+		results['Orders.filter(p => p.status == status)'] = [{ id: 1 }]
+		render(<DashboardCanvas api={api} schema="shop" locale="en" content={{
+			cards: [card('Status', { query: 'Status', form: 'table', names: { status: { 0: 'open' } }, emits: [{ variable: 'status', column: 'status' }] }), card('List', { query: 'Orders.filter(p => p.status == status)', form: 'table' })]
+		}} />)
+		fireEvent.click(await within(region('Status')).findByText('open'))
+		expect(await screen.findByRole('button', { name: 'Clear status: open' })).toBeTruthy()
+		await waitFor(() => expect(api.ran.at(-1)).toEqual(['Orders.filter(p => p.status == status)', { status: 0 }]))
 	})
 
 	test('a filter starts with its value, and runs the cards that use it', async () => {

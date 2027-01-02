@@ -6,7 +6,7 @@ import type { DomainInfo } from '../domain/diagram'
 import { format } from '../domain/i18n'
 import { COLUMNS, Place } from '../domain/panelGrid'
 import { CardRequest, dependentsOf, variablesIn } from '../domain/panelLinks'
-import { CardOptions, columnsOf, isChart, isPickable, PANEL_FORMS, PanelCard, PanelForm, rowsOf } from '../domain/panels'
+import { CardNames, CardOptions, columnsOf, isChart, isPickable, namesOfText, namesText, PANEL_FORMS, PanelCard, PanelForm, rowsOf } from '../domain/panels'
 import { formatQuery } from '../domain/queryFormat'
 import { queryTokens } from '../domain/queryTokens'
 import { WizardStart, wizardStartOf } from '../domain/queryWizard'
@@ -52,6 +52,13 @@ export interface CardEditorProps {
 	theme?: 'light' | 'dark'
 	locale?: string
 	culture?: string
+}
+
+/** The names of the values that are codes: written as text, and taken when it is left */
+const NamesField: React.FC<{ label: string, hint: string, names?: CardNames, onChange: (names?: CardNames) => void }> = ({ label, hint, names, onChange }) => {
+	const [text, setText] = useState(() => namesText(names))
+	const leave = () => { const next = namesOfText(text); setText(namesText(next)); if (JSON.stringify(next) !== JSON.stringify(names)) onChange(next) }
+	return <label>{label}<textarea aria-label={label} rows={2} spellCheck={false} placeholder="status: 0=open, 1=closed" title={hint} value={text} onChange={e => setText(e.target.value)} onBlur={leave} /></label>
 }
 
 /**
@@ -194,6 +201,7 @@ export const CardEditor: React.FC<CardEditorProps> = ({ api, schema, card, cards
 								{[...AXES, 'gauge', 'number'].includes(form) && number(m.target, 'target')}
 							</div>
 						)}
+						{form !== 'text' && form !== 'number' && form !== 'gauge' && <NamesField key={card.id} label={m.names} hint={m.namesHint} names={card.names} onChange={names => onChange({ names })} />}
 						{form !== 'text' && check(m.compact, !!card.options?.compact, on => option({ compact: on || undefined }))}
 					</>
 				)}
