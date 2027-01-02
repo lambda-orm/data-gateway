@@ -1,5 +1,26 @@
 # Changelog
 
+### 1.52.0 (2027-01-02)
+
+- **The IDE starts sooner**: its server sends the app compressed and doesn't send its page again while it is the same, and the
+  pages of the administration, the AI, the console and the dashboards are loaded when they are opened, or while nothing is done.
+  Over a network of 20 Mbit/s it downloads 1.2 MB instead of 5.8.
+- **Typing in a query is lighter**: a key draws its tab, not the whole workspace.
+- **A large diagram moves and zooms without stops**: of more than 30 entities only what is in sight is drawn, and from far without the
+  text of the rows; an export has all of it.
+- **A diagram of hundreds of entities opens legible**, on the one with most relations, and arranged as the window instead of in a very
+  tall column. The button that fits it shows the whole.
+- **Every page takes the whole window**: its background, down to the bottom; the result of a query, all the room of its panel; the
+  tables and the forms, all the width, in as many columns as it gives. The descriptions of the tools, the resources and the prompts
+  of an MCP are seen whole.
+- **Fixed: a role of the administration with `*` or `<group>.*` was shown without its actions**, in its page, in the list and in
+  Actions.
+- **Fixed: a grid, in a diagram that is only read, had no lines.**
+- **Fixed: the step Connection of a new source, or of a new schema, over a database of one's own took no clicks**: Test, Next, Back
+  and Cancel did nothing, because "Choose another" covered the whole page.
+- **The Help of the bar has the new pages of the wiki**: the dashboards, the performance tests, the wizards of a schema and of a
+  source, the vault, the repository of the configuration and the page of each transport.
+
 ### 1.51.0 (2026-12-31)
 
 - **The diagram of a performance test shows live what is running**: every step that runs, all of them at once, in green, with how
