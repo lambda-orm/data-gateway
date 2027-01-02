@@ -6,6 +6,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { createServer, targetOf, targetsOf } from './server.mjs'
 
 // every socket of the servers of a test (also the upgraded ones), destroyed at the end
@@ -136,6 +137,43 @@ test('the app: its page (also for its own routes) never cached, its assets for a
 	assert.equal((await fetch(`http://127.0.0.1:${idePort}/assets/missing.js`)).status, 404)
 	assert.equal((await fetch(`http://127.0.0.1:${idePort}/../../etc/passwd`)).status, 200) // the app, never a file outside
 	assert.equal(await (await fetch(`http://127.0.0.1:${idePort}/health`)).text(), 'ok')
+})
+
+test('the app, compressed as the browser takes it, and its page not sent again while it is the same', async () => {
+	const text = 'console.log("a long script")\n'.repeat(200)
+	const file = path.join(dist, 'assets', 'big-1.js')
+	fs.writeFileSync(file, text)
+	fs.writeFileSync(`${file}.br`, zlib.brotliCompressSync(text))
+	fs.writeFileSync(`${file}.gz`, zlib.gzipSync(text))
+	const get = (url, headers) => new Promise((resolve, reject) => http.get(`http://127.0.0.1:${idePort}${url}`, { headers }, res => {
+		const chunks = []
+		res.on('data', chunk => chunks.push(chunk)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }))
+	}).on('error', reject))
+	const br = await get('/assets/big-1.js', { 'Accept-Encoding': 'gzip, deflate, br' })
+	assert.equal(br.headers['content-encoding'], 'br')
+	assert.equal(br.headers['content-type'], 'text/javascript; charset=utf-8')
+	assert.equal(br.headers.vary, 'Accept-Encoding')
+	assert.match(br.headers['cache-control'], /immutable/)
+	assert.equal(Number(br.headers['content-length']), br.body.length)
+	assert.equal(String(zlib.brotliDecompressSync(br.body)), text)
+	const gz = await get('/assets/big-1.js', { 'Accept-Encoding': 'gzip, br;q=0' })
+	assert.equal(gz.headers['content-encoding'], 'gzip')
+	assert.equal(String(zlib.gunzipSync(gz.body)), text)
+	assert.notEqual(gz.headers.etag, br.headers.etag)
+	const plain = await get('/assets/big-1.js', {})
+	assert.equal(plain.headers['content-encoding'], undefined)
+	assert.equal(String(plain.body), text)
+	// one left by another build, older than its file: not that one
+	const old = new Date(Date.now() - 60000)
+	fs.utimesSync(`${file}.br`, old, old)
+	assert.equal((await get('/assets/big-1.js', { 'Accept-Encoding': 'br' })).headers['content-encoding'], undefined)
+	// the page: asked for each time, its bytes only when it changed
+	const page = await get('/', {})
+	const same = await get('/', { 'If-None-Match': page.headers.etag })
+	assert.equal(same.status, 304)
+	assert.equal(same.body.length, 0)
+	assert.match(same.headers['content-security-policy'], /connect-src 'self'/)
+	assert.equal((await get('/some/route', { 'If-None-Match': '"another"' })).status, 200)
 })
 
 test('the desktop mode: only the page of the app, with the token of this run, on its own host; CORS only to it', async () => {

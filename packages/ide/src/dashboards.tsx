@@ -3,8 +3,7 @@ import { LayoutDashboard, ShieldCheck } from 'lucide-react'
 import { BarMenu } from '@lambdaorm/ui'
 import type { DashboardProps } from './dashboardParts'
 import { DashboardsTexts, dashboardsTextsOf } from './dashboardsTexts'
-import { OverviewPage } from './overviewPage'
-import { RolesPage } from './rolesPage'
+import { OverviewPage, RolesPage } from './lazyPages'
 import { usePrefs } from './shared'
 
 /** The dashboards of the IDE: each one, a tab. A new one goes here */

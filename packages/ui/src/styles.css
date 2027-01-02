@@ -54,13 +54,18 @@
 .lw-spacer { flex: 1; }
 /* the result flows with the page (one scroll); only a wide table scrolls sideways */
 .lw-view { overflow-x: auto; overflow-y: visible; margin-top: 6px; }
+/* in the panel under a query, the result takes all its height: what it is stays in sight and its rows scroll */
+.lw-query-dock-body > .lw-result, .lw-plan-pane > .lw-result { flex: 1 1 auto; min-height: 120px; box-sizing: border-box; display: flex; flex-direction: column; }
+.lw-query-dock-body > .lw-result > :not(.lw-view), .lw-plan-pane > .lw-result > :not(.lw-view) { flex: none; }
+.lw-query-dock-body > .lw-result > .lw-view, .lw-plan-pane > .lw-result > .lw-view { flex: 1 1 0; min-height: 0; overflow: auto; }
+.lw-query-dock-body > .lw-result > .lw-view > .lw-table-scroll { height: 100%; max-height: none !important; box-sizing: border-box; }
 .lw-code { margin: 0; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre; }
 .lw-node { margin-left: 12px; } .lw-node > summary { cursor: pointer; margin-left: -12px; }
 .lw-leaf { margin-left: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 .lw-key { color: var(--lw-muted); } .lw-summary { color: var(--lw-muted); font-size: 12px; }
 .lw-string { color: #b45309; } .lw-number { color: #1d4ed8; } .lw-boolean { color: #7c3aed; } .lw-null { color: var(--lw-muted); }
 .lw-dark .lw-string { color: #f0b67f; } .lw-dark .lw-number { color: #8ab4ff; } .lw-dark .lw-boolean { color: #c8a2ff; }
-.lw-table { border-collapse: collapse; font-size: var(--lw-text-sm); } .lw-table th, .lw-table td { border: 1px solid var(--lw-border); padding: 4px 8px; text-align: left; vertical-align: top; }
+.lw-table { border-collapse: collapse; font-size: var(--lw-text-sm); min-width: 100%; } .lw-table th, .lw-table td { border: 1px solid var(--lw-border); padding: 4px 8px; text-align: left; vertical-align: top; }
 .lw-table th { background: var(--lw-panel); position: sticky; top: 0; font-weight: 600; }
 .lw-table tbody tr:nth-child(even) > td { background: color-mix(in srgb, var(--lw-panel) 55%, transparent); }
 .lw-table tbody tr:hover > td { background: var(--lw-selected); }
@@ -69,6 +74,13 @@
 .lw-vtable td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24rem; vertical-align: middle; padding-top: 0; padding-bottom: 0; }
 .lw-link { border: 0 !important; background: none !important; padding: 0 !important; color: var(--lw-accent) !important; text-align: left; }
 .lw-tabs { color: var(--lw-fg); background: var(--lw-bg); }
+/* what a tab shows takes all its height, with its background: nothing of another color under a short one */
+.lw-tabs > [role="tabpanel"]:not([hidden]) { display: flex; flex-direction: column; }
+.lw-tabs > [role="tabpanel"] > .lw-item-tabs { flex: none; }
+.lw-tabs > [role="tabpanel"] > .lw-item-content { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
+.lw-tabs > [role="tabpanel"] > .lw-item-content > * { flex: 1 0 auto; min-width: 0; box-sizing: border-box; }
+.lw-item-content > .lw-page { display: flex; flex-direction: column; }
+.lw-item-content > .lw-page > * { flex: 1 0 auto; min-width: 0; box-sizing: border-box; }
 .lw-tabbar { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; min-height: 36px; padding: 0 6px 0 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
   background: var(--lw-panel); border-bottom: 1px solid var(--lw-border); font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
 /* the bar over the tabs: what is done with the active one */
@@ -296,7 +308,7 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-commands > div:has(.lw-view-config) { flex: 1; min-height: 0; }
 .lw-commands > div:has(.lw-view-config) > .lw-schema-forms { box-sizing: border-box; }
 /* the tab Actions of a schema, a stage, a source: what each one does and its button */
-.lw-action-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--lw-border); border-radius: 6px; max-width: 900px; }
+.lw-action-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--lw-border); border-radius: 6px; }
 .lw-action-list > li + li { border-top: 1px solid var(--lw-border); }
 .lw-action { display: flex; align-items: flex-end; gap: 12px; padding: 10px 12px; }
 .lw-action-text { flex: 1; min-width: 0; }
@@ -1024,7 +1036,7 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-connection-editor .lw-form-field > span { min-width: 0; overflow-wrap: anywhere; }
 
 /* a new source: its origin, the catalog of the known products, the queries of its project */
-.lw-origins { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--lw-space-3); margin-bottom: var(--lw-space-3); max-width: 900px; }
+.lw-origins { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--lw-space-3); margin-bottom: var(--lw-space-3); }
 .lw-workbench .lw-origins > button { display: flex; align-items: flex-start; gap: 12px; height: auto; padding: 14px; text-align: left; white-space: normal; }
 .lw-origins > button > svg { flex: none; margin-top: 2px; }
 .lw-origins > button strong { display: block; margin-bottom: 2px; }
@@ -1121,7 +1133,7 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-perf label.lw-inline input { width: auto; flex: none; }
 .lw-known-tags > .lw-known-mock, .lw-known-mock { font-size: var(--lw-text-xs); font-weight: 600; padding: 1px 7px; border: 1px solid var(--lw-ok); border-radius: var(--lw-pill); background: none; color: var(--lw-ok); }
 .lw-known-tags > .lw-known-public, .lw-known-public { border-color: var(--lw-accent); color: var(--lw-accent); }
-.lw-schema-form { max-width: 560px; }
+.lw-schema-form { max-width: none; }
 .lw-source-wizard-body .lw-table.lw-wizard-made { width: auto; min-width: min(560px, 100%); margin-bottom: var(--lw-space-3); }
 .lw-wizard-made th { width: 180px; text-align: left; font-weight: 500; color: var(--lw-muted); }
 /* a map of a system by levels: its boxes, and what is told of the chosen one on the right, as high as it */
@@ -1132,3 +1144,6 @@ textarea.lw-enum-description { min-height: 56px; width: 100%; box-sizing: border
 .lw-map-node { cursor: pointer; outline: none; transition: opacity .12s; }
 .lw-map-node:hover > rect:first-of-type, .lw-map-node:focus-visible > rect:first-of-type { stroke: var(--lw-accent); stroke-width: 2; }
 @media (prefers-reduced-motion: reduce) { .lw-map-node { transition: none; } }
+/* the grid of the rows of an entity: what is done with a row, in a column as narrow as its button */
+.lw-data-table .lw-table td { vertical-align: middle; }
+.lw-data-table .lw-table td:has(> button.lw-danger) { width: 1%; white-space: nowrap; }

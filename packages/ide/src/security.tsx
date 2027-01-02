@@ -5,6 +5,7 @@ import { ManagementClient } from './management'
 import { usePrefs } from './shared'
 import { SecurityTexts, securityTextsOf } from './securityTexts'
 import { describePermission } from './permissions'
+import { AdminRole, failed, Listed, ListedRole, read, SchemaRole, Scope, segment, ShownUser } from './securityIndex'
 
 /*
  * The security of a gateway in the IDE (docs/DATA_GATEWAY_AUTHORIZATION.md §8.1): its users (a role of λORM by schema),
@@ -14,11 +15,6 @@ import { describePermission } from './permissions'
  */
 
 // ─── what the gateway says ──────────────────────────────────────────────────
-
-interface Listed<T> { name: string, config?: T, source: 'yaml' | 'state', inYaml: boolean, agent?: boolean, removed?: boolean, updatedAt?: string, updatedBy?: string }
-interface ShownUser { roles: string[], context?: Record<string, string | number | boolean>, password: boolean, keys: string[] }
-/** what the gateway adds to a role of λORM: none of its stages, the stage of the schema */
-interface SchemaRole { stages?: string[], actions: string[], maxRows?: number, maxTotalRows?: number, maxBytes?: number, maxQueriesPerMinute?: number, timeout?: number, approval?: 'writes' }
 
 /** the limits of a role as they are written in its form: a size as 1MB, a time as 10s; empty, no limit */
 interface LimitsDraft { maxRows: string, maxTotalRows: string, maxBytes: string, maxQueriesPerMinute: string, timeout: string }
@@ -41,24 +37,10 @@ const limitsShown = (c: SchemaRole | undefined, s: SecurityTexts): string => [
 	c?.maxQueriesPerMinute && fill(s.perMinute, { count: String(c.maxQueriesPerMinute) }),
 	c?.timeout && timeText(c.timeout)
 ].filter(Boolean).join(' · ') || '—'
-interface AdminRole { actions: string[] }
-type ListedRole = Listed<SchemaRole | AdminRole> & { schema?: string, role: string, builtIn?: boolean }
-/** a schema: its roles of λORM (view.role, a view, default), its stages and its entities */
-interface Scope { path: string, roles: string[], stages: string[], entities: string[] }
 interface McpTool { name: string, server: 'schema' | 'management', title: string, permissions: string[], writes: boolean, requires: string[] }
 interface AccessInfo { gatewayActions: string[], schemaActions: string[], tools?: McpTool[], toolsByPermission?: Record<string, string[]> }
 interface Change { id: string, key: string, by: string, at: string, reason?: string, after?: unknown }
 
-/** what the tree of a connection shows of its security */
-export interface SecurityIndex {
-	users: string[]
-	adminRoles: string[]
-	/** by the path of each schema: its roles of λORM and the entries of the gateway (default first) */
-	schemas: Record<string, { roles: string[] }>
-}
-
-/** a route in one segment: iot%2Fv1; ~ the root */
-const segment = (schema: string) => schema === '' ? '~' : encodeURIComponent(schema)
 const qualified = (schema: string, name: string) => `${schema === '' ? '/' : schema}.${name}`
 /** <schema>.<view>.<role>: the schema the longest of the paths that is a prefix, the rest a role of λORM; the root is / */
 const splitIn = (name: string, paths: string[]): { schema: string, name: string } | undefined => {
@@ -78,28 +60,6 @@ const wildcardsOf = (roles: string[]): string[] => ['*', ...new Set(roles.filter
 /** a role of the administration: without a dot */
 const isAdminRole = (name: string) => !name.includes('.')
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? '')
-const failed = async (response: Response) => (await response.json().catch(() => undefined))?.message ?? `HTTP ${response.status}`
-
-const read = async <T, >(client: ManagementClient, path: string): Promise<T> => {
-	const response = await client.fetch(`${client.base}${path}`)
-	if (!response.ok) throw new Error(await failed(response))
-	return response.json()
-}
-
-/** the users and the roles of a gateway, for its tree (with the action roles) */
-export const loadSecurity = async (client: ManagementClient): Promise<SecurityIndex> => {
-	const [users, roles, scopes] = await Promise.all([
-		read<Listed<ShownUser>[]>(client, '/admin/users'),
-		read<ListedRole[]>(client, '/admin/roles'),
-		read<Scope[]>(client, '/admin/scopes')
-	])
-	const schemas = Object.fromEntries(await Promise.all(scopes.map(async s => {
-		const schemaRoles = await read<ListedRole[]>(client, `/admin/schemas/${segment(s.path)}/roles`).catch(() => [])
-		return [s.path, { roles: [...new Set([...schemaRoles.map(r => r.role), ...s.roles])] as string[] }] as [string, { roles: string[] }]
-	})))
-	return { users: users.map(u => u.name), adminRoles: roles.map(r => r.role), schemas }
-}
-
 /** a resource of the administration, read again when asked */
 const useAdmin = <T, >(client: ManagementClient, path: string | undefined, refresh = 0): { value?: T, error?: string, reload: () => void } => {
 	const [value, setValue] = useState<T>()

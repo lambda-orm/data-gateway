@@ -1,7 +1,11 @@
 import { defineConfig, normalizePath, Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { readFileSync, realpathSync } from 'fs'
+import { readdir, readFile, writeFile } from 'fs/promises'
+import { join } from 'path'
 import { fileURLToPath } from 'url'
+import { promisify } from 'util'
+import { brotliCompress, constants, gzip } from 'zlib'
 import { thirdPartyLicenses } from '../../scripts/viteLicenses.mjs'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
@@ -40,12 +44,39 @@ const licenses = thirdPartyLicenses({
 	}
 })
 
+/**
+ * Each text of the build, compressed next to it (.br and .gz): server/server.mjs sends those, without compressing at each
+ * request. The desktop app reads its files from the disk, and leaves them out (electron-builder.config.cjs).
+ */
+const compressed = (): Plugin => {
+	let outDir = ''
+	return {
+		name: 'compressed-assets',
+		apply: 'build',
+		configResolved: config => { outDir = join(config.root, config.build.outDir) },
+		closeBundle: async () => {
+			const files = (await readdir(outDir, { recursive: true })).filter(file => /\.(js|mjs|css|html|svg|json|ttf)$/.test(file))
+			await Promise.all(files.map(async file => {
+				const path = join(outDir, file)
+				const content = await readFile(path)
+				// less than a packet of the network: nothing to win
+				if (content.length < 1400) return
+				const [br, gz] = await Promise.all([
+					promisify(brotliCompress)(content, { params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: content.length } }),
+					promisify(gzip)(content, { level: 9 })
+				])
+				await Promise.all([writeFile(`${path}.br`, br), writeFile(`${path}.gz`, gz)])
+			}))
+		}
+	}
+}
+
 // the data-gateway-ide (its own image, served by server/server.mjs): relative paths, so it works under any base path.
 // npm run dev: its requests to /gw/ go to the backend (npm start, DATA_GATEWAY_IDE_TARGETS=* on port 8080)
 export default defineConfig({
 	root: __dirname,
 	base: './',
-	plugins: [asyncApiViewer(), react(), licenses.write],
+	plugins: [asyncApiViewer(), react(), licenses.write, compressed()],
 	define: { __APP_VERSION__: JSON.stringify(pkg.version), __UI_VERSION__: JSON.stringify(ui.version) },
 	build: {
 		outDir: 'dist',

@@ -8,6 +8,7 @@ import { aiTextsOf, AiTexts } from './aiTexts'
 import { cspSafeValidator, endpointsOf, SwaggerTab, TransportInfo, useTransports } from './tools'
 import { baseOf, viaProxy } from './proxy'
 import { readyAsyncApi } from './asyncapi'
+import { AiConnection, DATA, EndpointKind, mcpName, schemaOfSource, ToolSource } from './aiCore'
 
 /**
  * The AI and Endpoints sections of the administration of a connection: the tools of its MCPs (that of the
@@ -44,23 +45,6 @@ interface JsonSchema {
 	[k: string]: unknown
 }
 
-/** Whose tools: the MCP of the administration (management) or that of a schema (its mcpHttp) */
-export type ToolSource = 'admin' | `schema:${string}`
-/** How the MCP of a source is called */
-export const mcpName = (a: AiTexts, source: ToolSource): string => { const schema = schemaOfSource(source); return schema === undefined ? a.adminMcp : fill(a.schemaMcp, { name: schema || '/' }) }
-export const schemaOfSource = (source: ToolSource): string | undefined => source === 'admin' ? undefined : source.slice('schema:'.length)
-
-/** What a connection gives these pages: its management, where its transports are, its credential */
-export interface AiConnection {
-	client: ManagementClient
-	/** the URL of its management (as the IDE reaches it) */
-	management: string
-	/** the URLs the connection fixes for its transports */
-	fixed: { rest?: string, webSocket?: string, mcp?: string }
-	headers: () => Record<string, string>
-	credential: { kind: string, header?: string }
-}
-
 const failedOf = async (response: Response) => (await response.json().catch(() => undefined))?.message ?? `HTTP ${response.status}`
 
 /** The schemas of the gateway that are ready */
@@ -92,7 +76,6 @@ const useSchemaPermissions = (client: ManagementClient): Record<string, string[]
 	return permissions
 }
 
-const DATA = ['read', 'write', 'script', 'queue']
 
 /** tools/list of the MCP of the administration: a JSON-RPC message on the management port */
 const adminTools = async (client: ManagementClient): Promise<McpTool[]> => {
@@ -572,12 +555,6 @@ export const McpToolPage: React.FC<{ connection: AiConnection, source: ToolSourc
 
 // ─── Endpoints ──────────────────────────────────────────────────────────────
 
-export type EndpointKind = 'http' | 'httpSse' | 'webSocket' | 'mcpHttp' | 'mcpSse' | 'mcpWebSocket'
-export const ENDPOINT_KINDS: EndpointKind[] = ['http', 'httpSse', 'webSocket', 'mcpHttp', 'mcpSse', 'mcpWebSocket']
-
-/** The transport each endpoint is on */
-const TRANSPORT: Record<EndpointKind, TransportInfo['name']> = { http: 'http', httpSse: 'http', webSocket: 'webSocket', mcpHttp: 'mcpHttp', mcpSse: 'mcpHttp', mcpWebSocket: 'mcpWebSocket' }
-
 export interface EndpointInfo {
 	kind: EndpointKind
 	/** the base URL as the IDE's backend reaches it */
@@ -637,38 +614,6 @@ const aboutOf = (a: AiTexts, kind: EndpointKind) => a[`${kind}About` as const]
 
 /** The schemas a credential may use: those where it has a data permission */
 const usable = (permissions: Record<string, string[]> | undefined) => Object.entries(permissions ?? {}).filter(([, p]) => p.some(x => DATA.includes(x)))
-
-/** What of the interfaces of a gateway its credential may use */
-export interface Available {
-	endpoints: EndpointKind[]
-	/** the schemas whose MCP it may use */
-	mcps: string[]
-}
-
-/**
- * The endpoints of the connection that are exposed and usable by its credential, and the schemas with an MCP for it (for
- * the tree of the administration): its transports (GET /transports) and its data permissions in each schema (whoami);
- * none without a data permission
- */
-export const availableOf = async (connection: AiConnection): Promise<Available> => {
-	const transports: TransportInfo[] = await connection.client.fetch(`${connection.client.base}/transports`).then(r => r.ok ? r.json() : [], () => [])
-	const schemas: SchemaState[] = await connection.client.fetch(`${connection.client.base}/schemas`).then(r => r.ok ? r.json() : [], () => [])
-	const ready = (Array.isArray(schemas) ? schemas : []).filter(s => s.status === 'ready')
-	const permissions = await Promise.all(ready.map(async s => {
-		const r = await connection.client.fetch(`${connection.client.base}${s.path ? `/${s.path}` : ''}/whoami`).catch(() => undefined)
-		const who = r?.ok ? await r.json().catch(() => undefined) : undefined
-		return (Array.isArray(who?.permissions) ? who.permissions as string[] : [])
-	}))
-	const usable = ready.filter((_, i) => permissions[i].some(x => DATA.includes(x))).map(s => s.path)
-	if (!usable.length) return { endpoints: [], mcps: [] }
-	const exposed = new Set((Array.isArray(transports) ? transports : []).map(t => t.name))
-	const sse = (Array.isArray(transports) ? transports : []).some(t => t.name === 'http' && t.ssePath)
-	const mcpSse = (Array.isArray(transports) ? transports : []).some(t => t.name === 'mcpHttp' && t.legacySse)
-	return {
-		endpoints: ENDPOINT_KINDS.filter(k => exposed.has(TRANSPORT[k]) && (k !== 'httpSse' || sse) && (k !== 'mcpSse' || mcpSse)),
-		mcps: exposed.has('mcpHttp') || exposed.has('mcpWebSocket') ? usable : []
-	}
-}
 
 /** The credential of the connection as a header (its value hidden) */
 const credentialHeader = (credential: AiConnection['credential']): { name: string, value: string } | undefined => {
@@ -891,7 +836,7 @@ export const McpConnectionPage: React.FC<{ connection: AiConnection, source: Too
 	const configuration = (name: string, text: string) => (
 		<>
 			<h4>{a.clientConfig}</h4>
-			<CodeEditor ariaLabel={`${a.clientConfig}: ${name}`} language="json" theme={theme} value={text} onChange={() => undefined} readOnly height={190} />
+			<CodeEditor ariaLabel={`${a.clientConfig}: ${name}`} language="json" theme={theme} value={text} onChange={() => undefined} readOnly height={230} />
 		</>
 	)
 	const head = <McpHead title={a.connection} source={source} />

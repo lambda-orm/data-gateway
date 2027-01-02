@@ -112,7 +112,7 @@ export const QueryWorkbench: React.FC<QueryWorkbenchProps> = props => {
 	const [copied, setCopied] = useState(false)
 	const runner = useRef<() => void>()
 	const root = useRef<HTMLDivElement>(null)
-	const fillHeight = useFillHeight(root)
+	const fillHeight = useFillHeight(root, 360, 0)
 	useEffect(() => {
 		setDomain(undefined)
 		const read = props.loadDomain ?? (api.domain ? (schema: string) => api.domain!(schema) : undefined)
