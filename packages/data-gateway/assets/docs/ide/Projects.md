@@ -61,6 +61,9 @@ one under the other.
 | radar | an axis for each label, a shape for each series |
 | text | what you write, without a query |
 
+A value that is a code is told by its name with **Names of the values**, a line for each column
+(`status: 0=open, 1=closed`): in the labels, the series and the tables. What a click chooses is still the code.
+
 ### Chained cards {#chained-cards}
 
 A click on a row, a bar, a point or a slice can give a value to the other cards. In **Interaction** of the card that is

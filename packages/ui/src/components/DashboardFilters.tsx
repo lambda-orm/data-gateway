@@ -63,10 +63,12 @@ export const DashboardFilters: React.FC<{
 	values: Values
 	choices: Choice[]
 	titleOf: (card: string) => string
+	/** what was chosen, as its card tells it */
+	textOf?: (card: string, variable: string, value: unknown) => string
 	onFilter: (name: string, value: unknown) => void
 	onClear: (card: string) => void
 	locale?: string
-}> = ({ api, schema, variables, values, choices, titleOf, onFilter, onClear, locale }) => {
+}> = ({ api, schema, variables, values, choices, titleOf, textOf = (_card, _variable, value) => labelOf(value), onFilter, onClear, locale }) => {
 	const m = dashboardMessagesOf(locale)
 	if (!variables.length && !choices.length) return null
 	return (
@@ -91,7 +93,7 @@ export const DashboardFilters: React.FC<{
 				)
 			})}
 			{choices.map(c => {
-				const text = Object.entries(c.values).map(([name, value]) => `${variables.find(v => v.name === name)?.label || name}: ${labelOf(value) || '—'}`).join(', ')
+				const text = Object.entries(c.values).map(([name, value]) => `${variables.find(v => v.name === name)?.label || name}: ${textOf(c.card, name, value) || '—'}`).join(', ')
 				return (
 					<span key={c.card} className="lw-choice" title={`${m.chosen}: ${titleOf(c.card)}`}>{text}
 						<button type="button" className="lw-icon-button" aria-label={format(m.clear, { name: text })} title={format(m.clear, { name: text })} onClick={() => onClear(c.card)}><X size={12} aria-hidden="true" /></button>

@@ -6,7 +6,7 @@ import type { DomainInfo } from '../domain/diagram'
 import { format } from '../domain/i18n'
 import { COLUMNS, GRID_GAP, heightOf, Place, placed, Places, placesOf, roomFor, ROW_HEIGHT, withPlaces } from '../domain/panelGrid'
 import { Choice, choose, chosenRows, initialValues, requestOf, unchoose, Values, valuesNow } from '../domain/panelLinks'
-import { isChart, PanelCard, PanelContent, refreshOf, rowsOf } from '../domain/panels'
+import { isChart, labelOf, nameOfValue, PanelCard, PanelContent, refreshOf, rowsOf } from '../domain/panels'
 import { newId } from '../domain/savedItems'
 import { CardBody } from './CardBody'
 import { CardEditor, everyText, refreshesWith } from './CardEditor'
@@ -75,6 +75,10 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({ api, schema, c
 		if (filter) return filter.label || filter.name
 		const from = cards.find(c => c.emits?.some(e => e.variable === variable))
 		return from?.title ? `${variable} (${from.title})` : variable
+	}
+	const textOfChoice = (id: string, variable: string, value: unknown) => {
+		const from = cards.find(c => c.id === id)
+		return from ? nameOfValue(from, from.emits?.find(e => e.variable === variable)?.column ?? '', value) : labelOf(value)
 	}
 	const pick = (card: PanelCard) => (row: number) => setChoices(now => choose(cards, now, card.id, row, rowsOf(outcomes[card.id]?.result)))
 	const filter = (name: string, value: unknown) => {
@@ -177,7 +181,7 @@ export const DashboardCanvas: React.FC<DashboardCanvasProps> = ({ api, schema, c
 				<span className="lw-spacer" />
 				{actions}
 			</div>
-			<DashboardFilters api={api} schema={schema} variables={variables} values={valuesNow(filters, choices)} choices={choices} titleOf={id => cards.find(c => c.id === id)?.title ?? ''}
+			<DashboardFilters api={api} schema={schema} variables={variables} values={valuesNow(filters, choices)} choices={choices} titleOf={id => cards.find(c => c.id === id)?.title ?? ''} textOf={textOfChoice}
 				onFilter={filter} onClear={id => setChoices(now => unchoose(cards, now, id))} locale={locale} />
 			{filtersOpen && onChange && <FiltersDialog variables={variables} onChange={next => change({ variables: next.length ? next : undefined })} onClose={() => setFiltersOpen(false)} theme={theme} locale={locale} />}
 			{cards.length === 0 && <p className="lw-muted">{m.noCards}</p>}

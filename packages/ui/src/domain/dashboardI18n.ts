@@ -7,6 +7,8 @@ const ROWS = {
 	edit: ['Edit', 'Editar', 'Editar', 'Modifier', 'Modifica', 'Bearbeiten', 'Bewerken', 'Edita', 'Editar', 'Editatu'],
 	save: ['Save', 'Guardar', 'Salvar', 'Enregistrer', 'Salva', 'Speichern', 'Opslaan', 'Desa', 'Gardar', 'Gorde'],
 	cancel: ['Cancel', 'Cancelar', 'Cancelar', 'Annuler', 'Annulla', 'Abbrechen', 'Annuleren', 'Cancel·la', 'Cancelar', 'Utzi'],
+	names: ['Names of the values', 'Nombres de los valores', 'Nomes dos valores', 'Noms des valeurs', 'Nomi dei valori', 'Namen der Werte', 'Namen van de waarden', 'Noms dels valors', 'Nomes dos valores', 'Balioen izenak'],
+	namesHint: ['A line for each column: status: 0=open, 1=closed', 'Una línea por columna: status: 0=abierto, 1=cerrado', 'Uma linha por coluna: status: 0=aberto, 1=fechado', 'Une ligne par colonne : status: 0=ouvert, 1=fermé', 'Una riga per colonna: status: 0=aperto, 1=chiuso', 'Eine Zeile je Spalte: status: 0=offen, 1=geschlossen', 'Een regel per kolom: status: 0=open, 1=gesloten', 'Una línia per columna: status: 0=obert, 1=tancat', 'Unha liña por columna: status: 0=aberto, 1=pechado', 'Lerro bat zutabe bakoitzeko: status: 0=irekita, 1=itxita'],
 	done: ['Done', 'Listo', 'Pronto', 'Terminé', 'Fatto', 'Fertig', 'Klaar', 'Fet', 'Feito', 'Eginda'],
 	refresh: ['Refresh', 'Actualizar', 'Atualizar', 'Actualiser', 'Aggiorna', 'Aktualisieren', 'Vernieuwen', 'Actualitza', 'Actualizar', 'Freskatu'],
 	addCard: ['+ Card', '+ Tarjeta', '+ Cartão', '+ Carte', '+ Scheda', '+ Karte', '+ Kaart', '+ Targeta', '+ Tarxeta', '+ Txartela'],

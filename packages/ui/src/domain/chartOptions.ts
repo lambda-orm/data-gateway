@@ -1,5 +1,5 @@
 import type { EChartsCoreOption } from 'echarts/core'
-import { cardColumns, ChartPoint, chartOf, formatCard, labelOf, niceMax, numberOf, PanelCard, rowsOf, toNumber } from './panels'
+import { cardColumns, ChartPoint, chartOf, formatCard, nameOfValue, niceMax, numberOf, PanelCard, rowsOf, toNumber } from './panels'
 
 /** The colors of a chart: those of the page (they change with the theme) */
 export interface ChartColors {
@@ -114,7 +114,7 @@ export const chartOption = (card: PanelCard, result: unknown, colors: ChartColor
 		rows.forEach((r, row) => {
 			const point = [toNumber(r[columns.label]), toNumber(r[y]), columns.size ? toNumber(r[columns.size]) : null]
 			if (point[0] === null || point[1] === null) return
-			const name = columns.series ? labelOf(r[columns.series]) : y
+			const name = columns.series ? nameOfValue(card, columns.series, r[columns.series]) : y
 			if (!groups.has(name)) groups.set(name, [])
 			groups.get(name)!.push({ value: point, row })
 		})
