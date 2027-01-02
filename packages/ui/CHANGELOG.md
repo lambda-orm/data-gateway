@@ -1,5 +1,16 @@
 # @lambdaorm/ui
 
+## 0.24.0
+
+### Minor Changes
+
+- 3d1e73e: A card of a dashboard tells the values that are codes by their names (`names: { status: { 0: open, 1: closed } }`): in its
+  labels, its series and its tables. The long labels of horizontal bars aren't cut any more.
+- 50af44e: The dashboards (the panels of before): a page of 12 columns where each card is placed and sized, fifteen ways to show a
+  query, with ECharts; its query with the suggestions of the model and the wizard, a refresh of its own, filters, and cards
+  chained by what is clicked. They can be in a project of the application too, with a gateway that has the element
+  `dashboard`.
+
 ## 0.23.0
 
 ### Minor Changes
