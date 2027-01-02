@@ -25,7 +25,7 @@ conformidad, `packages/conformance/.cli`, instalado una vez).
 
 ```bash
 cd lab/concurrency
-./lab.sh up                    # la gateway 9.52.2, escala 1 (2 000 productos, 1 000 clientes, 5 000 pedidos)
+./lab.sh up                    # la gateway 9.53.0, escala 1 (2 000 productos, 1 000 clientes, 5 000 pedidos)
 ./lab.sh run                   # todas las consultas mezcladas, 1 → 800 a la vez, 15 s por paso
 ./lab.sh down
 ```
@@ -50,7 +50,7 @@ Y por variables de entorno, al levantarlo (`./lab.sh up`):
 
 | Variable | Por defecto | Qué es |
 | --- | --- | --- |
-| `LAB_IMAGE` | `flaviorita/data-gateway:9.52.2` | La imagen de la gateway (una publicada o una construida aquí) |
+| `LAB_IMAGE` | `flaviorita/data-gateway:9.53.0` | La imagen de la gateway (una publicada o una construida aquí) |
 | `LAB_POOL` | `10` | Las conexiones del pool de λORM hacia Postgres |
 | `LAB_CPUS` | `2` | Los núcleos que puede usar la gateway |
 | `LAB_PG_MAX_CONNECTIONS` | `100` | `max_connections` de Postgres |

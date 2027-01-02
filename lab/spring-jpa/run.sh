@@ -9,7 +9,7 @@
 # of client-java installs the provider). The environment is removed at the end (KEEP=1 keeps it).
 #   lab/spring-jpa/run.sh [gateway|gateway-script|gateway-interactive|hibernate|report …]
 #     (by default: gateway gateway-script gateway-interactive hibernate report)
-#   DATA_GATEWAY_IMAGE=<image>   (by default flaviorita/data-gateway:9.52.2)
+#   DATA_GATEWAY_IMAGE=<image>   (by default flaviorita/data-gateway:9.53.0)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -22,7 +22,7 @@ cd "$here"
 set -a
 . "$here/.env"
 set +a
-export DATA_GATEWAY_IMAGE="${DATA_GATEWAY_IMAGE:-flaviorita/data-gateway:9.52.2}"
+export DATA_GATEWAY_IMAGE="${DATA_GATEWAY_IMAGE:-flaviorita/data-gateway:9.53.0}"
 
 mvn() {
 	docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/cache -e MAVEN_CONFIG=/cache/.m2 \

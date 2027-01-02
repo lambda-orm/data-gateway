@@ -31,7 +31,7 @@ su stage va a `default`.
 ./lab.sh stop            # todo; los datos quedan
 ```
 
-La imagen toma el cliente de Oracle de `flaviorita/data-gateway:9.52.2`. Oracle pide unos 2 GB de memoria.
+La imagen toma el cliente de Oracle de `flaviorita/data-gateway:9.53.0`. Oracle pide unos 2 GB de memoria.
 
 En el IDE del lab TPC-H (http://127.0.0.1:18398), **+** › Nueva conexión: `http`, `127.0.0.1:19792`, API key `X-Api-Key`,
 key `northwind-lab-admin-key`. REST está en 19791, MCP en 19793 y WebSocket en 19794. Las claves son públicas: solo para
