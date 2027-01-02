@@ -18,7 +18,7 @@ import { useBarExports } from './Exports'
 import { EntitySearch } from './EntitySearch'
 import { namePattern } from '../domain/namePattern'
 import { DIAGRAM_FILES, DiagramFile, saveDiagram } from '../infrastructure/diagramFile'
-import { areaInSight, boundsOf, FAR, MANY_BOXES, touches } from '../domain/diagramView'
+import { areaInSight, boundsOf, FAR, MANY_BOXES, tooLong, touches } from '../domain/diagramView'
 import { diagramQuery } from '../domain/queryFormat'
 import { DiagramDetail } from '../domain/savedItems'
 import { typeKind } from '../domain/typeKind'
@@ -160,6 +160,8 @@ const NO_POINTS: Point[] = []
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 const MARGIN = 24
+/** The steps in which the drawing of many boxes grows with its view */
+const STEP = 512
 /** The smallest zoom where the properties can be read */
 const READABLE = 0.75
 /** The smallest one where the names of the entities around another can */
@@ -515,6 +517,9 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	// how the boxes are arranged, and an arrangement just chosen (its places replace those moved by hand)
 	const [arrange, setArrange] = useState<Arrangement | 'centered'>(props.options ? 'centered' : 'layered')
 	const arranged = useRef(false)
+	// nobody chose how: a large model that in layers is too long goes in a grid
+	const chosenArrange = useRef(false)
+	const [packed, setPacked] = useState(false)
 	const [arrangeAgain, setArrangeAgain] = useState(0)
 
 	useEffect(() => {
@@ -645,7 +650,10 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 
 	const entityMap = useMemo(() => new Map((domain?.entities ?? []).map(e => [e.name, detailed(boxed(e))])), [domain, detailed, boxed])
 
-	const fit = useCallback((result: LayoutResult | undefined = laid) => {
+	// what was asked: the whole of it, however small (the button, an arrangement chosen), or to open it
+	const seeWhole = useRef(false)
+	const fit = useCallback((result: LayoutResult | undefined = laid, all = seeWhole.current) => {
+		seeWhole.current = all
 		const box = viewport.current
 		if (!result || !box || box.clientWidth === 0) { pendingFit.current = true; return }
 		pendingFit.current = false
@@ -668,10 +676,22 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 			setView(readable)
 			return
 		}
+		if (!all && shownEntities.length > MANY_BOXES && k < FAR && at && entity) {
+			// so many that none could be read: it opens legible, on the one in focus (the button shows the whole)
+			const size = boxSize(entity, compact, checks)
+			const legible = { k: LEGIBLE, x: box.clientWidth / 2 - (at.x + size.width / 2) * LEGIBLE, y: box.clientHeight / 2 - (at.y + size.height / 2) * LEGIBLE }
+			fitted.current = legible
+			setView(legible)
+			return
+		}
 		const whole = { k, x: (box.clientWidth - result.width * k) / 2, y: Math.max(MARGIN, (box.clientHeight - result.height * k) / 2) }
 		fitted.current = whole
 		setView(whole)
-	}, [laid, focus, domain, depth, compact, only, centered, entityMap])
+	}, [laid, focus, domain, depth, compact, only, centered, entityMap, shownEntities])
+
+	// a layout takes a while: it is fitted with what is known when it ends (the entity in focus, set meanwhile)
+	const fitNow = useRef(fit)
+	fitNow.current = fit
 
 	const [base, setBase] = useState<LayoutResult>()
 	const placed = moving ?? positions
@@ -701,13 +721,27 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		}
 		let live = true
 		setDrawing(true)
-		const placing = centered !== undefined ? Promise.resolve<LayoutResult>(centeredLayout(centered, shownEntities, shownEdges, compact)) : layout({
-			nodes: shownEntities.map(e => ({ id: e.name, ...boxSize(e, compact, checks) })),
-			edges: shownEdges.map(e => ({ id: e.id, source: e.parent, target: e.child })),
-			arrange: arrange === 'centered' ? 'layered' : arrange
-		})
-		placing.then(result => {
+		const sizes = new Map(shownEntities.map(e => [e.name, boxSize(e, compact, checks)]))
+		const layoutAs = async (how: Arrangement): Promise<LayoutResult> => {
+			const result = await layout({
+				nodes: shownEntities.map(e => ({ id: e.name, ...sizes.get(e.name)! })),
+				edges: shownEdges.map(e => ({ id: e.id, source: e.parent, target: e.child })),
+				arrange: how
+			})
+			// an arrangement that only places the boxes (a grid, by forces): the lines, between them
+			if (!shownEdges.length || shownEdges.some(e => (result.edges.get(e.id)?.length ?? 0) > 1)) return result
+			const boxes = new Map<string, Placed>([...result.nodes].map(([name, at]) => [name, { ...at, ...sizes.get(name)! }]))
+			return { ...result, edges: routeOrthogonal(shownEdges, boxes, entityMap, compact) }
+		}
+		const place = async (): Promise<{ result: LayoutResult, grid: boolean }> => {
+			if (centered !== undefined) return { result: centeredLayout(centered, shownEntities, shownEdges, compact), grid: false }
+			const result = await layoutAs(arrange === 'centered' ? 'layered' : arrange)
+			const grid = !chosenArrange.current && !positions && shownEntities.length > MANY_BOXES && tooLong(result)
+			return grid ? { result: await layoutAs('grid'), grid } : { result, grid }
+		}
+		place().then(({ result, grid }) => {
 			if (!live) return
+			setPacked(grid)
 			setBase(result)
 			if (arranged.current) {
 				// arranged by hand: the drawing as the arrangement leaves it, kept (a saved diagram saves its places), and seen whole
@@ -717,14 +751,14 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					onPositionsChange!(Object.fromEntries([...result.nodes].map(([n, p]) => [n, { x: Math.round(p.x), y: Math.round(p.y) }])))
 				}
 				fittedIds.current = shownEntities.map(e => e.name).join('\n')
-				fit(result)
+				fitNow.current(result, true)
 				return
 			}
 			// the same boxes drawn again (a check, a note): where the user left the zoom and the view
 			const ids = shownEntities.map(e => e.name).join('\n')
 			if (ids === fittedIds.current) return
 			fittedIds.current = ids
-			if (!positions) { fit(result); return }
+			if (!positions) { fitNow.current(result, false); return }
 			// saved places: fit what will be drawn there
 			const nodes = new Map(shownEntities.map(e => [e.name, positions[e.name] ?? result.nodes.get(e.name) ?? { x: 0, y: 0 }]))
 			let width = 0
@@ -735,7 +769,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				width = Math.max(width, at.x + size.width)
 				height = Math.max(height, at.y + size.height)
 			}
-			fit({ ...result, nodes, width, height })
+			fitNow.current({ ...result, nodes, width, height }, false)
 		}, e => { if (live) setError(String(e?.message ?? e)) })
 			.finally(() => { if (live) setDrawing(false) })
 		return () => { live = false }
@@ -749,15 +783,20 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	useEffect(() => {
 		const box = viewport.current
 		if (!box || typeof ResizeObserver === 'undefined') return
+		let later: ReturnType<typeof setTimeout> | undefined
 		const observer = new ResizeObserver(() => {
 			// hidden, the size it had
 			const { clientWidth: width, clientHeight: height } = box
 			if (width && height) setSize(s => s.width === width && s.height === height ? s : { width, height })
-			if (pendingFit.current || (fitted.current && seen.current === fitted.current)) fit()
+			clearTimeout(later)
+			const still = () => { if (pendingFit.current || (fitted.current && seen.current === fitted.current)) fit() }
+			// many boxes are slow to paint: in their place once its size stops changing
+			if (pendingFit.current || shownEntities.length <= MANY_BOXES) still()
+			else later = setTimeout(still, 120)
 		})
 		observer.observe(box)
-		return () => observer.disconnect()
-	}, [fit])
+		return () => { clearTimeout(later); observer.disconnect() }
+	}, [fit, shownEntities])
 
 	// the wheel zooms around the pointer (a passive listener could not stop the page from scrolling)
 	useEffect(() => {
@@ -896,7 +935,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 		props.onBendsChange?.(Object.keys(rest).length ? rest : undefined)
 	}
 	// an arrangement chosen (the same one again too): the boxes laid out by it
-	const arrangeAs = (how: Arrangement | 'centered') => { setMoving(undefined); setMovingBends(undefined); arranged.current = true; if (how === arrange) setArrangeAgain(n => n + 1); else setArrange(how) }
+	const arrangeAs = (how: Arrangement | 'centered') => { setMoving(undefined); setMovingBends(undefined); arranged.current = true; chosenArrange.current = true; if (how === arrange) setArrangeAgain(n => n + 1); else setArrange(how) }
 	useEffect(() => () => clearTimeout(clickTimer.current), [])
 
 	const exportAs = (kind: DiagramFile) => {
@@ -911,7 +950,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	// how it is seen: in the View of the bar, or in its own Options and Arrange
 	const arrangements = [...(props.options ? ['centered' as const] : []), ...ARRANGEMENTS].map(how => ({
 		label: how === 'centered' ? d.arrangeCentered : m[`arrange${how[0].toUpperCase()}${how.slice(1)}` as 'arrangeLayered'],
-		on: how === arrange,
+		on: how === (packed ? 'grid' : arrange),
 		disabled: !laid,
 		run: () => arrangeAs(how)
 	}))
@@ -1076,6 +1115,9 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 	// a few boxes: all, as they are; many, those in sight (none until its size is known: a tab not shown yet)
 	const many = shownEntities.length > MANY_BOXES && !whole && typeof ResizeObserver !== 'undefined'
 	const world = many && !size.width ? null : draw(many && !props.fieldSelection && view.k < FAR, many ? areaInSight(view, size) : undefined)
+	// the browser lays out every text of an svg again when its size changes: with many boxes it grows in steps, past the
+	// view (which cuts it), and not at each pixel of the explorer dragged
+	const canvas = many && size.width ? { width: Math.ceil(size.width / STEP) * STEP, height: Math.ceil(size.height / STEP) * STEP } : undefined
 	// the drawing as a whole, for the outline
 	const outlineBounds = (() => {
 		if (!laid) return undefined
@@ -1108,7 +1150,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 				<button type="button" className="lw-tool" aria-label={m.zoomOut} title={m.zoomOut} onClick={() => zoomBy(1 / 1.25)}><Icons.zoomOut size={18} /></button>
 				<span className="lw-zoom" aria-live="polite">{Math.round(view.k * 100)}%</span>
 				<button type="button" className="lw-tool" aria-label={m.zoomIn} title={m.zoomIn} onClick={() => zoomBy(1.25)}><Icons.zoomIn size={18} /></button>
-				<button type="button" className="lw-tool" aria-label={m.fit} title={m.fit} onClick={() => fit()}><Icons.fit size={18} /></button>
+				<button type="button" className="lw-tool" aria-label={m.fit} title={m.fit} onClick={() => fit(laid, true)}><Icons.fit size={18} /></button>
 				<button type="button" className="lw-tool" aria-label={m.outline} title={m.outline} aria-pressed={outline} onClick={() => setOutline(o => !o)}><Icons.outline size={18} /></button>
 			</span>
 			<span className="lw-tool-group" role="group" aria-label={d.options}>
@@ -1242,7 +1284,7 @@ export const DomainDiagram: React.FC<DomainDiagramProps> = props => {
 					? <div className="lw-diagram-status">{m.noEntityFound}</div>
 					: (drawing || (!laid && !error)) && <div className="lw-diagram-status">{m.loadingModel}</div>}
 				{domain && <span className="lw-diagram-summary">{format(m.summary, { entities: shownEntities.length, relations })}</span>}
-				<svg ref={svg} className="lw-diagram-svg" role="img" aria-label={m.model}>
+				<svg ref={svg} className="lw-diagram-svg" role="img" aria-label={m.model} style={canvas}>
 					<g data-view="" transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
 						{world}
 					</g>
