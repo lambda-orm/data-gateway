@@ -31,7 +31,7 @@ user for each role. You only give each user a key.
 | The agent has to… | Role |
 | --- | --- |
 | answer questions with the data, make reports | `agent-analyst` |
-| write and save queries, scripts, diagrams, panels; add named queries and functions with their tests | `agent-developer` |
+| write and save queries, scripts, diagrams, dashboards; add named queries and functions with their tests | `agent-developer` |
 | review and change the model (entities, relations, enums, mappings, sources, stages) and bring the databases in step | `agent-modeler` |
 | find slow queries and fix them (indexes, mappings, sources) | `agent-performance` |
 | decide what each view and role sees, mark personal data | `agent-security` |

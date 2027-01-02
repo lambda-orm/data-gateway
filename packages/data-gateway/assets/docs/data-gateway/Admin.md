@@ -49,7 +49,7 @@ actions are **never given by default**: a user has them only when one of its [ro
 | `application.read` / `application.write` | its section `application` / changing it: its [projects](#projects), their elements, the tests of their functions |
 | `state.read` | the files of `data/` |
 | `sourceCode.read` / `sourceCode.write` | the files of `src/` / generating the code of the domain there and removing it |
-| `workbench.write` | save queries, scripts, diagrams, panels and performance tests in the workspaces, without touching the schema |
+| `workbench.write` | save queries, scripts, diagrams, dashboards and performance tests in the workspaces, without touching the schema |
 | `ddl` | change the structure of the databases of a stage (`push`, `drop`, `migrate`) |
 | `schema.admin` | create and remove workspaces (a role of the administration) |
 | `session.admin` | see every [session](Transports.md#sessions) of `management` (who is connected) and revoke them (a role of the administration) |
@@ -243,7 +243,7 @@ the [named queries](Rest.md#named-queries).
 
 ## What is saved {#workbench}
 
-With `workbench.write`, the projects, folders, queries, scripts, diagrams, panels and performance tests of the explorer are saved in `workbench/` of
+With `workbench.write`, the projects, folders, queries, scripts, diagrams, dashboards and performance tests of the explorer are saved in `workbench/` of
 each workspace, and everyone with access to the schema sees them (they can be versioned with git next to the schema). Without it, they stay in
 the browser. A new workspace has its `workbench/`.
 

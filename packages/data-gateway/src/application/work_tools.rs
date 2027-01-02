@@ -170,7 +170,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "workbench_save",
             title: "Save in the workbench",
-            description: "Creates or changes items of the workbench; the IDE shows them at once. Each item: kind (query, diagram, panel, performanceTest, folder), name, folder (its path, that begins with its project; the ones that don't exist are created) and, by kind: a query mode (query | script), query, script, data and options (objects or JSON texts); a diagram entities (the boxes; without positions the IDE lays them out), detail (all | keys | pk | name), relationNames, descriptions, compact; a panel cards ({ id, title, query, form }) and refresh; a performance test definition (its YAML: limits and steps that run queries saved here or of the projects). Without id it is new, unless one of the same kind and name is in that folder (then that one changes). To change one safely, give the version workbench_get read: another is a 412.",
+            description: "Creates or changes items of the workbench; the IDE shows them at once. Each item: kind (query, diagram, panel, performanceTest, folder), name, folder (its path, that begins with its project; the ones that don't exist are created) and, by kind: a query mode (query | script), query, script, data and options (objects or JSON texts); a diagram entities (the boxes; without positions the IDE lays them out), detail (all | keys | pk | name), relationNames, descriptions, compact; a panel (a dashboard) cards ({ id, title, query, form, … }), variables (its filters) and refresh; a performance test definition (its YAML: limits and steps that run queries saved here or of the projects). Without id it is new, unless one of the same kind and name is in that folder (then that one changes). To change one safely, give the version workbench_get read: another is a 412.",
             properties: json!({
                 "items": {
                     "type": "array",
@@ -195,8 +195,9 @@ pub fn tools() -> Vec<WorkTool> {
                             "relationNames": { "type": "boolean", "description": "A diagram: the names of the relations on their lines" },
                             "descriptions": { "type": "boolean", "description": "A diagram: the descriptions on hover" },
                             "compact": { "type": "boolean", "description": "A diagram: compact boxes" },
-                            "cards": { "type": "array", "items": { "type": "object" }, "description": "A panel: its cards { id, title, query, data?, form (table | …), label? }" },
-                            "refresh": { "type": "integer", "description": "A panel: seconds between two refreshes" },
+                            "cards": { "type": "array", "items": { "type": "object" }, "description": "A panel (a dashboard): its cards { id, title, query, data? (a JSON text: the values of its variables), form (number | gauge | table | bar | hbar | line | area | pie | donut | scatter | heatmap | treemap | funnel | radar | text), label? and values? (the columns of the labels and of the values), series? (a column: a series for each of its values), at? { x, y, w, h } (its place in a page of 12 columns, from 0), refresh? (seconds), emits? [{ variable, column }] (a click on a row gives the value of that column to the cards whose query uses the variable), options? }" },
+                            "variables": { "type": "array", "items": { "type": "object" }, "description": "A panel: its filters { name (the variable of the queries), label?, type (text | number | date | boolean | list), value?, options?, query? (a list: the query that gives its options) }" },
+                            "refresh": { "type": "integer", "description": "A panel: seconds between two refreshes of the cards without theirs" },
                             "definition": text("A performance test: its text, a YAML")
                         },
                         "required": ["kind", "name"]
@@ -421,7 +422,7 @@ pub fn tools() -> Vec<WorkTool> {
         WorkTool {
             name: "project_element_save",
             title: "Save a project element",
-            description: "Adds (replace false) or replaces (replace true) an element of a project: a named query { name, type: query, description, body: the λORM query } (it becomes the tool query_[<namespace>__]<name>), a function { name, type: expressionFunction (body: 3xpr) | dialectFunction (dialects: { base: … }), signature, description, tests: [{ name, execute, expected, tolerance }] } or a folder { name, type: folder, content }. A replaced one keeps its type; expected: what it was (412 if not).",
+            description: "Adds (replace false) or replaces (replace true) an element of a project: a named query { name, type: query, description, body: the λORM query } (it becomes the tool query_[<namespace>__]<name>), a function { name, type: expressionFunction (body: 3xpr) | dialectFunction (dialects: { base: … }), signature, description, tests: [{ name, execute, expected, tolerance }] }, a dashboard { name, type: dashboard, cards, variables?, refresh? } (as a panel of workbench_save) or a folder { name, type: folder, content }. A replaced one keeps its type; expected: what it was (412 if not).",
             properties: json!({
                 "project": project(),
                 "folders": folders(),

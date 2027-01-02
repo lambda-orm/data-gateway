@@ -1,9 +1,9 @@
 import { callNameOf } from './functionSignature'
 /** The kinds of element of a project of the application (λORM ≥ 6, its docs/info/APPLICATION.md) */
-export type AppElementKind = 'folder' | 'query' | 'script' | 'listener' | 'task' | 'expressionFunction' | 'dialectFunction' | 'transformationFunction'
+export type AppElementKind = 'folder' | 'query' | 'script' | 'dashboard' | 'listener' | 'task' | 'expressionFunction' | 'dialectFunction' | 'transformationFunction'
 
 /** in the order the + of a project offers them: a folder, then the elements, a function by its kind */
-export const APP_ELEMENT_KINDS: AppElementKind[] = ['folder', 'query', 'script', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction']
+export const APP_ELEMENT_KINDS: AppElementKind[] = ['folder', 'query', 'script', 'dashboard', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction']
 
 export const isFunctionKind = (kind: AppElementKind): boolean => kind.endsWith('Function')
 

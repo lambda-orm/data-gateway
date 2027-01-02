@@ -129,7 +129,7 @@ restored by a person, in the IDE or by REST: no tool takes a private key.
 
 | Tool | What it does | Permission (any) | Writes | Needs |
 | --- | --- | --- | --- | --- |
-| `workbench_list` | the items of the workbench: queries, scripts, diagrams, panels, folders | `read`, `workbench.write` |  |  |
+| `workbench_list` | the items of the workbench: queries, scripts, diagrams, dashboards, folders | `read`, `workbench.write` |  |  |
 | `workbench_get` | one item of the workbench, by id or path (`CRM/Presales/Orders`) | `read`, `workbench.write` |  |  |
 | `workbench_save` | creates or changes items; the IDE shows them at once | `workbench.write` | yes | `mcp.workWrites` |
 | `workbench_remove` | removes items (a folder with what it has) | `workbench.write` | yes | `mcp.workWrites` |

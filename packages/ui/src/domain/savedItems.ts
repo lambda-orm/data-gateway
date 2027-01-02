@@ -1,5 +1,5 @@
 import { WizardState, wizardOf } from './queryWizard'
-import { PanelCard, PANEL_FORMS } from './panels'
+import { PanelCard, PanelContent, panelContentOf, PanelVariable } from './panels'
 import { FieldOrder, fieldOrderOf, HiddenFields, hiddenFieldsOf } from './diagramFields'
 /** What a person keeps in a schema: folders to organise, queries (and diagrams) with a name and a description */
 export type SavedKind = 'folder' | 'query' | 'diagram' | 'panel' | 'performanceTest'
@@ -58,13 +58,18 @@ export interface SavedDiagram extends SavedBase {
 	stageView?: { orientation?: 'top' | 'left', detail?: 'tables' | 'names', positions?: Record<string, { x: number, y: number }> }
 }
 
-/** A panel: cards of queries shown as a number, a table or a chart (docs/FILES_AND_PANELS.md §2) */
+/** A dashboard: cards of queries shown as a number, a table or a chart (docs/FILES_AND_PANELS.md §2) */
 export interface SavedPanel extends SavedBase {
 	kind: 'panel'
 	cards: PanelCard[]
+	/** its filters */
+	variables?: PanelVariable[]
 	/** seconds between two refreshes; none, by hand */
 	refresh?: number
 }
+
+/** what a dashboard has, to open it */
+export const contentOfPanel = ({ cards, variables, refresh }: SavedPanel): PanelContent => panelContentOf({ cards, variables, refresh })
 
 /** A performance test (performanceTest.ts): its text, a YAML, as it was written */
 export interface SavedPerformanceTest extends SavedBase {
@@ -73,18 +78,6 @@ export interface SavedPerformanceTest extends SavedBase {
 }
 
 export type SavedItem = SavedFolder | SavedQuery | SavedDiagram | SavedPanel | SavedPerformanceTest
-
-/** The cards of a panel as they come (an export, a file written by hand), checked */
-export const cardsOf = (raw: unknown): PanelCard[] => (Array.isArray(raw) ? raw : []).filter(c => c && typeof c === 'object' && isString(c.id) && isString(c.query)).map((c: any) => ({
-	id: c.id,
-	title: isString(c.title) ? c.title : '',
-	query: c.query,
-	...(isString(c.data) ? { data: c.data } : {}),
-	form: PANEL_FORMS.includes(c.form) ? c.form : 'table',
-	...(isString(c.label) ? { label: c.label } : {}),
-	...(Array.isArray(c.values) ? { values: c.values.filter(isString) } : {}),
-	...(c.width === 2 ? { width: 2 as const } : {})
-}))
 
 function isString (value: unknown): value is string { return typeof value === 'string' }
 
@@ -177,7 +170,7 @@ export const parseExport = (text: string): SavedItem[] | undefined => {
 			updatedAt: isString(raw.updatedAt) ? raw.updatedAt : new Date().toISOString()
 		}
 		if (raw.kind === 'folder') items.push({ ...base, kind: 'folder' })
-		else if (raw.kind === 'panel') items.push({ ...base, kind: 'panel', cards: cardsOf(raw.cards), ...(typeof raw.refresh === 'number' && raw.refresh > 0 ? { refresh: raw.refresh } : {}) })
+		else if (raw.kind === 'panel') items.push({ ...base, kind: 'panel', ...panelContentOf(raw) })
 		else if (raw.kind === 'performanceTest') items.push({ ...base, kind: 'performanceTest', definition: isString(raw.definition) ? raw.definition : '' })
 		else if (raw.kind === 'query') {
 			items.push({

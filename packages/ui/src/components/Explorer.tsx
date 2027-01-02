@@ -258,14 +258,14 @@ export const Explorer: React.FC<ExplorerProps> = ({ refresh, written, onRefreshS
 	const canAddToApplication = (schema: string) => !!admin?.can.applicationWrite && !!admin.api?.addProjectElement && !!schema
 	/** the + of a project or of a folder of it: a folder, a query, a listener, a task, or a function by its kind */
 	const elementCreators = (schema: string, project: string, folders: string[]) => canAddToApplication(schema)
-		? <MenuButton label={ap.add} icon={<Icons.plus />} items={APP_ELEMENT_KINDS.map(kind => ({ label: kind, icon: kind === 'folder' ? <Icons.folderPlus /> : kind === 'query' ? <Icons.queryPlus /> : kind.endsWith('Function') ? ELEMENT_ICONS[kind] : <Icons.plus />, onClick: () => setAppDialog({ kind, schema, project, folders }) }))} />
+		? <MenuButton label={ap.add} icon={<Icons.plus />} items={APP_ELEMENT_KINDS.map(kind => ({ label: kind, icon: kind === 'folder' ? <Icons.folderPlus /> : kind === 'query' ? <Icons.queryPlus /> : kind === 'dashboard' || kind.endsWith('Function') ? ELEMENT_ICONS[kind] : <Icons.plus />, onClick: () => setAppDialog({ kind, schema, project, folders }) }))} />
 		: null
 	/** what opens an element of a project: the file of its project, or the application when it is written in the lambdaORM.yaml */
 	const openProject = (schema: string, project: { file?: string }) => () => {
 		if (project.file && admin?.onOpenProjectFile) admin.onOpenProjectFile(schema, project.file.replace(/^\.\//, ''))
 		else admin?.onOpenElement?.(schema, { section: 'application' })
 	}
-	const ELEMENT_ICONS: Record<string, React.ReactNode> = { folder: <Icons.folder />, query: <Icons.query />, script: <Icons.terminal />, listener: <Icons.state />, task: <Icons.terminal />, expressionFunction: <Icons.expressionFunction />, dialectFunction: <Icons.dialectFunction />, transformationFunction: <Icons.transformationFunction /> }
+	const ELEMENT_ICONS: Record<string, React.ReactNode> = { folder: <Icons.folder />, query: <Icons.query />, script: <Icons.terminal />, dashboard: <Icons.dashboard />, listener: <Icons.state />, task: <Icons.terminal />, expressionFunction: <Icons.expressionFunction />, dialectFunction: <Icons.dialectFunction />, transformationFunction: <Icons.transformationFunction /> }
 	// what λORM found wrong in a schema that didn't start: marked where it is (the rest opens as always)
 	const problemsIn = (schema: string): SchemaProblem[] => {
 		const s = schemas.find(x => x.path === schema)

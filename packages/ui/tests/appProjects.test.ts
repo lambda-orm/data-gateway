@@ -4,7 +4,7 @@ import { APP_ELEMENT_KINDS, appContentOf } from '../src/domain/appProjects'
 
 describe('a new element of a project', () => {
 	test('the + offers a folder and each kind of element, a function by its kind', () => {
-		expect(APP_ELEMENT_KINDS).toEqual(['folder', 'query', 'script', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'])
+		expect(APP_ELEMENT_KINDS).toEqual(['folder', 'query', 'script', 'dashboard', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'])
 	})
 
 	test('the content of a project in the tree: its elements, the ones of a folder inside it', () => {

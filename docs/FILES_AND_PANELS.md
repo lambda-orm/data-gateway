@@ -49,28 +49,30 @@ files:
 - **El IDE:** en la pestaña *Data*, una propiedad con almacenamiento muestra el archivo (una miniatura si es imagen, si
   no su nombre con un enlace) y, con `write`, **Subir** y **Quitar** (quitar borra la clave, no el objeto).
 
-## 2. Paneles
+## 2. Dashboards
 
-Un **panel** es una grilla de tarjetas en el IDE; cada tarjeta es una consulta guardada o una consulta con nombre y
-cómo se muestra:
+Un **dashboard** es una página de tarjetas en el IDE: cada una, una consulta y cómo se muestra. En el workbench su tipo
+sigue siendo `panel` (los archivos de antes se abren igual); en un proyecto de la aplicación, `dashboard`.
 
-| Forma | Muestra |
-| --- | --- |
-| Número | el primer valor del resultado (un `count`, un `sum`) |
-| Tabla | las filas |
-| Barras, líneas | una columna de etiquetas y una o más de valores |
-| Torta | etiqueta y valor |
-
-- Se guarda en el workbench como las consultas y los diagramas (`workbench/panels/<nombre>.yaml`, con
-  `workbenchWrite`; si no, en el navegador).
-- Se actualiza cada `refresh` (o a mano); con una connection que tiene WebSocket, una tarjeta puede **suscribirse** a
-  su consulta (G4) y cambiar sola.
+- **Dónde se guarda:** en el workbench (`workbench.write`; si no, en el navegador), o en un proyecto de `application`
+  (`application.write`), como un elemento más. Esto último necesita el elemento `dashboard` en λORM: uno que no lo
+  conoce no carga el esquema, y la gateway lo rechaza antes de escribirlo.
+- **La página** tiene 12 columnas y las filas que hagan falta (`at: { x, y, w, h }`, desde 0). Una tarjeta puesta sobre
+  otra la empuja hacia abajo; el lugar vacío se respeta. Las tarjetas sin `at` (paneles de antes) se acomodan solas.
+- **La consulta** se escribe con las sugerencias del modelo o con el asistente, como en una consulta.
+- **El refresco** es de cada tarjeta (`refresh`, en segundos; 0, a mano); sin él, el del dashboard.
+- **Encadenadas:** `emits: [{ variable, column }]` dice qué elige un clic en una fila. Las tarjetas cuya consulta usa esa
+  variable se vuelven a ejecutar, y se olvida lo que se había elegido en ellas. No hay que declarar quién escucha: lo
+  dicen los nombres libres de la consulta. Una tarjeta no se filtra a sí misma y un círculo termina.
+- **Filtros** (`variables`): las mismas variables, elegidas sobre la página.
 - Corre con la credencial de la connection: su vista y sus permisos.
+
+Pendiente: suscribir una tarjeta a su consulta por WebSocket (G4), exportar un dashboard como imagen, y copiar uno del
+workbench a un proyecto.
 
 ## 3. Lo que no es
 
-No es un BI (sin cruces, sin filtros globales ni drill-down por ahora) ni un gestor de archivos (no lista un bucket:
-solo los objetos que una fila nombra).
+No es un gestor de archivos (no lista un bucket: solo los objetos que una fila nombra).
 
 ## 4. Seguridad
 
@@ -85,7 +87,7 @@ el objeto de otro.
 | 1 | Los bytes | **URLs firmadas, directo al almacenamiento** | Subir y bajar por la gateway (más simple para el cliente, la gateway carga los bytes) |
 | 2 | La firma | **Propia** (SigV4 de S3 y SAS de Azure, sin SDK; probadas contra MinIO y Azurite) | Los SDK de AWS y Azure (varios MB más en la imagen) |
 | 3 | Qué propiedad es un archivo | **En la configuración de la gateway** (`files.properties`) | Un atributo en el `lambdaORM.yaml` (core) |
-| 4 | Los gráficos | **SVG propio** (barras, líneas, torta; sin librería) | Una librería de gráficos |
+| 4 | Los gráficos | **ECharts** (Apache-2.0), solo los módulos que se usan y cargado al abrir el primer gráfico (240 kB comprimido). Hasta ui 0.23 era SVG propio: barras, líneas y torta | Seguir con SVG propio: cada forma nueva, con sus ejes, tooltips y clics, a mano |
 
 ## 6. Fases
 

@@ -119,6 +119,6 @@ test('on the diagram, what runs is marked while it does', async () => {
 test('without who runs them, they are not offered', async () => {
 	await open(undefined)
 	fireEvent.click(screen.getAllByRole('button', { name: 'Add' })[0])
-	expect(await screen.findByRole('menuitem', { name: /New panel/ })).toBeTruthy()
+	expect(await screen.findByRole('menuitem', { name: /New dashboard/ })).toBeTruthy()
 	expect(screen.queryByRole('menuitem', { name: /New performance test/ })).toBeNull()
 })

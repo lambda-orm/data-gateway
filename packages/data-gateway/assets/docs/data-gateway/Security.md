@@ -362,7 +362,7 @@ entity, and each query is checked entity by entity ([above](#views)). The rest a
 | `backup` | a schema | (9.45.0) seeing, starting, stopping, resuming and cancelling the [backups](Rest.md#backups) of the sources and of the [stages](Rest.md#stage-backups) of its roles; deleting one needs `destructive` too |
 | `restore` | a schema | (9.45.0) restoring a backup in a source; replacing the tables it has, or accepting one that isn't signed, needs `destructive` too |
 | `approve` | a schema | approving or rejecting the [writes that wait](#approvals), never its own |
-| `workbench.write` | a schema | saving queries, scripts, diagrams, panels and performance tests in the workspaces, without touching the schema |
+| `workbench.write` | a schema | saving queries, scripts, diagrams, dashboards and performance tests in the workspaces, without touching the schema |
 | `config.read` / `config.write` | a schema | the whole `lambdaORM.yaml`, its validation, its history and the `admin_*` tools of MCP / replacing it, `pull`, `introspect`, `incorporate`, and the name and description of the schema |
 | `domain.read` / `domain.write` | a schema | its section `domain` (entities, abstracts, enums) / changing it |
 | `infrastructure.read` / `infrastructure.write` | a schema | its section `infrastructure` (mappings, sources, stages, views and their roles, the variables of its connections, the outbox) / changing it |

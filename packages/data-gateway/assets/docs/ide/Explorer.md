@@ -34,7 +34,7 @@ northwind  http://data-gateway:9090         ⟳
       │     ├─ sources
       │     ├─ stages                       each stage: ◇ its diagram
       │     └─ variables (.env)
-      └─ workbench                          projects, folders, queries, scripts, diagrams, panels and performance tests
+      └─ workbench                          projects, folders, queries, scripts, diagrams, dashboards and performance tests
 ```
 
 ![The explorer](images/ide-explorer.png)
@@ -80,7 +80,7 @@ with a page): a click on its name opens its form, and only its chevron unfolds o
 | a stage | opens its view ([Administration](Administration.md#stages)) | ◇ its [diagram](Administration.md#the-diagram-of-a-stage) |
 | an enum | opens its form ([Administration](Administration.md#forms)) | |
 | **variables (.env)** | opens them ([Administration](Administration.md#variables)) | |
-| a project (its icon, a briefcase), a folder, a query, a script, a diagram, a panel of **workbench** | opens it ([Workbench](Projects.md)); dragged, it moves to another folder | **+** in a folder, ✎ edit, 🗑 delete |
+| a project (its icon, a briefcase), a folder, a query, a script, a diagram, a dashboard of **workbench** | opens it ([Workbench](Projects.md)); dragged, it moves to another folder | **+** in a folder, ✎ edit, 🗑 delete |
 
 A schema that didn't start shows muted, with its state and its reason (or `The gateway gives no reason: see its log`),
 its **lambdaORM.yaml** to fix it and, with `schema.admin`, 🗑 to remove it; one whose new version didn't start shows ⚠
@@ -118,7 +118,7 @@ width is remembered.
 | --- | --- | --- |
 | a query, a script | the **+** of the bar, **Query** of an entity, a saved one, the wizard | the name it was given, or the entity |
 | an entity | a row of an entity | its name |
-| a diagram, a panel | a saved one, the **+** | its name |
+| a diagram, a dashboard | a saved one, the **+** | its name |
 | the domain | a click on **domain** | `Domain (YAML)` and its schema |
 | an element of a project, the file of a project | its row | `storefront.customersOf`, `storefront.yaml` |
 | the schemas, a schema | **Schemas**, a row of a schema | `Schemas`, `Schema northwind` |

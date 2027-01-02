@@ -1,6 +1,6 @@
 //! The elements of a project of the application (orig: `saveProjectElement`, `changeProjectElement`,
 //! `restoreProjectFile` of `adminService.ts`, `savedTested`, `changedChecked` and `functionTests` of
-//! `commandService.ts`, `domain/admin/projectFiles.ts`): a folder, a query, a script, a listener, a task or a function
+//! `commandService.ts`, `domain/admin/projectFiles.ts`): a folder, a query, a script, a dashboard, a listener, a task or a function
 //! added, changed, renamed or removed in the file of its project (or in the lambdaORM.yaml when the project is written
 //! there), keeping the comments of the file. The schema is loaded with the change and, of a function or a script, its
 //! tests run: when it doesn't start or a test fails, the file is put back and the answer is 422.
@@ -21,6 +21,7 @@ const ELEMENT_TYPES: &[&str] = &[
     "folder",
     "query",
     "script",
+    "dashboard",
     "listener",
     "task",
     "expressionFunction",
@@ -68,6 +69,17 @@ pub fn element_problem(e: &Value) -> Option<String> {
     const TESTS_NEEDED: &str = "a function has at least one test: tests: [{ name, execute, expected }]";
     match kind {
         "query" if !text(e, "body") => Some("a query has its body (the query)".into()),
+        "dashboard" => {
+            // a card being written may have its query empty; one of text has none
+            let ok = e.get("cards").and_then(Value::as_array).is_some_and(|cards| {
+                cards.iter().all(|c| {
+                    text(c, "id")
+                        && (c.get("query").is_some_and(Value::is_string)
+                            || c.get("form").and_then(Value::as_str) == Some("text"))
+                })
+            });
+            (!ok).then(|| "a dashboard has its cards: cards: [{ id, title, query, form }] (it may be empty)".into())
+        }
         "task" if !(matches!(e.get("on").and_then(Value::as_str), Some("start" | "end")) && text(e, "expression")) => {
             Some("a task has on (start or end) and its expression".into())
         }
@@ -778,6 +790,21 @@ mod tests {
         let mut tested = function.clone();
         tested["tests"] = json!([{ "name": "t", "execute": "crm.full('x')", "expected": "x" }]);
         assert_eq!(element_problem(&tested), None);
+        let dashboard = |cards: Value| element_problem(&json!({ "name": "a", "type": "dashboard", "cards": cards }));
+        assert_eq!(dashboard(json!([])), None);
+        assert_eq!(
+            dashboard(
+                json!([{ "id": "a", "query": "Countries", "form": "bar" }, { "id": "b", "form": "text", "text": "hi" }])
+            ),
+            None
+        );
+        for cards in [
+            Value::Null,
+            json!([{ "query": "Countries" }]),
+            json!([{ "id": "a", "form": "bar" }]),
+        ] {
+            assert!(dashboard(cards).unwrap().contains("a dashboard has its cards"));
+        }
     }
 
     #[test]

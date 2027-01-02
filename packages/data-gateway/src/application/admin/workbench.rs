@@ -110,6 +110,13 @@ pub fn kind_of(file: &str) -> Option<(&'static str, Option<&'static str>, String
     })
 }
 
+/// The filters of a dashboard (its `variables`); None when it has none
+fn filters_of(panel: &Map<String, Value>) -> Option<Value> {
+    let list = panel.get("variables")?.as_array()?;
+    let filters: Vec<Value> = list.iter().filter(|v| v.is_object()).cloned().collect();
+    (!filters.is_empty()).then_some(Value::Array(filters))
+}
+
 /// What the file of an item holds, in its order: everything but what its place says (schema, folder, name, kind)
 pub fn content(item: &Map<String, Value>) -> Vec<(String, Value)> {
     let mut out: Vec<(String, Value)> = vec![("id".into(), item.get("id").cloned().unwrap_or(Value::Null))];
@@ -139,6 +146,9 @@ pub fn content(item: &Map<String, Value>) -> Vec<(String, Value)> {
         }
         "panel" => {
             put("cards", item.get("cards").cloned().unwrap_or_else(|| json!([])));
+            if let Some(variables) = filters_of(item) {
+                put("variables", variables);
+            }
             if let Some(refresh) = item.get("refresh").filter(|r| r.as_f64().is_some_and(|r| r != 0.0)) {
                 put("refresh", refresh.clone());
             }
@@ -257,6 +267,9 @@ pub fn put_content(item: &mut Map<String, Value>, content: &Value, kind: &str, m
                 .map(|a| a.iter().filter(|card| card.is_object()).cloned().collect())
                 .unwrap_or_default();
             item.insert("cards".into(), Value::Array(cards));
+            if let Some(variables) = filters_of(c) {
+                item.insert("variables".into(), variables);
+            }
             if let Some(refresh) = c.get("refresh").filter(|r| r.as_f64().is_some_and(|r| r > 0.0)) {
                 item.insert("refresh".into(), refresh.clone());
             }
@@ -1024,6 +1037,26 @@ mod tests {
         let back = item_of("acme", "workbench/CRM/Companies.query.yaml", &read, Some("f1"), "m").unwrap();
         assert_eq!(back["query"], query["query"]);
         assert_eq!(back["parentId"], "f1");
+    }
+
+    #[test]
+    fn a_dashboard_keeps_all_of_its_cards_and_its_filters() {
+        let panel = item(json!({
+            "id": "p1", "kind": "panel", "schema": "acme", "name": "Sales", "refresh": 60,
+            "cards": [{
+                "id": "a", "title": "By country", "query": "Customers", "form": "bar", "refresh": 5, "series": "kind",
+                "at": { "x": 6, "y": 0, "w": 6, "h": 7 }, "emits": [{ "variable": "country", "column": "country" }],
+                "options": { "stacked": true }
+            }],
+            "variables": [{ "name": "country", "type": "list", "options": ["Spain"] }]
+        }));
+        let read: Value = serde_yaml_ng::from_str(&to_yaml(&content(&panel))).unwrap();
+        let back = item_of("acme", "workbench/Sales.panel.yaml", &read, None, "m").unwrap();
+        for key in ["cards", "variables", "refresh"] {
+            assert_eq!(back[key], panel[key], "{key}");
+        }
+        let bare = item(json!({ "id": "p", "kind": "panel", "name": "x", "cards": [], "variables": [] }));
+        assert!(content(&bare).iter().all(|(key, _)| key != "variables"));
     }
 
     #[test]

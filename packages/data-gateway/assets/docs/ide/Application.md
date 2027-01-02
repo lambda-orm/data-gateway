@@ -1,7 +1,7 @@
 # Application
 
 The [application](../schema/SchemaDefinition-Application.md) of a schema has projects, and each project its folders
-and its elements: queries, scripts, listeners, tasks and functions. In the [explorer](Explorer.md), **application**
+and its elements: queries, scripts, dashboards, listeners, tasks and functions. In the [explorer](Explorer.md), **application**
 unfolds into its projects, each one into its folders and elements; each element opens in a form of its own, in a tab,
 where it is written, tested, renamed and deleted.
 
@@ -27,7 +27,7 @@ application  +                    its YAML; its projects
 | a folder | unfolds it | a folder or an element |
 | an element | opens its [form](#forms) | |
 
-The **+** of a project or of a folder lists **folder**, **query**, **script**, **listener**, **task** and the three
+The **+** of a project or of a folder lists **folder**, **query**, **script**, **dashboard**, **listener**, **task** and the three
 kinds of function, each with its icon: **expressionFunction** (ƒ), **dialectFunction** (a database) and
 **transformationFunction**. It asks for a **Name** and a **Description** (`New query in crm / geo`): a folder is created
 at once; any other element opens its form in a tab, with what its kind needs, and is created by its **Create**. The **+** of the [bar](index.md#the-bar) has them too, under **application**.
@@ -54,6 +54,7 @@ new one has **Create**), undo and redo, and **Rename** and **Delete** ([below](#
 | --- | --- |
 | **query** | **Signature (optional)** (`[namespace.]name(param:type, …)`) and **Body**, the query of λORM, which fills the window down to its bottom |
 | **script** | **Definition**: its **Signature** and its **Body**, a script of 3xpr with `orm.execute`. **Tests**: each one with its **Name**, its **Data** (its parameters, as JSON; the placeholder lists them) and what it is **Expected** to give, with a **Tolerance** |
+| **dashboard** | **Dashboard**, its first tab: its page of 12 columns, its cards and its filters, as one of the workbench ([Dashboards](Projects.md#dashboards)) |
 | **listener** | **On** (the kinds of sentence, separated by commas: insert, update, delete), **Condition** (`entity == "Customers"`), **Before**, **After** and **Error** (3xpr), and **In the transaction of the sentence** |
 | **task** | **On** (start or end), **Condition** and **Expression** (3xpr) |
 | **expressionFunction**, **transformationFunction** | **Definition**: its **Signature**, **Deterministic** on its right, and its **Body** (3xpr), which fills the window down to its bottom. **Tests**: each one with its **Name**, what it **Executes** (`geo.distance(1, 2)`), what it is **Expected** to give and a **Tolerance** |

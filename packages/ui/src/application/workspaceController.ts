@@ -89,7 +89,7 @@ export class WorkspaceController {
 		return diagram
 	}
 
-	public async createPanel (item: NewItem, content: Pick<SavedPanel, 'cards' | 'refresh'>): Promise<SavedPanel> {
+	public async createPanel (item: NewItem, content: Pick<SavedPanel, 'cards' | 'variables' | 'refresh'>): Promise<SavedPanel> {
 		const panel: SavedPanel = { id: newId(), kind: 'panel', ...item, name: item.name.trim(), ...content, ...this.stamp() }
 		this.check(panel)
 		await this.save([panel])
@@ -110,7 +110,7 @@ export class WorkspaceController {
 	}
 
 	/** Name, description and, for a query or a diagram, its content */
-	public async update (id: string, patch: Partial<Omit<SavedFolder, 'id' | 'kind' | 'schema' | 'parentId'>> | Partial<SavedQueryContent> | Partial<Pick<SavedDiagram, 'entities' | 'positions' | 'bends' | 'compact' | 'detail' | 'relationNames' | 'descriptions' | 'fieldOrder' | 'hiddenFields' | 'stageView'>> | Partial<Pick<SavedPanel, 'cards' | 'refresh'>> | Partial<Pick<SavedPerformanceTest, 'definition'>>): Promise<SavedItem> {
+	public async update (id: string, patch: Partial<Omit<SavedFolder, 'id' | 'kind' | 'schema' | 'parentId'>> | Partial<SavedQueryContent> | Partial<Pick<SavedDiagram, 'entities' | 'positions' | 'bends' | 'compact' | 'detail' | 'relationNames' | 'descriptions' | 'fieldOrder' | 'hiddenFields' | 'stageView'>> | Partial<Pick<SavedPanel, 'cards' | 'variables' | 'refresh'>> | Partial<Pick<SavedPerformanceTest, 'definition'>>): Promise<SavedItem> {
 		const item = this.find(id)
 		const updated = { ...item, ...patch, id: item.id, kind: item.kind, schema: item.schema, parentId: item.parentId, updatedAt: this.clock().toISOString() } as SavedItem
 		updated.name = updated.name.trim()

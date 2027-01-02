@@ -70,6 +70,7 @@ signature ([Names](#names)).
 | `folder`                 | `content`: more elements.                                                |
 | `query`                  | A query with a name ([Queries](#queries)).                              |
 | `script`                 | A script of 3xpr with a name, run in one transaction ([Scripts](#scripts)). |
+| `dashboard`              | `cards`, `variables` and `refresh`: a page of charts for the IDE ([Dashboards](../ide/Projects.md#dashboards)). λORM keeps it and doesn't run it. |
 | `listener`               | Expressions run before or after a sentence ([Listeners](#listeners)).    |
 | `task`                   | An expression run when the ORM starts or ends ([Tasks](#tasks)).         |
 | `expressionFunction`     | A function of 3xpr, for the expressions of the schema ([Expression functions](#expression-functions)). |
