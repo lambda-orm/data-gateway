@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 ## Versions
 
+### 9.53.0 (2027-01-02)
+
+- **The configuration can be kept in more places than git**: Spring Cloud Config (only read), S3, Azure Blob, Google Cloud Storage, FTP, SFTP
+  or a directory (`repository.type`), compressed (`compress`) and encrypted (`encrypt`) if wanted.
+- **The gateway can start from its repository**: with `repository.loadOnStart`, or without any file, with the variables `DATA_GATEWAY_REPOSITORY_*`
+  of its deployment. If the repository doesn't answer, it starts with the last good copy.
+- **The values of the variables in a vault** (`vault`): HashiCorp Vault or OpenBao, AWS Secrets Manager, Azure Key Vault or Google Secret Manager.
+  It is opened first, so that the credential of the repository can be in it, and read again from time to time: a schema whose variable changed is
+  loaded again, without a restart.
+- **Queries of MySQL and MariaDB no longer connect each time** (λORM 0.4.0): the connections and the prepared statements are kept. In λORM alone, a
+  query by key went from 487 to 43 µs in MySQL and from 423 to 46 µs in MariaDB. SQLite also keeps its prepared statements.
+- Less time to compile a query and to evaluate the expressions that run in the gateway.
+- **An integer that doesn't fit its column is an error** in PostgreSQL and Cassandra: before, the largest one of the column was written, and the answer
+  had the one sent. Those of 64 bits over 2^53 no longer lose their last digits.
+- **An import in MongoDB keeps the composite children inside their document**: before, they were documents of their own. Children whose parent is not in
+  the data are an error.
+- A text of a query that looks like a mark of a template (`{1}`) is still a text.
+- `upsert` looks for the row by the key of its target in all the dialects with `MERGE`: before, only in SQL Server and Oracle.
+
 ### 9.52.2 (2026-12-30)
 
 - λORM 0.3.12, without changes in what it does: the first version of λORM published by GitHub Actions, as the image of the gateway.

@@ -47,7 +47,7 @@ tools are icons in the [bar](index.md#the-bar) of the window, each one with its 
 
 | To | Do |
 | --- | --- |
-| lay it out | it is laid out when it opens ([ELK](https://eclipse.dev/elk/)); **View** → **Arrange** lays it out again in one of six ways: **Layers, left to right**, **Layers, top to bottom**, **Forces**, **Spread out**, **Tree** or **Grid** (the same one again lays it out anew; the one in use is ticked) |
+| lay it out | it is laid out when it opens ([ELK](https://eclipse.dev/elk/)); **View** → **Arrange** lays it out again in one of six ways: **Layers, left to right**, **Layers, top to bottom**, **Forces**, **Spread out**, **Tree** or **Grid** (the same one again lays it out anew; the one in use is ticked). A model of hundreds of entities that in layers would be a very tall column opens as a **Grid**, legible, on the entity with most relations; the button that fits it to the window shows the whole |
 | move a box or a line | drag it, anywhere (also left of the drawing or above it); a line keeps its ends on the rows of the fields it joins; a double click on a line puts it back |
 | select several | Shift or Ctrl and click, or Shift and drag the background (with the **select** tool, dragging the background selects); Ctrl+A all, Esc none; dragging one moves them all |
 | add entities | the **+** of a box: its related tables not in the diagram, to tick, then **add**; or **Entities…** |

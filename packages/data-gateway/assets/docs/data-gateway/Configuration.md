@@ -459,8 +459,8 @@ repository:
 
 ### Other places to keep it {#repository-types}
 
-!!! note "Not available yet"
-    What follows, to the start from the repository, and the [vault](#vault) need a gateway later than 9.52.2, which isn't published yet.
+!!! note "Since 9.53.0"
+    What follows, to the start from the repository, and the [vault](#vault) need a gateway 9.53.0 or later.
 
 `type` says where the configuration is kept; without it, `git`:
 
