@@ -1,5 +1,21 @@
 # @lambdaorm/ui
 
+## 0.23.0
+
+### Minor Changes
+
+- 7d1f587: The workspace answers sooner and uses all the room it has.
+
+  - **Typing**: a key in the editor of a query draws its tab, not the whole workspace.
+  - **Large diagrams**: of more than 30 entities, only what is in sight is drawn, and from far without the text of the rows; an export has all of it.
+  - **All the room**: what a tab shows takes all its height; the result of a query, all the room of its panel; the tables, all the width.
+
+### Patch Changes
+
+- 8f2c052: The Help of the bar has the new pages of the wiki: the dashboards, the performance tests, the wizards of a schema and of a source, the vault, the repository of the configuration and the page of each transport.
+- a766905: A diagram of hundreds of entities opens legible, on the one with most relations, and arranged as the window instead of in a very tall column; the button that fits it shows the whole. A grid has its lines again.
+- dd3786b: The step Connection of a new source of a database takes the clicks of its buttons again: "Choose another" covered the whole step.
+
 ## 0.22.0
 
 ### Minor Changes
