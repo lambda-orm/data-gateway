@@ -18,7 +18,10 @@ import { formatQuery } from '../domain/queryFormat'
 import { WizardStart, WizardState, wizardStartOf } from '../domain/queryWizard'
 import { fromYaml, toYaml } from '../domain/results'
 import { informationMessagesOf } from '../domain/informationI18n'
+import { dashboardMessagesOf } from '../domain/dashboardI18n'
+import { panelContentOf } from '../domain/panels'
 import { CodeEditor, EditorHistory } from './CodeEditor'
+import { DashboardCanvas } from './DashboardCanvas'
 import { Information, InformationTab } from './Information'
 import { QueryElementTest } from './QueryElementTest'
 import { QueryWizard } from './QueryWizard'
@@ -86,6 +89,7 @@ const startOf = (kind: AppElementKind): Json => {
 	switch (kind) {
 	case 'query': return { body: '' }
 	case 'script': return { signature: '', body: '', tests: [{ name: 'first', data: {}, expected: '' }] }
+	case 'dashboard': return { cards: [] }
 	case 'listener': return { on: ['insert'] }
 	case 'task': return { on: 'start', expression: '' }
 	case 'dialectFunction': return { signature: '', dialects: { base: '' }, tests: [{ name: 'first', execute: '', expected: '' }] }
@@ -115,7 +119,7 @@ const textOf = (value: unknown): string => value === undefined ? '' : typeof val
 /**
  * An element of a project of the application (λORM ≥ 6) as a form, in a tab of its own: a query (its signature and its
  * body), a script (its signature, its body, its tests with their data), a listener (when, its condition, before, after,
- * error), a task (start or end, its script) or a function (its signature, its body or the template of each dialect, its
+ * error), a task (start or end, its script), a dashboard (its cards, its filters) or a function (its signature, its body or the template of each dialect, its
  * tests). A new one is created by its Save; an existing one is
  * read only until Edit, and saved with the version read.
  */
@@ -131,7 +135,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	const dirty = editing && JSON.stringify(draft) !== JSON.stringify(original)
 	// a function in two tabs: its definition (signature, body or dialects) and its tests
 	// (what it is, first; a new one, whose name and description were asked, starts in its definition)
-	const [part, setPart, showPart] = useRecentTab<'information' | 'definition' | 'tests'>(['information', 'definition', ...(isTestedKind(kind) ? ['tests' as const] : [])], 'information', isNew ? 'definition' : undefined)
+	const [part, setPart, showPart] = useRecentTab<'information' | 'definition' | 'tests'>(['information', 'definition', ...(isTestedKind(kind) ? ['tests' as const] : [])], 'information', isNew || kind === 'dashboard' ? 'definition' : undefined)
 	// a query: its definition, or its tab Test (there since it is opened first); its wizard takes the place of both
 	const [queryPart, setQueryPart, showQueryPart] = useRecentTab<'information' | 'definition' | 'test'>(['information', 'definition', ...(api ? ['test' as const] : [])], 'information', isNew ? 'definition' : undefined)
 	const [tested, setTested] = useState(queryPart === 'test')
@@ -298,6 +302,9 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 	}
 
 	const readOnly = !editing
+	// a dashboard: read as it is in the file, the same object while it says the same
+	const dashboardText = kind === 'dashboard' ? JSON.stringify([draft?.cards, draft?.variables, draft?.refresh]) : ''
+	const dashboard = useMemo(() => panelContentOf(draft), [dashboardText])
 	// what the bar does to the text of a query is seen in its definition
 	const onBody = (change: (history: EditorHistory | undefined) => void) => { showQueryPart('definition'); change(bodyHistory.current) }
 	const setBody = (text: string) => onBody(history => history ? history.replace(text) : set({ body: text }))
@@ -355,6 +362,7 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 		<Information name={name} description={textOf(draft?.description)} onDescription={readOnly ? undefined : value => set({ description: value || undefined })} locale={locale} facts={[
 			[t.kind, kind], [t.project, project], [t.folder, folders.join(' / ')], [t.signature, draft?.signature ? <code>{textOf(draft.signature)}</code> : undefined],
 			[t.on, kind === 'listener' || kind === 'task' ? (Array.isArray(draft?.on) ? draft!.on.join(', ') : textOf(draft?.on ?? (kind === 'task' ? 'start' : undefined))) : undefined],
+			[t.cards, kind === 'dashboard' ? dashboard.cards.map(c => c.title || c.id).join(', ') || 0 : undefined],
 			[t.dialects, draft?.dialects && typeof draft.dialects === 'object' ? Object.keys(draft.dialects).join(', ') : undefined], [t.tests, isTestedKind(kind) ? (Array.isArray(draft?.tests) ? draft!.tests.length : 0) : undefined]
 		]} />
 	)
@@ -465,12 +473,18 @@ export const AppElementView: React.FC<AppElementViewProps> = ({ admin, schema, p
 				<div className="lw-form">
 					<div className="lw-toolbar lw-function-tabs" role="tablist" aria-label={`${project}.${name}`}>
 						<InformationTab selected={part === 'information'} onSelect={() => setPart('information')} locale={locale} />
-						{([['definition', m.definition], ...(isTestedKind(kind) ? [['tests', `${m.tests} (${tests.length})`]] : [])] as ['definition' | 'tests', string][]).map(([key, label]) => (
+						{([['definition', kind === 'dashboard' ? dashboardMessagesOf(locale).dashboard : m.definition], ...(isTestedKind(kind) ? [['tests', `${m.tests} (${tests.length})`]] : [])] as ['definition' | 'tests', string][]).map(([key, label]) => (
 							<button key={key} type="button" role="tab" aria-selected={part === key} className={`${part === key ? 'lw-active' : ''}${(key === 'tests' ? problemsAt('tests') : problems.filter(p => fieldOfProblem(p)?.field !== 'tests')).length ? ' lw-invalid' : ''}`}
 								onClick={() => setPart(key)}>{label}</button>
 						))}
 					</div>
 					{part === 'information' && information}
+					{kind === 'dashboard' && part === 'definition' && (api
+						? (
+							<DashboardCanvas api={api} schema={schema} content={dashboard} loadDomain={loadDomain} revision={revision} theme={theme} locale={locale} culture={culture}
+								onChange={editing ? content => set({ cards: content.cards, variables: content.variables, refresh: content.refresh }) : undefined} />
+							)
+						: <CodeEditor value={toYaml(draft)} onChange={() => undefined} language="yaml" readOnly height="fill" theme={theme} ariaLabel={m.definition} locale={locale} />)}
 					{part === 'definition' && kind === 'listener' && (
 						<>
 							<label>{m.onListener}<input aria-label={m.on} readOnly={readOnly} value={Array.isArray(draft.on) ? draft.on.join(', ') : textOf(draft.on)}

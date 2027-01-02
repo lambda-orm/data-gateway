@@ -9,7 +9,7 @@ import { DomainInfo, edgesOf } from '../domain/diagram'
 import { explorerMessagesOf } from '../domain/explorerI18n'
 import { Locale, messagesOf } from '../domain/i18n'
 import { toYaml } from '../domain/results'
-import { DiagramDetail, SavedDiagram, SavedItem, SavedQuery, SavedQueryContent, folderPaths, toExport } from '../domain/savedItems'
+import { contentOfPanel, DiagramDetail, SavedDiagram, SavedItem, SavedQuery, SavedQueryContent, folderPaths, toExport } from '../domain/savedItems'
 import { FieldOrder, HiddenFields, hiddenFieldsIn } from '../domain/diagramFields'
 import { CreateDialog, CreateMenu, Creating } from './CreateMenu'
 import { ALL_OPERATIONS } from '../domain/operations'
@@ -869,7 +869,7 @@ export const Workspace: React.FC<WorkspaceProps> = props => {
 			add({ kind: 'performanceTest', title: item.name, schema: item.schema, savedId: item.id, information: shown === 'information', part: shown === 'information' ? 'tree' : shown, connection: conn })
 			return
 		}
-		const information = !content && (recentTab(['information', contentTabOf(item.kind, item.kind === 'query' ? item.mode : undefined)]) ?? 'information') === 'information'
+		const information = !content && (recentTab(['information', contentTabOf(item.kind, item.kind === 'query' ? item.mode : undefined)]) ?? (item.kind === 'panel' ? 'panel' : 'information')) === 'information'
 		if (item.kind === 'folder' || reuse(t => same(conn, t) && t.savedId === item.id)) return
 		if (item.kind === 'panel') { add({ kind: 'panel', title: item.name, schema: item.schema, savedId: item.id, information, connection: conn }); return }
 		if (item.kind === 'query') add({ kind: 'query', title: item.name, schema: item.schema, savedId: item.id, information, initial: contentOf(item), wizard: item.wizard, connection: conn })
@@ -1503,9 +1503,9 @@ export const Workspace: React.FC<WorkspaceProps> = props => {
 						onSave={async definition => { try { await r.controller.update(saved.id, { definition }) } catch (e) { return problemText(e, x) } }} />
 				)}
 				{r && tab.kind === 'panel' && saved?.kind === 'panel' && (
-					<PanelView key={saved.id} api={r.api} schema={tab.schema ?? ''} locale={workbench.locale} culture={workbench.culture}
-						content={{ cards: saved.cards, ...(saved.refresh ? { refresh: saved.refresh } : {}) }}
-						onSave={async content => { await r.controller.update(saved.id, { cards: content.cards, refresh: content.refresh }) }} />
+					<PanelView key={saved.id} api={r.api} schema={tab.schema ?? ''} theme={theme} locale={workbench.locale} culture={workbench.culture}
+						loadDomain={r.loaderOf(tab.schema ?? '')} revision={sinceOf(conn, tab.schema)} content={contentOfPanel(saved)}
+						onSave={async content => { await r.controller.update(saved.id, { cards: content.cards, variables: content.variables, refresh: content.refresh }) }} />
 				)}
 				{r && tab.kind === 'diagram' && tab.draft && !(saved && tab.information) && (
 					<div tabIndex={-1} className="lw-diagram-tab">

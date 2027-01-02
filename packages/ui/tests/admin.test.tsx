@@ -413,7 +413,7 @@ describe('the projects of the application in the tree (λORM ≥ 6)', () => {
 		unfold(await rowSoon('Crm'))
 		await rowSoon('Customers')
 		fireEvent.click(within(row('Customers')).getByRole('button', { name: 'Add' }))
-		expect(screen.getAllByRole('menuitem').map(i => i.textContent?.trim())).toEqual(['folder', 'query', 'script', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'])
+		expect(screen.getAllByRole('menuitem').map(i => i.textContent?.trim())).toEqual(['folder', 'query', 'script', 'dashboard', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'])
 		fireEvent.click(screen.getByRole('menuitem', { name: 'query' }))
 		// the dialog: only its name and its description
 		const dialog = await screen.findByRole('dialog')
@@ -1702,10 +1702,10 @@ infrastructure:
 		fireEvent.click(screen.getByRole('button', { name: 'hide the explorer' }))
 		const menu = addMenu()
 		expect(items(menu)).toEqual({
-			application: ['project', 'folder', 'query', 'script', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'],
+			application: ['project', 'folder', 'query', 'script', 'dashboard', 'listener', 'task', 'expressionFunction', 'dialectFunction', 'transformationFunction'],
 			domain: ['entity', 'abstract', 'enum'],
 			infrastructure: ['view', 'role', 'mapping', 'source', 'stage'],
-			workbench: ['New folder', 'New query', 'New script', 'New diagram', 'New panel']
+			workbench: ['New folder', 'New query', 'New script', 'New diagram', 'New dashboard']
 		})
 		expect(menu.textContent).toContain('/northwind/v1')
 		fireEvent.click(within(menu).getByRole('menuitem', { name: 'entity' }))

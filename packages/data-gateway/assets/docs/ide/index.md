@@ -37,7 +37,7 @@ data-gateway ≥ 9.38.0.
 | [Query wizard](QueryWizard.md) | a query written from a diagram, table by table: fields and labels, columns, filter and order of each table, the page |
 | [Diagrams](Diagrams.md) | the diagrams of the domain: saved, edited, undone, filtered, the fields and relations of each box, the descriptions, exported |
 | [Application](Application.md) | the projects of the application: their queries, scripts, listeners, tasks and functions, their forms, tests and names, the help of the editors |
-| [Workbench](Projects.md) | projects, folders, saved queries, scripts, diagrams and panels; where they are kept, export and import |
+| [Workbench](Projects.md) | projects, folders, saved queries, scripts, diagrams and dashboards; where they are kept, export and import |
 | [Performance tests](PerformanceTests.md) | tests that run saved queries and scripts, many at once, with their limits, live and with their reports |
 | [Administration](Administration.md) | the schemas edited from the IDE: their tabs, YAML and forms, stages and their commands, mappings, views and roles, variables, code, history, new schemas |
 | [Deploying](Deploying.md) | the web IDE in a container, its targets, where it runs and how it reaches a gateway |

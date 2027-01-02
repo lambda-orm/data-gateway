@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
 import { thirdPartyLicenses } from '../../scripts/viteLicenses.mjs'
 
-// library build: ESM + CJS, styles.css; React, Monaco, js-yaml and elkjs stay dependencies of the application
+// library build: ESM + CJS, styles.css; React, Monaco, js-yaml, elkjs and echarts stay dependencies of the application
 export default defineConfig({
 	plugins: [react(), thirdPartyLicenses({ what: '@lambdaorm/ui' }).write],
 	build: {
@@ -18,7 +18,7 @@ export default defineConfig({
 			cssFileName: 'styles'
 		},
 		rollupOptions: {
-			external: ['react', 'react-dom', 'react/jsx-runtime', 'js-yaml', /^monaco-editor/, /^elkjs/]
+			external: ['react', 'react-dom', 'react/jsx-runtime', 'js-yaml', /^monaco-editor/, /^elkjs/, /^echarts/]
 		}
 	},
 	test: {

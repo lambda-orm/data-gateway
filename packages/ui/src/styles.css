@@ -2,10 +2,15 @@
    every root of the library (a workbench, the tabs, the workspace, a dialog) */
 .lw-workbench, .lw-tabs, .lw-space {
   --lw-bg: #fff; --lw-fg: #1d1f23; --lw-muted: #6b7280; --lw-border: #d6d9de; --lw-accent: #2563eb; --lw-panel: #f6f7f9; --lw-error: #b42318; --lw-warning: #b45309; --lw-ok: #067647;
-  --lw-series-1: #2563eb; --lw-series-2: #0891b2; --lw-series-3: #ca8a04; --lw-series-4: #c026d3; --lw-series-5: #16a34a; --lw-series-6: #dc2626; }
+  --lw-series-1: #2563eb; --lw-series-2: #0891b2; --lw-series-3: #ca8a04; --lw-series-4: #c026d3; --lw-series-5: #16a34a; --lw-series-6: #dc2626;
+  /* the charts of a dashboard: told apart by who doesn't see red and green alike, in this order */
+  --lw-chart-1: #257de0; --lw-chart-2: #f47230; --lw-chart-3: #00b894; --lw-chart-4: #f2a600; --lw-chart-5: #ee7fac; --lw-chart-6: #008a17; --lw-chart-7: #6a4ce2; --lw-chart-8: #ec4647;
+  --lw-chart-low: #cce3fd; --lw-chart-high: #0f4a96; }
 .lw-workbench.lw-dark, .lw-tabs.lw-dark, .lw-space.lw-dark {
   --lw-bg: #16181d; --lw-fg: #e6e8eb; --lw-muted: #9aa1ab; --lw-border: #2e323a; --lw-accent: #6ea0ff; --lw-panel: #1e2128; --lw-error: #ff8a80; --lw-warning: #f0b45a; --lw-ok: #6fdc8c;
-  --lw-series-1: #6ea0ff; --lw-series-2: #22d3ee; --lw-series-3: #facc15; --lw-series-4: #e879f9; --lw-series-5: #4ade80; --lw-series-6: #f87171; }
+  --lw-series-1: #6ea0ff; --lw-series-2: #22d3ee; --lw-series-3: #facc15; --lw-series-4: #e879f9; --lw-series-5: #4ade80; --lw-series-6: #f87171;
+  --lw-chart-1: #338ced; --lw-chart-2: #e76624; --lw-chart-3: #00a888; --lw-chart-4: #d28e05; --lw-chart-5: #e24d8b; --lw-chart-6: #0aac23; --lw-chart-7: #9887ef; --lw-chart-8: #eb6263;
+  --lw-chart-low: #0e3d7e; --lw-chart-high: #9dc8f7; }
 .lw-workbench, .lw-tabs, .lw-space {
   --lw-space-1: 4px; --lw-space-2: 8px; --lw-space-3: 12px; --lw-space-4: 16px; --lw-space-5: 24px;
   --lw-text-xs: 11px; --lw-text-sm: 12px; --lw-text-md: 13px; --lw-text-lg: 16px;
@@ -77,7 +82,7 @@
 /* what a tab shows takes all its height, with its background: nothing of another color under a short one */
 .lw-tabs > [role="tabpanel"]:not([hidden]) { display: flex; flex-direction: column; }
 .lw-tabs > [role="tabpanel"] > .lw-item-tabs { flex: none; }
-.lw-tabs > [role="tabpanel"] > .lw-item-content { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
+.lw-tabs > [role="tabpanel"] > .lw-item-content:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
 .lw-tabs > [role="tabpanel"] > .lw-item-content > * { flex: 1 0 auto; min-width: 0; box-sizing: border-box; }
 .lw-item-content > .lw-page { display: flex; flex-direction: column; }
 .lw-item-content > .lw-page > * { flex: 1 0 auto; min-width: 0; box-sizing: border-box; }
@@ -708,21 +713,74 @@ button.lw-badge-link:hover { color: var(--lw-fg); border-color: var(--lw-accent)
 .lw-file-upload { cursor: pointer; padding: 0 4px; }
 .lw-file-upload input { display: none; }
 /* a panel (PanelView, docs/FILES_AND_PANELS.md §2): its cards in a grid, a wide card takes two columns */
-.lw-panel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--lw-space-3); margin-top: var(--lw-space-3); }
-.lw-card { border: 1px solid var(--lw-border); border-radius: var(--lw-radius-lg); background: var(--lw-bg); padding: var(--lw-space-3); min-width: 0; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); }
-.lw-card-wide { grid-column: span 2; }
-.lw-card > header { display: flex; align-items: center; gap: 6px; margin-bottom: var(--lw-space-2); }
-.lw-card-number { font-size: 34px; font-weight: 600; letter-spacing: -.01em; padding: var(--lw-space-2) 0; }
-.lw-card-table { max-height: 260px; overflow: auto; }
-.lw-card-form textarea { font-family: var(--lw-mono, ui-monospace, monospace); width: 100%; box-sizing: border-box; }
+.lw-dashboard .lw-header svg, .lw-card-editor .lw-header svg { vertical-align: -2px; }
+.lw-dashboard-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); margin-top: var(--lw-space-3); align-content: start; }
+/* while it is edited: its 12 columns and its rows are seen */
+.lw-dashboard-grid.lw-designing { background-image: linear-gradient(to right, var(--lw-border) 1px, transparent 1px), linear-gradient(to bottom, var(--lw-border) 1px, transparent 1px); background-size: calc((100% + var(--lw-gap)) / 12) var(--lw-cell-h); background-position: calc(var(--lw-gap) / -2) calc(var(--lw-gap) / -2); border-radius: var(--lw-radius); }
+.lw-card { position: relative; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; border: 1px solid var(--lw-border); border-radius: var(--lw-radius-lg); background: var(--lw-bg); padding: var(--lw-space-2) var(--lw-space-3); min-width: 0; min-height: 0; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); }
+.lw-card.lw-moving { opacity: .85; z-index: 2; border-color: var(--lw-accent); box-shadow: 0 6px 18px rgba(15, 23, 42, .18); }
+.lw-card.lw-card-max { position: fixed; inset: 24px; z-index: 60; box-shadow: 0 12px 48px rgba(15, 23, 42, .35); }
+.lw-card > header { display: flex; flex: none; align-items: center; gap: 6px; min-height: 24px; }
+.lw-card > header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* over the title, and only with the card in use: a narrow card keeps its name */
+.lw-card-tools { position: absolute; top: 5px; right: 8px; display: inline-flex; padding-left: 8px; background: var(--lw-bg); opacity: 0; transition: opacity .12s; }
+.lw-card-tools button { padding: 4px 6px; }
+.lw-card:hover .lw-card-tools, .lw-card:focus-within .lw-card-tools, .lw-card-max .lw-card-tools { opacity: 1; }
+@media (hover: none) { .lw-card-tools { position: static; opacity: 1; } }
+.lw-card-handle { display: inline-flex; flex: none; cursor: grab; touch-action: none; color: var(--lw-muted); }
+.lw-card-handle:active { cursor: grabbing; }
+.lw-card-corner { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; }
+.lw-card-corner::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-right: 2px solid var(--lw-muted); border-bottom: 2px solid var(--lw-muted); }
+.lw-card-handle:focus-visible, .lw-card-corner:focus-visible { outline: 2px solid var(--lw-accent); }
+.lw-card-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.lw-card-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; transition: opacity .12s; }
+.lw-card-stale { opacity: .55; }
+.lw-card-waiting { margin: auto; text-align: center; }
+.lw-card-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lw-card-number { margin: auto 0; font-size: clamp(22px, 2.6vw, 40px); font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.lw-card-number small { font-size: .45em; font-weight: 400; }
+.lw-card-table { margin-top: 4px; flex: 1 1 auto; min-height: 0; overflow: auto; }
+.lw-card-table th { position: sticky; top: 0; background: var(--lw-bg); z-index: 1; }
+.lw-card-table tr.lw-pickable { cursor: pointer; }
+.lw-card-table tr.lw-pickable:hover > td, .lw-card-table tr.lw-picked > td { background: var(--lw-selected); }
+.lw-card-table tr.lw-pickable:focus-visible { outline: 2px solid var(--lw-accent); outline-offset: -2px; }
+.lw-echart { flex: 1 1 auto; min-height: 0; margin: 0; display: flex; flex-direction: column; }
+.lw-echart-box { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.lw-echart-box[hidden] { display: none; }
+.lw-echart figcaption { flex: none; font-size: var(--lw-text-xs); }
+.lw-dashboard-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--lw-space-2) var(--lw-space-3); margin-top: var(--lw-space-3); }
+.lw-panel-view { padding: var(--lw-space-2) var(--lw-space-3) var(--lw-space-3); }
+.lw-dashboard .lw-dashboard-filters label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-size: var(--lw-text-sm); color: var(--lw-muted); }
+.lw-dashboard .lw-dashboard-filters input, .lw-dashboard .lw-dashboard-filters select { color: var(--lw-fg); font-size: inherit; }
+.lw-choice { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border: 1px solid var(--lw-accent); border-radius: var(--lw-pill); font-size: var(--lw-text-sm); }
+.lw-filter-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--lw-space-2); }
+.lw-filter-row > label { flex: 1 1 120px; min-width: 0; }
+.lw-filter-row > .lw-filter-query { flex: 2 1 260px; }
+.lw-filters-form { width: min(760px, 86vw); }
+.lw-card-editor { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--lw-space-4); }
+.lw-card-editor-main { display: flex; flex-direction: column; gap: var(--lw-space-2); min-width: 0; min-height: 0; }
+.lw-card-editor-query { flex: 2 1 0; min-height: 110px; }
+.lw-card-editor-preview { flex: 3 1 0; min-height: 180px; display: flex; flex-direction: column; overflow: auto; border: 1px solid var(--lw-border); border-radius: var(--lw-radius); padding: var(--lw-space-2); }
+.lw-card-editor-text { flex: 1 1 auto; resize: none; }
+.lw-card-editor-side { overflow: auto; min-height: 0; align-content: start; }
+.lw-card-editor-side > * { flex: none; }
+.lw-card-editor-side fieldset { min-width: 0; margin: 0; }
+.lw-card-editor-pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lw-space-2); align-items: end; }
+.lw-card-editor-pairs input { width: 100%; box-sizing: border-box; }
+.lw-card-editor .lw-check { flex-direction: row; align-items: center; gap: 6px; }
+.lw-card-editor .lw-check input { width: auto; flex: none; margin: 0; }
+.lw-form-picker { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.lw-form-picker > button { display: flex; flex-direction: column; align-items: center; justify-content: start; gap: 3px; height: auto; min-height: 54px; padding: 6px 2px; font-size: var(--lw-text-xs); line-height: 1.15; white-space: normal; text-align: center; }
+@media (max-width: 900px) { .lw-card-editor { grid-template-columns: 1fr; height: auto !important; } .lw-card-editor-query { flex: none; height: 200px; } .lw-card-editor-preview { flex: none; height: 300px; } }
+/* a narrow window: one card under the other, in their order */
+@media (max-width: 720px) { .lw-dashboard-grid { display: flex; flex-direction: column; background-image: none !important; } .lw-dashboard-grid > .lw-card { min-height: 280px; } .lw-card-handle, .lw-card-corner { display: none; } }
+@media (prefers-reduced-motion: reduce) { .lw-card-tools, .lw-card-content { transition: none; } }
 .lw-chart { margin: 0; }
 .lw-chart svg { width: 100%; height: auto; display: block; }
 .lw-chart-axis line { stroke: var(--lw-border); stroke-width: 1; }
 .lw-chart-axis text, .lw-chart-label { fill: var(--lw-muted); font-size: 11px; }
 .lw-chart-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: var(--lw-text-xs); color: var(--lw-muted); }
 .lw-chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
-@media (max-width: 720px) { .lw-card-wide { grid-column: auto; } }
-.lw-pie .lw-chart-label { font-size: 15px; }
 
 /* the form of a role of a view: its entities (a list or a diagram) and, on the right, the entity or the field chosen */
 .lw-role-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--lw-grid-width, 340px); gap: 14px; align-items: start; }

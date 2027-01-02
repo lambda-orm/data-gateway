@@ -64,6 +64,7 @@ export const CreateMenu: React.FC<{
 		folder: <Icons.folderPlus />,
 		query: <Icons.queryPlus />,
 		script: <Icons.terminal />,
+		dashboard: <Icons.dashboard />,
 		listener: <Icons.state />,
 		task: <Icons.terminal />,
 		expressionFunction: <Icons.expressionFunction />,

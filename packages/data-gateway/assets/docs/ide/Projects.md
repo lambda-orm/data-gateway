@@ -1,7 +1,7 @@
 # Workbench
 
 What you keep of a schema, under **workbench** in the [explorer](Explorer.md): projects, folders, queries,
-scripts, diagrams, panels and [performance tests](PerformanceTests.md). A project is a folder at the top, kept in a file of its own; folders nest to organise what is saved. Keep there the queries you run
+scripts, diagrams, dashboards and [performance tests](PerformanceTests.md). A project is a folder at the top, kept in a file of its own; folders nest to organise what is saved. Keep there the queries you run
 again, the diagrams that explain the domain and the [diagrams of the stages](Administration.md#the-diagram-of-a-stage),
 each with a name and a description.
 
@@ -14,20 +14,97 @@ The **+** of the [bar](index.md#the-bar), under **workbench**, or the **+** of *
 | **New project** (in **workbench**) / **New folder** (in a folder): both open the **New folder** dialog | a name, a description and the folder it goes in |
 | **New query**, **New script** | a name, a description and the folder; **Create** opens it ([Queries](Queries.md#new)) |
 | **New diagram** | a name, a description, the folder and the entities ([Diagrams](Diagrams.md#a-new-diagram)) |
-| **New panel** | nothing: a panel named **New panel** opens at once, to rename it |
+| **New dashboard** | nothing: one named **New dashboard** opens at once, to rename it ([below](#dashboards)) |
 
 Everything saved has **Information** as its first tab: its name, its description, its schema and its dates.
 
-## Panels {#panels}
+## Dashboards {#dashboards}
 
-A **panel** is a grid of cards, each a query and how its result is shown: a **number** (its first
-value), a **table**, **bars** or **lines** (a column of labels and the columns of the values: none, every numeric one)
-or a **pie**. **+ Card** adds one and opens its form (**Title**, **Query**, **Data**, **Shown as**, its columns and
-**Wide**, two columns of the grid); **✎** opens it again. **Refresh** runs them all, **Auto-refresh** every 30 s to
-15 min; **Save** keeps the panel in the workbench. The cards run with the credential of the
-connection: its view and its permissions.
+A **dashboard** is a page of cards, each one a query and how its result is shown. It runs with the credential of the
+connection: its view and its permissions. There are two places for it, with the same editor:
 
-![A panel](images/ide-panel.png)
+- the **workbench** (**New dashboard**), for who uses the schema;
+- a **project of the application** (**+** of the project › **dashboard**), part of the schema with its queries and its
+  functions, in its YAML and in its history ([Application](Application.md)). It needs `application.write`.
+
+**Edit** opens it to be changed, and **Save** keeps it as a whole. Without editing it, a card can be run again, seen as
+a **table** or **maximized**.
+
+### The page
+
+The page has **12 columns** and as many rows as the cards need. While it is edited, a card is moved by the handle of its
+header and sized by its corner, with the mouse or with the arrows of the keyboard; the cards in its way go down, and the
+empty room is kept. Its column, row, width and height can also be written in its form. In a narrow window the cards go
+one under the other.
+
+### A card
+
+**+ Card** adds one, and ✎ opens its form:
+
+- **Its query**, in the editor of the [queries](Queries.md), with the suggestions of the model, or by the
+  [wizard](QueryWizard.md). **Run** (Ctrl+Enter) shows it in the preview.
+- **Data (JSON)**: the value of each variable of the query while nothing chooses another.
+- **Chart**: how it is shown, the columns of its labels and of its values, and its options.
+- **Interaction**: what a click on it chooses ([below](#chained-cards)).
+- **Refresh and place**: every how many seconds it runs again, as the dashboard or a time of its own (**by hand**: never
+  alone), and where it is. Nothing runs again while its tab isn't seen.
+
+| Shown as | What it takes |
+| --- | --- |
+| number, gauge | the first value, or the chosen column; with a target and, the gauge, its minimum and maximum |
+| table | the rows, all the columns or the chosen ones |
+| bars, horizontal bars, lines, areas | a column of labels and one or more of values, or **a series for each** value of a column; stacked, with a target line |
+| pie, donut, funnel | a column of labels and one of values; with more than eight parts, the smallest ones go together |
+| points | two columns of numbers, a third one for the size and another for the color |
+| heatmap | a column of labels, **a series for each** value of another one, and the value |
+| treemap | labels and values, grouped by the column of the series |
+| radar | an axis for each label, a shape for each series |
+| text | what you write, without a query |
+
+### Chained cards {#chained-cards}
+
+A click on a row, a bar, a point or a slice can give a value to the other cards. In **Interaction** of the card that is
+clicked, choose the **variable** and the **column** its value comes from. Every card whose query uses that variable runs
+again, and only those:
+
+```ts
+// the card Countries: a click gives country
+Customers.map(p => ({ country: p.country, total: count(1) }))
+// the card Customers: it waits for a country
+Customers.filter(p => p.country == country).map(p => ({ id: p.id, name: p.name }))
+```
+
+A chain can go on: Customers can choose the `customerId` of a third card. What is chosen shows over the page; a click on
+the same mark, or its ×, takes it out, with what was chosen after it. A card that needs a value nobody has chosen says
+so; with a value in its **Data**, it starts with that one.
+
+### Filters
+
+**Filters** adds variables that are chosen over the page: a text, a number, a date, yes / no, or a list, whose options are
+written or read by a query. Each one runs again the cards that use it.
+
+### In YAML
+
+```yaml
+- name: sales
+  type: dashboard
+  refresh: 60
+  variables:
+    - { name: year, label: Year, type: number, value: 2026 }
+  cards:
+    - id: countries
+      title: Countries
+      form: bar
+      query: "Customers.map(p => ({ country: p.country, total: count(1) }))"
+      at: { x: 0, y: 0, w: 6, h: 7 }
+      emits: [{ variable: country, column: country }]
+    - id: customers
+      title: Customers
+      form: table
+      refresh: 10
+      query: "Customers.filter(p => p.country == country).map(p => ({ id: p.id, name: p.name }))"
+      at: { x: 6, y: 0, w: 6, h: 7 }
+```
 
 ## Saving a query
 
@@ -48,7 +125,7 @@ and has **Save as…** too.
 ## Editing, moving, deleting
 
 Each row has ✎ **Edit** (its name, description and folder) and 🗑 **Delete** (asked first; a folder takes what it
-holds). Items are **moved by dragging** them onto a folder or a project of the same schema: queries, diagrams, panels and folders. A
+holds). Items are **moved by dragging** them onto a folder or a project of the same schema: queries, diagrams, dashboards and folders. A
 project is not dragged, and nothing goes out of the projects. Two items of the same kind can't have the same name in a folder (`There is already one with that name
 here.`). The description shows when the pointer is over the item.
 

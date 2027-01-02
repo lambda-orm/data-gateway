@@ -99,7 +99,7 @@ const ROWS: Row[] = [
 	['script', 'Script', 'Script', 'Script', 'Script', 'Script', 'Skript', 'Script', 'Script', 'Script', 'Scripta'],
 	['diagram', 'Diagram', 'Diagrama', 'Diagrama', 'Diagramme', 'Diagramma', 'Diagramm', 'Diagram', 'Diagrama', 'Diagrama', 'Diagrama'],
 	['stageDiagram', 'Diagram of a stage', 'Diagrama de un stage', 'Diagrama de um stage', "Diagramme d'un stage", 'Diagramma di uno stage', 'Diagramm eines Stage', 'Diagram van een stage', "Diagrama d'un stage", 'Diagrama dun stage', 'Stage baten diagrama'],
-	['panel', 'Panel', 'Panel', 'Painel', 'Panneau', 'Pannello', 'Panel', 'Paneel', 'Tauler', 'Panel', 'Panela'],
+	['panel', 'Dashboard', 'Dashboard', 'Dashboard', 'Tableau de bord', 'Dashboard', 'Dashboard', 'Dashboard', 'Dashboard', 'Dashboard', 'Dashboarda'],
 	['cards', 'Cards', 'Tarjetas', 'Cartões', 'Cartes', 'Schede', 'Karten', 'Kaarten', 'Targetes', 'Tarxetas', 'Txartelak'],
 	['refresh', 'Refreshes every', 'Se actualiza cada', 'Atualiza a cada', 'Actualisé toutes les', 'Si aggiorna ogni', 'Aktualisiert alle', 'Ververst elke', "S'actualitza cada", 'Actualízase cada', 'Zenbatero freskatzen da'],
 	['byHand', 'by hand', 'a mano', 'manualmente', 'à la main', 'a mano', 'von Hand', 'handmatig', 'a mà', 'a man', 'eskuz'],

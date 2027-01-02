@@ -1296,9 +1296,16 @@ pub fn work_tool(name: &str) -> Option<Output> {
                         "A panel: its cards",
                         object(
                             "A card",
-                            json!({ "id": text("Its id"), "title": text("Its title"), "query": text("Its query"), "data": text("Its variables (a JSON text)"), "form": text("table, …"), "label": text("Its label") }),
+                            json!({ "id": text("Its id"), "title": text("Its title"), "query": text("Its query"), "data": text("Its variables (a JSON text)"), "form": text("number, table, bar, line, pie…"), "label": text("The column of its labels"), "at": object("Its place in the page of 12 columns", json!({}), &[]), "refresh": integer("Its own seconds between two refreshes") }),
                             &["id", "query"],
                         ),
+                    ),
+                ),
+                (
+                    "variables",
+                    list(
+                        "A panel: its filters",
+                        object("A filter: name, type, value…", json!({}), &[]),
                     ),
                 ),
                 ("refresh", integer("A panel: seconds between two refreshes")),
