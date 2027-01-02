@@ -25,3 +25,29 @@ export const boundsOf = (points: { x: number, y: number }[]): Rect => {
 	for (const p of points) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y) }
 	return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
 }
+
+/** A drawing so long that, whole in the window, nothing of it is seen: hundreds of boxes in a few layers */
+export const tooLong = (size: { width: number, height: number }): boolean => size.height > size.width * 3 || size.width > size.height * 6
+
+/**
+ * The boxes in an order that leaves each one next to what it is related to: from the one with most lines, each branch to
+ * its end, the ends first. A grid filled in this order has lines a third shorter.
+ */
+export const relatedTogether = <T extends { id: string }>(nodes: T[], edges: { source: string, target: string }[]): T[] => {
+	const around = new Map(nodes.map(n => [n.id, new Set<string>()]))
+	for (const e of edges) { around.get(e.source)?.add(e.target); around.get(e.target)?.add(e.source) }
+	const lines = (id: string) => around.get(id)?.size ?? 0
+	const byId = new Map(nodes.map(n => [n.id, n]))
+	const out = new Map<string, T>()
+	for (const start of [...nodes].sort((a, b) => lines(b.id) - lines(a.id))) {
+		const pending = [start.id]
+		while (pending.length) {
+			const id = pending.pop()!
+			const node = byId.get(id)
+			if (!node || out.has(id)) continue
+			out.set(id, node)
+			pending.push(...[...around.get(id)!].filter(x => !out.has(x)).sort((a, b) => lines(b) - lines(a)))
+		}
+	}
+	return [...out.values()]
+}

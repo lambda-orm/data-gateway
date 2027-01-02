@@ -1,5 +1,6 @@
 import type { ELK as ElkApi, ElkNode } from 'elkjs/lib/elk-api'
 import type { LineLabel } from '../domain/centeredLayout'
+import { relatedTogether } from '../domain/diagramView'
 
 /** How the boxes are arranged: in layers (left to right, top to bottom), by forces, spread, as a tree, packed in a grid */
 export type Arrangement = 'layered' | 'layeredDown' | 'force' | 'stress' | 'tree' | 'grid'
@@ -20,7 +21,7 @@ const OPTIONS: Record<Arrangement, Record<string, string>> = {
 	force: { 'elk.algorithm': 'force', 'elk.force.iterations': '400', 'elk.spacing.nodeNode': '80' },
 	stress: { 'elk.algorithm': 'stress', 'elk.stress.desiredEdgeLength': '220', 'elk.spacing.nodeNode': '60' },
 	tree: { 'elk.algorithm': 'mrtree', 'elk.direction': 'DOWN', 'elk.spacing.nodeNode': '50' },
-	grid: { 'elk.algorithm': 'rectpacking', 'elk.spacing.nodeNode': '40', 'elk.aspectRatio': '1.6' }
+	grid: { 'elk.algorithm': 'rectpacking', 'elk.spacing.nodeNode': '60', 'elk.aspectRatio': '1.6' }
 }
 
 export interface Point { x: number, y: number }
@@ -75,7 +76,8 @@ export const elkLayout: LayoutPort = async ({ nodes, edges, arrange = 'layered' 
 			...OPTIONS[arrange],
 			...(nodes.some(n => n.partition !== undefined) ? { 'elk.partitioning.activate': 'true' } : {})
 		},
-		children: nodes.map(n => ({
+		// a grid is filled in the order of its boxes
+		children: (arrange === 'grid' ? relatedTogether(nodes, edges) : nodes).map(n => ({
 			id: n.id,
 			width: n.width,
 			height: n.height,
