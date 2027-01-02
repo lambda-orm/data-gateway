@@ -437,7 +437,7 @@ to replace it, `roles` is needed too (**＋**).
 | `GET` | `/admin/settings` | the version, where the configuration file is and whether it can be written, the schemas, the sections that wait for the next start (`restart`) and where a credential is written instead of a variable (`plainSecrets`) |
 | `GET` / `PUT` | `/admin/settings/config` | ＋ the `data-gateway.config.yaml` / replaced (`{ text, version }`; `412` when it changed). One the gateway wouldn't start with is refused (`422`) |
 | `GET` / `PUT` / `DELETE` | `/admin/settings/repository` | the [repository](Configuration.md#repository); `POST …/test` says whether it answers |
-| `GET` / `PUT` / `DELETE` | `/admin/settings/vault` | the [vault](Configuration.md#vault); `POST …/test` says the names of its variables, never their values (**not available yet**: a gateway later than 9.52.2) |
+| `GET` / `PUT` / `DELETE` | `/admin/settings/vault` | the [vault](Configuration.md#vault); `POST …/test` says the names of its variables, never their values (since 9.53.0) |
 | `GET` | `/admin/settings/variables` | the variables of the configuration and of each schema: where each one has its value (`from`: `file` of the [deployment](Configuration.md#secrets), `environment`, `.env` or `null`), when it changed and whether it waits for a restart; never the value |
 | `GET` | `/admin/settings/download` | ＋ a `.zip` with every file of the configuration |
 | `POST` | `/admin/settings/upload` | ＋ the body is a `.zip` like that one, or a `data-gateway.config.yaml`: answers what would change |

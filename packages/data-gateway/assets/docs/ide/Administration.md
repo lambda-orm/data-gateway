@@ -305,9 +305,8 @@ The credentials of the repository and of the vault are written as a variable (`$
 `DATA_GATEWAY_VAULT_*`) is only seen here: each tab says which of the two is the case. **First start of a gateway**, at the end of both, has those variables written
 from what is filled in, to copy them to the deployment of a [gateway without files](../data-gateway/Configuration.md#start-from-the-repository).
 
-!!! note "Not available yet"
-    The tab **Vault**, the types of repository other than git, their compression and encryption, and the start from the repository need a gateway later than
-    9.52.2, which isn't published yet.
+!!! note "Since 9.53.0"
+    The tab **Vault**, the types of repository other than git, their compression and encryption, and the start from the repository need a gateway 9.53.0 or later.
 
 ![The repository of the configuration](images/ide-settings-repository.png)
 

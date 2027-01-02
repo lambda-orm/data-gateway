@@ -15,7 +15,7 @@ The **+** of the [bar](index.md#the-bar) → **New connection** opens a tab with
 | Step | What it asks |
 | --- | --- |
 | **Gateway** | its name and the address of its `management` |
-| **Access** | the credential. **Test** says who it is: `Connected as admin · data-gateway 9.52.2`, or why it couldn't enter |
+| **Access** | the credential. **Test** says who it is: `Connected as admin · data-gateway 9.53.0`, or why it couldn't enter |
 | **Vault** | where the gateway [looks for the values of its variables](../data-gateway/Configuration.md#vault) |
 | **Config repository** | where its [configuration is kept](../data-gateway/Configuration.md#repository) |
 | **Variables** | the ones the configuration and the schemas use, where each one has its value, and the ones that have none |
@@ -24,8 +24,8 @@ The **+** of the [bar](index.md#the-bar) → **New connection** opens a tab with
 **Vault**, **Config repository** and **Variables** are the settings of the gateway, not of the connection: what is saved in them stays in it. They are for a
 credential with the action [`settings`](Administration.md#settings); without it, the wizard goes from the access to the summary and says so.
 
-!!! note "Not available yet"
-    The vault and the types of repository other than git need a gateway later than 9.52.2, which isn't published yet.
+!!! note "Since 9.53.0"
+    The vault and the types of repository other than git need a gateway 9.53.0 or later.
 
 The first two steps ask:
 
