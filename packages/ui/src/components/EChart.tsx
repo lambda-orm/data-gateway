@@ -16,7 +16,8 @@ const colorsOf = (element: HTMLElement): ChartColors => {
 		text: of('--lw-fg', '#1d1f23'),
 		muted: of('--lw-muted', '#6b7280'),
 		grid: of('--lw-border', '#d6d9de'),
-		surface: of('--lw-bg', '#ffffff')
+		surface: of('--lw-bg', '#ffffff'),
+		font: style.fontFamily || undefined
 	}
 }
 
@@ -32,7 +33,7 @@ export const EChart: React.FC<{ card: PanelCard, result: unknown, title: string,
 		// the theme is a class of the page: its colors are there once it is drawn
 		useEffect(() => { if (box.current) setColors(colorsOf(box.current)) }, [theme])
 		// drawn again when something of it changes, not at each render of the page (its tooltip would go)
-		const shape = JSON.stringify([card.form, card.label, card.values, card.series, card.size, card.options, selected && [...selected]])
+		const shape = JSON.stringify([card.form, card.label, card.values, card.series, card.size, card.options, card.names, selected && [...selected]])
 		const drawing = useMemo(() => colors && chartOption(card, result, colors, slots.current, selected, culture, other), [shape, result, colors, culture, other])
 		const now = useRef({ onPick, drawing })
 		now.current = { onPick, drawing }

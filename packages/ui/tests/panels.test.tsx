@@ -229,6 +229,16 @@ describe('the dashboard', () => {
 		expect(region('Customers').textContent).toContain('Choose country')
 	})
 
+	test('a chart is drawn again when the names of its values change', async () => {
+		const api = new PanelApi()
+		results.Codes = [{ status: 0, n: 4 }, { status: 1, n: 2 }]
+		const content = (names?: any) => ({ cards: [card('Codes', { query: 'Codes', label: 'status', values: ['n'], names })] })
+		const { rerender } = render(<DashboardCanvas api={api} schema="shop" locale="en" content={content()} />)
+		const chart = await screen.findByRole('img', { name: 'Codes' })
+		rerender(<DashboardCanvas api={api} schema="shop" locale="en" content={content({ status: { 0: 'waiting' } })} />)
+		await waitFor(() => expect(chart.textContent).toContain('waiting'))
+	})
+
 	test('a code is seen and chosen by its name, and given as it is', async () => {
 		const api = new PanelApi()
 		results.Status = [{ status: 0, n: 4 }]

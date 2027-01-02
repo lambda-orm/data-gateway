@@ -12,6 +12,8 @@ export interface ChartColors {
 	muted: string
 	grid: string
 	surface: string
+	/** the font of the page, by its name: with `inherit` a text is drawn but not measured, and the long ones are cut */
+	font?: string
 }
 
 /** What a chart is, for who draws it */
@@ -72,7 +74,7 @@ export const chartOption = (card: PanelCard, result: unknown, colors: ChartColor
 	const opacity = (row: number) => !selected || selected.has(row) ? 1 : 0.3
 	const ink = { color: colors.muted, fontSize: 11 }
 	const base: Record<string, unknown> = {
-		textStyle: { fontFamily: 'inherit', color: colors.text },
+		textStyle: { fontFamily: colors.font ?? 'sans-serif', color: colors.text },
 		tooltip: { confine: true, backgroundColor: colors.surface, borderColor: colors.grid, textStyle: { color: colors.text, fontSize: 12 }, valueFormatter: show }
 	}
 	const legend = (names: string[]) => names.length > 1 && o.legend !== false
